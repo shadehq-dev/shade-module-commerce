@@ -252,17 +252,21 @@ export async function getStockLevels(ctx: ServiceContext, skus: readonly string[
  * an order changes only from the states each status may follow.
  * - `paid`: the order is paid and its reserved stock taken. A reservation that had already lapsed takes the
  *   stock anyway when there is some; otherwise the order is marked oversold for someone to decide (never
- *   refunded silently). Then the confirmation email and the shop's notification.
+ *   refunded silently). Then the confirmation email and the shop's notification. This includes an order the
+ *   business cancelled while its payment was still open: the money is taken, so the order is paid again and the
+ *   shop's email says it was paid after it was cancelled (ship it or refund it).
  * - `failed`, `canceled`, `expired`: a pending order fails or expires and its stock is released.
  */
 export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now = new Date()): Promise<void> {
   const key = normalizeUuid(payment.reference)
   if (!key) return
   let paidOrder: OrderRow | null = null
+  let paidAfterCancel = false
   await ctx.db.transaction(async (tx) => {
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, key)).for('update')
     if (!order) return
-    if (payment.status === 'paid' && (order.status === 'pending' || order.status === 'expired' || order.status === 'failed')) {
+    if (payment.status === 'paid' && ['pending', 'expired', 'failed', 'cancelled'].includes(order.status)) {
+      paidAfterCancel = order.status === 'cancelled'
       let oversold = false
       const reservations = await tx.select().from(commerceReservations).where(eq(commerceReservations.orderId, order.id)).orderBy(asc(commerceReservations.sku))
       for (const reservation of reservations) {
@@ -279,20 +283,23 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
       }
       const [updated] = await tx.update(commerceOrders).set({ status: 'paid', paidAt: now, oversold }).where(eq(commerceOrders.id, order.id)).returning()
       paidOrder = updated ?? null
-      await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} paid${oversold ? ' (oversold: check stock)' : ''}` })
+      await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} paid${paidAfterCancel ? ' after it was cancelled' : ''}${oversold ? ' (oversold: check stock)' : ''}` })
     } else if (['failed', 'canceled', 'expired'].includes(payment.status) && order.status === 'pending') {
       await tx.update(commerceOrders).set({ status: payment.status === 'expired' ? 'expired' : 'failed' }).where(eq(commerceOrders.id, order.id))
       await releaseReservations(tx, order.id, now)
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Payment of order ${order.number} ${payment.status}` })
     }
   })
-  if (paidOrder) await notifyPaid(ctx, await toOrder(ctx.db, paidOrder))
+  if (paidOrder) await notifyPaid(ctx, await toOrder(ctx.db, paidOrder), { paidAfterCancel })
 }
 
 const money = (cents: number, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cents / 100)
 
-/** The customer's confirmation and the shop's notification. Failures are logged; the order stays paid. */
-async function notifyPaid(ctx: ServiceContext, order: Order): Promise<void> {
+/**
+ * The customer's confirmation and the shop's notification. Failures are logged; the order stays paid.
+ * `paidAfterCancel`: the shop's email asks to ship or refund an order that was cancelled before it was paid.
+ */
+async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfterCancel?: boolean } = {}): Promise<void> {
   try {
     const [site, settings, [row]] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx), ctx.db.select({ locale: commerceOrders.locale }).from(commerceOrders).where(eq(commerceOrders.id, order.id))])
     const dutch = (row?.locale ?? site.languages.default).startsWith('nl')
@@ -309,7 +316,10 @@ async function notifyPaid(ctx: ServiceContext, order: Order): Promise<void> {
       await sendEmail(ctx, {
         to: settings.notify,
         subject: `New order ${order.number}: ${money(order.totalCents, 'en-GB')}`,
-        text: [`${order.name} <${order.email}> paid order ${order.number}${order.oversold ? ' — OVERSOLD: check the stock before shipping' : ''}.`, '', ...lines, '', ...totals, '', 'It is under Orders in your SHADE admin.'].join('\n'),
+        text: [
+          `${order.name} <${order.email}> paid order ${order.number}${order.oversold ? ' — OVERSOLD: check the stock before shipping' : ''}.`,
+          ...(options.paidAfterCancel ? ['', 'PAID AFTER IT WAS CANCELLED: the customer paid on Mollie\'s page after the order was cancelled. Ship it, or refund it under Orders.'] : []),
+          '', ...lines, '', ...totals, '', 'It is under Orders in your SHADE admin.'].join('\n'),
         replyTo: order.email
       }, 'commerce')
     }

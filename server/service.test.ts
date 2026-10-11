@@ -187,6 +187,17 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === late.orderId)).toMatchObject({ status: 'paid', oversold: true })
   })
 
+  it('takes a payment that arrives after the order was cancelled, and tells the shop', async () => {
+    const cancelled = await order([{ sku: 'MOK', quantity: 1 }])
+    expect((await updateOrderStatus(ctx('editor'), cancelled.orderId, { status: 'cancelled' })).status).toBe('cancelled')
+    sent = []
+    // The customer pays on Mollie's page anyway: the money is taken, so the order is paid (never ignored).
+    await report(cancelled.orderId, 'paid')
+    expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === cancelled.orderId)).toMatchObject({ status: 'paid' })
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
+    expect(sent[1]!.text).toContain('PAID AFTER IT WAS CANCELLED')
+  })
+
   it('lets the business ship, cancel and refund, with their permissions', async () => {
     const paid = await order([{ sku: 'POS-S', quantity: 2 }])
     await report(paid.orderId, 'paid')
