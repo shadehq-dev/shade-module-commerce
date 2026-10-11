@@ -16,7 +16,7 @@ import { updateEmailSettings } from '../../../features/email/server/email'
 import { builtinCollections, clearCollections, registerCollections } from '../../../features/entries/shared'
 import { createEntry, publishEntry } from '../../../features/entries/server/collections'
 import { resolveDataSource } from '../../../features/data/server/sources'
-import { handlePaymentWebhook } from '../../../features/payments/server/payments'
+import { handlePaymentWebhook, deliverMissedPaymentStatuses } from '../../../features/payments/server/payments'
 import type { PaymentProvider } from '../../../features/payments/server/providers/types'
 import type { PaymentStatus } from '../../../features/payments/shared/payments'
 import { categories, products } from '../shared/collections'
@@ -196,6 +196,21 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === cancelled.orderId)).toMatchObject({ status: 'paid' })
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     expect(sent[1]!.text).toContain('PAID AFTER IT WAS CANCELLED')
+  })
+
+  it('hears about a payment made while the shop was off once it is on again', async () => {
+    const paid = await order([{ sku: 'MOK', quantity: 1 }])
+    setPluginSwitch(['commerce'], [])
+    await report(paid.orderId, 'paid')
+    // Off: the shop is not told, so the order is still waiting.
+    expect((await test.db.select().from(commerceOrders)).find(row => row.id === paid.orderId)).toMatchObject({ status: 'pending' })
+    sent = []
+    setPluginSwitch(['commerce'], ['commerce'])
+    expect(await deliverMissedPaymentStatuses(ctx(), 'commerce')).toBe(1)
+    expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid' })
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
+    // Nothing left to pass on.
+    expect(await deliverMissedPaymentStatuses(ctx(), 'commerce')).toBe(0)
   })
 
   it('lets the business ship, cancel and refund, with their permissions', async () => {
