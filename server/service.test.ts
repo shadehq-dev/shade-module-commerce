@@ -44,6 +44,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       },
       getPayment: async id => remote.get(id)!,
       refund: async (_id, amountCents) => {
+        // Takes a moment, like a real call, so refunds started together really overlap.
+        await new Promise(resolve => setTimeout(resolve, 20))
         refunds.push(amountCents)
         return { providerRefundId: 're_1' }
       },
@@ -201,6 +203,23 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const pending = await order([{ sku: 'MOK', quantity: 1 }])
     expect((await updateOrderStatus(ctx('editor'), pending.orderId, { status: 'cancelled' })).status).toBe('cancelled')
     expect(await stock()).toMatchObject({ reserved: 0 })
+  })
+
+  it('records refunds of one order made at the same moment', async () => {
+    const paid = await order([{ sku: 'POS-S', quantity: 2 }])
+    await report(paid.orderId, 'paid')
+    const before = provider.refunds.length
+    // Two partial refunds at once: both reach Mollie, and the order and the payment record both.
+    await Promise.all([
+      refundOrder(ctx('editor'), paid.orderId, { amountCents: 1000 }),
+      refundOrder(ctx('editor'), paid.orderId, { amountCents: 500 })
+    ])
+    // Two "refund the rest" at once: one refunds what is left, the other finds nothing left to refund.
+    const results = await Promise.allSettled([refundOrder(ctx('editor'), paid.orderId, {}), refundOrder(ctx('editor'), paid.orderId, {})])
+    expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(provider.refunds.slice(before)).toHaveLength(3)
+    const total = 2 * 1500 + 495
+    expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'refunded', refundedCents: total })
   })
 
   it('sets stock, never below what is reserved, and tells visitors only roughly how much is left', async () => {

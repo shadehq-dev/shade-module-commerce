@@ -355,9 +355,11 @@ export async function listOrders(ctx: ServiceContext, query: z.input<typeof Orde
   return { items: await Promise.all(rows.map(row => toOrder(ctx.db, row))), total: total?.value ?? 0, page: parsed.page, perPage: parsed.perPage }
 }
 
-async function orderRow(db: DbOrTx, id: string): Promise<OrderRow> {
+/** One order row, NOT_FOUND. `lock`: `for update`, held until the caller's transaction ends. */
+async function orderRow(db: DbOrTx, id: string, options: { lock?: boolean } = {}): Promise<OrderRow> {
   const key = normalizeUuid(id)
-  const [row] = key ? await db.select().from(commerceOrders).where(eq(commerceOrders.id, key)) : []
+  const query = db.select().from(commerceOrders).where(eq(commerceOrders.id, key ?? ''))
+  const [row] = key ? await (options.lock ? query.for('update') : query) : []
   if (!row) throw notFound('Order not found')
   return row
 }
@@ -391,19 +393,21 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
 /**
  * Refunds (part of) a paid or shipped order through Mollie. Permission `commerce.orders.manage`. Default: what is
  * left. Fully refunded orders become `refunded`. Stock is not put back (returns are counted with Set stock).
+ * The order row stays locked from the check until the refund is recorded, so refunds of one order made at the same
+ * moment wait for each other and each sees what the previous one refunded (the payment is locked the same way).
  */
 export async function refundOrder(ctx: ServiceContext, id: string, input: z.input<typeof RefundInput>): Promise<Order> {
   assertCan(ctx.actor, 'commerce.orders.manage')
   const parsed = parseInput(RefundInput, input)
-  const order = await orderRow(ctx.db, id)
-  if (!['paid', 'fulfilled'].includes(order.status) || !order.paymentId) throw conflict('Only paid orders can be refunded')
-  const left = order.totalCents - order.refundedCents
-  const amountCents = parsed.amountCents ?? left
-  if (amountCents > left) throw conflict(`At most ${left} cents can still be refunded`)
-  await refundPayment(ctx, order.paymentId, { amountCents, ...(parsed.reason ? { reason: parsed.reason } : {}) })
   const [row] = await ctx.db.transaction(async (tx) => {
+    const order = await orderRow(tx, id, { lock: true })
+    if (!['paid', 'fulfilled'].includes(order.status) || !order.paymentId) throw conflict('Only paid orders can be refunded')
+    const left = order.totalCents - order.refundedCents
+    const amountCents = parsed.amountCents ?? left
+    if (amountCents > left) throw conflict(`At most ${left} cents can still be refunded`)
+    await refundPayment(ctx, order.paymentId, { amountCents, ...(parsed.reason ? { reason: parsed.reason } : {}) })
     const result = await tx.update(commerceOrders).set({
-      refundedCents: order.refundedCents + amountCents,
+      refundedCents: sql`${commerceOrders.refundedCents} + ${amountCents}`,
       ...(amountCents === left ? { status: 'refunded' as const } : {}),
       updatedBy: userIdOf(ctx)
     }).where(eq(commerceOrders.id, order.id)).returning()
