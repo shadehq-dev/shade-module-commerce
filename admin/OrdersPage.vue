@@ -1,0 +1,242 @@
+<script setup lang="ts">
+import type { Paginated } from '../../../platform/common'
+import type { Order, OrderStatus } from '../shared/schema'
+
+/**
+ * The shop's orders, at /plugins/commerce/orders: a list (status, search), an order's details with its actions
+ * (mark shipped, cancel an unpaid one, refund), and a Stock tab to set how many of each tracked SKU are in stock.
+ */
+const UBadge = resolveComponent('UBadge')
+const { t, locale } = useI18n()
+const can = useCan()
+const toast = useToast()
+const confirm = useConfirm()
+
+const tab = ref<'orders' | 'stock'>('orders')
+const status = ref<OrderStatus | 'all'>('all')
+const search = ref('')
+const page = ref(1)
+watch([status, search], () => {
+  page.value = 1
+})
+const { data, refresh } = await useFetch<Paginated<Order>>('/api/plugins/commerce/orders', {
+  query: computed(() => ({ page: page.value, perPage: 25, ...(status.value !== 'all' ? { status: status.value } : {}), ...(search.value ? { search: search.value } : {}) })),
+  default: () => ({ items: [], total: 0, page: 1, perPage: 25 })
+})
+const { data: stock, refresh: refreshStock } = await useFetch<{ sku: string, title: string, onHand: number, reserved: number }[]>('/api/plugins/commerce/stock-levels', { default: () => [] })
+
+const selectedId = ref<string | null>(null)
+const selected = computed(() => data.value.items.find(order => order.id === selectedId.value) ?? null)
+const refundAmount = ref<number | undefined>()
+const busy = ref(false)
+
+const statusColor: Record<OrderStatus, 'neutral' | 'success' | 'error' | 'warning' | 'info'> = {
+  pending: 'warning',
+  paid: 'success',
+  failed: 'error',
+  expired: 'neutral',
+  fulfilled: 'info',
+  cancelled: 'neutral',
+  refunded: 'neutral'
+}
+const statusItems = computed(() => (['all', 'pending', 'paid', 'fulfilled', 'failed', 'expired', 'cancelled', 'refunded'] as const)
+  .map(value => ({ label: t(`commerce.status.${value}`), value })))
+const money = (cents: number) => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'EUR' }).format(cents / 100)
+
+interface Cell { row: { original: Order } }
+const columns = computed(() => [
+  { accessorKey: 'number', header: t('commerce.orders.columns.number') },
+  { accessorKey: 'name', header: t('commerce.orders.columns.customer') },
+  { accessorKey: 'status', header: t('commerce.orders.columns.status'), cell: ({ row }: Cell) => h(UBadge, { variant: 'subtle', color: statusColor[row.original.status] }, () => t(`commerce.status.${row.original.status}`)) },
+  { accessorKey: 'totalCents', header: t('commerce.orders.columns.total'), cell: ({ row }: Cell) => money(row.original.totalCents) },
+  { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => new Date(row.original.createdAt).toLocaleString(locale.value) }
+])
+
+async function act(run: () => Promise<unknown>, done: string) {
+  busy.value = true
+  try {
+    await run()
+    toast.add({ title: done, color: 'success' })
+    await Promise.all([refresh(), refreshStock()])
+  } catch (error) {
+    toast.add({ title: t('commerce.orders.actionFailed'), description: apiErrorMessage(error), color: 'error' })
+  } finally {
+    busy.value = false
+  }
+}
+
+const setStatus = (order: Order, next: 'fulfilled' | 'cancelled') => act(
+  () => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/status` as string, { method: 'PATCH', body: { status: next } }),
+  t(next === 'fulfilled' ? 'commerce.orders.shippedDone' : 'commerce.orders.cancelledDone')
+)
+
+async function refund(order: Order) {
+  const cents = refundAmount.value ? Math.round(refundAmount.value * 100) : order.totalCents - order.refundedCents
+  const ok = await confirm({ title: t('commerce.orders.refundTitle', { number: order.number }), description: t('commerce.orders.refundDescription', { amount: money(cents) }), confirmLabel: t('commerce.orders.refund'), danger: true })
+  if (!ok) return
+  // A plain string: Nuxt's typed routes give up on this template literal.
+  const url: string = `/api/plugins/commerce/orders/${order.id}/refund`
+  await act(() => $fetch<Order>(url, { method: 'POST', body: { amountCents: cents } }), t('commerce.orders.refundDone'))
+  refundAmount.value = undefined
+}
+
+/** Stock typed but not saved yet, by SKU. */
+const edits = ref<Record<string, number>>({})
+
+async function saveStock(sku: string, onHand: number) {
+  await act(() => $fetch<unknown>(`/api/plugins/commerce/stock/${encodeURIComponent(sku)}` as string, { method: 'PUT', body: { onHand } }), t('commerce.stock.saved'))
+  edits.value = Object.fromEntries(Object.entries(edits.value).filter(([key]) => key !== sku))
+}
+</script>
+
+<template>
+  <UDashboardPanel id="commerce-orders">
+    <template #header>
+      <UDashboardNavbar :title="t('commerce.orders.title')">
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
+      </UDashboardNavbar>
+      <UDashboardToolbar>
+        <template #left>
+          <UTabs
+            v-model="tab"
+            :items="[{ label: t('commerce.tabs.orders'), value: 'orders' }, { label: t('commerce.tabs.stock'), value: 'stock' }]"
+            :content="false"
+            size="sm"
+          />
+        </template>
+        <template v-if="tab === 'orders'" #right>
+          <UInput
+            v-model="search"
+            icon="i-lucide-search"
+            :placeholder="t('commerce.orders.search')"
+            class="w-56"
+          />
+          <USelect
+            v-model="status"
+            :items="statusItems"
+            value-key="value"
+            :aria-label="t('commerce.orders.columns.status')"
+            class="min-w-36"
+          />
+        </template>
+      </UDashboardToolbar>
+    </template>
+    <template #body>
+      <template v-if="tab === 'orders'">
+        <UTable
+          :data="data.items"
+          :columns="columns"
+          :empty="t('commerce.orders.empty')"
+          @select="(_e: Event, row: { original: Order }) => selectedId = row.original.id"
+        />
+        <UPagination
+          v-if="data.total > data.perPage"
+          v-model:page="page"
+          :items-per-page="data.perPage"
+          :total="data.total"
+        />
+      </template>
+      <section v-else class="flex max-w-3xl flex-col gap-2" data-testid="commerce-stock">
+        <p class="text-sm text-muted">
+          {{ t('commerce.stock.intro') }}
+        </p>
+        <UEmpty v-if="!stock.length" icon="i-lucide-package" :description="t('commerce.stock.empty')" />
+        <div v-for="row in stock" :key="row.sku" class="flex items-center gap-3 border-t border-default py-2 text-sm">
+          <span class="flex-1">{{ row.title }} <span class="font-mono text-muted">{{ row.sku }}</span></span>
+          <span class="text-muted">{{ t('commerce.stock.reserved', { count: row.reserved }) }}</span>
+          <UInputNumber
+            :model-value="edits[row.sku] ?? row.onHand"
+            :min="0"
+            :disabled="!can('commerce.stock.manage') || busy"
+            :aria-label="t('commerce.stock.onHand', { sku: row.sku })"
+            class="w-32"
+            @update:model-value="edits[row.sku] = Number($event)"
+          />
+          <UButton
+            v-if="edits[row.sku] !== undefined && edits[row.sku] !== row.onHand"
+            :label="t('commerce.stock.save')"
+            size="sm"
+            :loading="busy"
+            :aria-label="t('commerce.stock.saveFor', { sku: row.sku })"
+            @click="saveStock(row.sku, edits[row.sku]!)"
+          />
+        </div>
+      </section>
+
+      <USlideover :open="!!selected" :title="selected ? t('commerce.orders.orderTitle', { number: selected.number }) : ''" @update:open="(open: boolean) => !open && (selectedId = null)">
+        <template #body>
+          <div v-if="selected" class="flex flex-col gap-4 text-sm" data-testid="commerce-order">
+            <UAlert
+              v-if="selected.oversold"
+              color="warning"
+              variant="subtle"
+              :title="t('commerce.orders.oversold')"
+            />
+            <div>
+              <p class="font-medium text-highlighted">
+                {{ selected.name }}
+              </p>
+              <a :href="`mailto:${selected.email}`" class="text-primary">{{ selected.email }}</a>
+              <p class="text-muted">
+                {{ selected.shippingAddress.line1 }}<template v-if="selected.shippingAddress.line2">
+                  , {{ selected.shippingAddress.line2 }}
+                </template><br>
+                {{ selected.shippingAddress.postalCode }} {{ selected.shippingAddress.city }}, {{ selected.shippingAddress.country }}
+              </p>
+            </div>
+            <ul class="flex flex-col gap-1">
+              <li v-for="line in selected.lines" :key="line.sku" class="flex justify-between">
+                <span>{{ line.quantity }} × {{ line.title }}</span>
+                <span>{{ money(line.totalCents) }}</span>
+              </li>
+              <li class="flex justify-between text-muted">
+                <span>{{ t('commerce.orders.shipping') }}</span><span>{{ money(selected.shippingCents) }}</span>
+              </li>
+              <li class="flex justify-between font-medium">
+                <span>{{ t('commerce.orders.columns.total') }}</span><span>{{ money(selected.totalCents) }}</span>
+              </li>
+              <li v-if="selected.refundedCents" class="flex justify-between text-muted">
+                <span>{{ t('commerce.orders.refunded') }}</span><span>{{ money(selected.refundedCents) }}</span>
+              </li>
+            </ul>
+            <div v-if="can('commerce.orders.manage')" class="flex flex-wrap gap-2">
+              <UButton
+                v-if="selected.status === 'paid'"
+                :label="t('commerce.orders.markShipped')"
+                :loading="busy"
+                @click="setStatus(selected, 'fulfilled')"
+              />
+              <UButton
+                v-if="selected.status === 'pending'"
+                :label="t('commerce.orders.cancel')"
+                color="neutral"
+                variant="outline"
+                :loading="busy"
+                @click="setStatus(selected, 'cancelled')"
+              />
+              <template v-if="['paid', 'fulfilled'].includes(selected.status)">
+                <UInputNumber
+                  v-model="refundAmount"
+                  :min="0.01"
+                  :step="0.01"
+                  :placeholder="String((selected.totalCents - selected.refundedCents) / 100)"
+                  :aria-label="t('commerce.orders.refundAmount')"
+                  class="w-32"
+                />
+                <UButton
+                  :label="t('commerce.orders.refund')"
+                  color="error"
+                  variant="outline"
+                  :loading="busy"
+                  @click="refund(selected)"
+                />
+              </template>
+            </div>
+          </div>
+        </template>
+      </USlideover>
+    </template>
+  </UDashboardPanel>
+</template>

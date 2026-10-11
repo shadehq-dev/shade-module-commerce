@@ -1,0 +1,138 @@
+---
+/**
+ * Buying on a product page (the products' item template binds `variants`): the price, a choice of variant when
+ * there are several, a stock signal from the visitor API (sold out disables the button), and the button.
+ */
+import type { BlockComponentProps } from '../../../blocks'
+import type { addToCartBlock } from '../shared/blocks'
+
+type Props = BlockComponentProps<typeof addToCartBlock>
+
+const { id, props, context } = Astro.props
+const variants = (Array.isArray(props.variants) ? props.variants : []).filter(variant => typeof variant.sku === 'string' && typeof variant.priceCents === 'number')
+const locale = (context.locale ?? 'nl').slice(0, 2)
+const money = (cents: number) => new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'nl-NL', { style: 'currency', currency: 'EUR' }).format(cents / 100)
+const WORDS = {
+  nl: { choose: 'Kies', soldOut: 'Uitverkocht', low: 'Nog maar een paar', quantity: 'Aantal' },
+  en: { choose: 'Choose', soldOut: 'Sold out', low: 'Only a few left', quantity: 'Quantity' }
+}
+const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
+const field = (name: string) => `add-${id}-${name}`
+---
+
+{variants.length > 0 && (
+  <form class="add-to-cart" data-add-to-cart-form data-added={props.addedText} data-words={JSON.stringify(words)}>
+    {variants.length > 1
+      ? (
+          <div class="add-to-cart__field">
+            <label for={field('variant')}>{words.choose}</label>
+            <select id={field('variant')} name="sku">
+              {variants.map(variant => <option value={variant.sku} data-price={money(variant.priceCents!)}>{variant.label || variant.sku}</option>)}
+            </select>
+          </div>
+        )
+      : <input type="hidden" name="sku" value={variants[0]!.sku} />}
+    <p class="add-to-cart__price" data-price>{money(variants[0]!.priceCents!)}</p>
+    <div class="add-to-cart__field add-to-cart__quantity">
+      <label for={field('quantity')}>{words.quantity}</label>
+      <input id={field('quantity')} name="quantity" type="number" min="1" max="99" value="1" inputmode="numeric" />
+    </div>
+    <button type="submit" class="add-to-cart__button">{props.buttonLabel}</button>
+    <p class="add-to-cart__status" role="status" aria-live="polite"></p>
+  </form>
+)}
+
+<script>
+  import { addToCart, visitorApi } from './cart'
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-add-to-cart-form]')) {
+    const words = JSON.parse(form.dataset.words ?? '{}') as Record<string, string>
+    const select = form.querySelector<HTMLSelectElement>('select[name="sku"]')
+    const price = form.querySelector<HTMLElement>('.add-to-cart__price')!
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    const status = form.querySelector<HTMLElement>('.add-to-cart__status')!
+    const skus = select ? [...select.options].map(option => option.value) : [form.querySelector<HTMLInputElement>('input[name="sku"]')!.value]
+    const availability = new Map<string, string>()
+
+    const update = () => {
+      const sku = select?.value ?? skus[0]!
+      if (select) price.textContent = select.selectedOptions[0]?.dataset.price ?? ''
+      const state = availability.get(sku)
+      button.disabled = state === 'out_of_stock'
+      status.textContent = state === 'out_of_stock' ? words.soldOut ?? '' : state === 'low' ? words.low ?? '' : ''
+    }
+    select?.addEventListener('change', update)
+    fetch(`${visitorApi()}/api/visitor/commerce/stock?skus=${encodeURIComponent(skus.join(','))}`)
+      .then(response => response.ok ? response.json() as Promise<{ sku: string, availability: string }[]> : [])
+      .then((levels) => {
+        for (const level of levels) availability.set(level.sku, level.availability)
+        update()
+      })
+      .catch(() => {})
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      const data = new FormData(form)
+      addToCart(String(data.get('sku')), Math.max(1, Math.min(99, Number(data.get('quantity')) || 1)))
+      status.textContent = form.dataset.added ?? ''
+    })
+  }
+</script>
+
+<style>
+  .add-to-cart {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-4);
+    padding-block: var(--space-4);
+    font-family: var(--font-body);
+    color: var(--color-text);
+  }
+  .add-to-cart__price {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--text-2xl);
+    font-weight: 600;
+  }
+  .add-to-cart__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .add-to-cart__field label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .add-to-cart__field select,
+  .add-to-cart__field input {
+    font: inherit;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-background);
+    color: var(--color-text);
+  }
+  .add-to-cart__quantity input {
+    width: 5rem;
+  }
+  .add-to-cart__button {
+    font: inherit;
+    font-weight: 600;
+    padding: var(--space-2) var(--space-6);
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--color-primary);
+    color: var(--color-primary-contrast);
+    cursor: pointer;
+  }
+  .add-to-cart__button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .add-to-cart__status {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--color-muted);
+  }
+</style>

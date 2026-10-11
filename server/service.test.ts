@@ -1,0 +1,231 @@
+import '../../../blocks'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import commerce from '../plugin'
+import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
+import type { ServiceContext } from '../../../platform/context'
+import { tables } from '../../../platform/db'
+import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
+import { noopHooks } from '../../../platform/hooks'
+import { registerCollectionActions, resetPermissions } from '../../../platform/permissions'
+import { loadPlugins, setPluginSwitch } from '../../../platform/plugins'
+import { createVault } from '../../../platform/vault'
+import { SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
+import type { EmailDriver } from '../../../features/email/server/drivers/types'
+import { updateEmailSettings } from '../../../features/email/server/email'
+import { builtinCollections, clearCollections, registerCollections } from '../../../features/entries/shared'
+import { createEntry, publishEntry } from '../../../features/entries/server/collections'
+import { resolveDataSource } from '../../../features/data/server/sources'
+import { handlePaymentWebhook } from '../../../features/payments/server/payments'
+import type { PaymentProvider } from '../../../features/payments/server/providers/types'
+import type { PaymentStatus } from '../../../features/payments/shared/payments'
+import { categories, products } from '../shared/collections'
+import { cartLines, checkout, getStockLevels, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, updateOrderStatus } from './service'
+
+const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
+const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' }
+
+describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
+  let test: TestDatabase
+  let sent: Parameters<EmailDriver['send']>[0][]
+  let provider: ReturnType<typeof fakeProvider>
+
+  /** A payment provider in memory: tests set what "Mollie" reports. */
+  function fakeProvider() {
+    const remote = new Map<string, { status: PaymentStatus, amountCents: number, currency: string }>()
+    const refunds: number[] = []
+    const value: PaymentProvider = {
+      name: 'mollie',
+      mode: 'test',
+      createPayment: async (input) => {
+        const id = `tr_${remote.size + 1}abcd`
+        remote.set(id, { status: 'open', amountCents: input.amountCents, currency: 'EUR' })
+        return { providerPaymentId: id, checkoutUrl: `https://mollie.test/${id}?back=${encodeURIComponent(input.redirectUrl)}` }
+      },
+      getPayment: async id => remote.get(id)!,
+      refund: async (_id, amountCents) => {
+        refunds.push(amountCents)
+        return { providerRefundId: 're_1' }
+      },
+      parseWebhook: ({ rawBody }) => ({ providerPaymentId: new URLSearchParams(rawBody).get('id')! })
+    }
+    return { value, remote, refunds }
+  }
+
+  beforeAll(async () => {
+    registerCollections([...builtinCollections, categories, products])
+    registerCollectionActions([...builtinCollections, categories, products])
+    test = await createTestDatabase()
+    await loadPlugins([commerce], { db: test.db, migrate: true, pluginsDir })
+    setPluginSwitch(['commerce'], ['commerce'])
+    await test.db.insert(tables.settings).values({
+      id: 1,
+      values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
+    })
+    await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
+    await test.db.insert(tables.plugins).values({ name: 'commerce', enabled: true, settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } })
+    // Two products: a mug with tracked stock, a poster in two sizes without.
+    const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
+    await publishEntry(ctx(), 'commerce-products', mug.id, {})
+    const poster = await createEntry(ctx(), 'commerce-products', { data: { title: 'Poster', slug: 'poster', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500, trackStock: false }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, trackStock: false }] } })
+    await publishEntry(ctx(), 'commerce-products', poster.id, {})
+    const draft = await createEntry(ctx(), 'commerce-products', { data: { title: 'Geheim', slug: 'geheim', variants: [{ sku: 'SECRET', priceCents: 100 }] } })
+    void draft
+  })
+  afterAll(async () => {
+    setPluginSwitch([], [])
+    clearCollections()
+    resetPermissions()
+    await test.drop()
+  })
+  beforeEach(async () => {
+    sent = []
+    provider = fakeProvider()
+    await test.db.delete(commerceReservations)
+    await test.db.delete(commerceOrderLines)
+    await test.db.delete(commerceOrders)
+    await test.db.delete(tables.payments)
+    await test.db.delete(commerceStock)
+    await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3, reserved: 0 })
+  })
+
+  function ctx(role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext {
+    return {
+      db: test.db,
+      actor: role ? { id: SYSTEM_ACTOR_ID, role, name: 'CLI' } : null,
+      via: role ? 'admin' : 'api',
+      get storage(): never {
+        throw new Error('unused')
+      },
+      deploy: { request: () => {}, flush: async () => {} },
+      hooks: noopHooks,
+      vault: createVault('a-test-secret-that-is-long-enough-to-use'),
+      publicUrl: 'https://cms.example.org',
+      mail: { send: async message => void sent.push(message) },
+      ...(provider ? { payments: provider.value } : {})
+    }
+  }
+
+  const order = (lines: { sku: string, quantity: number }[], key = `key-${Math.random()}`) =>
+    checkout(ctx(null), { lines, email: 'ann@example.org', name: 'Ann de Vries', shippingAddress: address, locale: 'nl' }, { idempotencyKey: key })
+  const stock = async () => (await test.db.select().from(commerceStock)).find(row => row.sku === 'MOK')!
+  /** "Mollie" reports a status for the order's payment, and calls the webhook. */
+  async function report(orderId: string, status: PaymentStatus, amountCents?: number) {
+    const [payment] = await test.db.select().from(tables.payments).where((await import('drizzle-orm')).eq(tables.payments.reference, orderId))
+    const remote = provider.remote.get(payment!.providerPaymentId!)!
+    provider.remote.set(payment!.providerPaymentId!, { ...remote, status, ...(amountCents ? { amountCents } : {}) })
+    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}`, headers: {} })
+  }
+
+  it('turns a cart into an order with the server\'s prices, reserves stock and starts the payment', async () => {
+    const result = await order([{ sku: 'MOK', quantity: 2 }, { sku: 'POS-L', quantity: 1 }, { sku: 'MOK', quantity: 1 }], 'retry-me')
+    expect(result.orderNumber).toMatch(/^\d{4}-000001$/)
+    expect(result.checkoutUrl).toContain(encodeURIComponent(`https://example.org/bestelling?order=${result.orderId}`))
+
+    const [row] = await test.db.select().from(commerceOrders)
+    expect(row).toMatchObject({ status: 'pending', subtotalCents: 3 * 1250 + 2500, shippingCents: 495, totalCents: 3 * 1250 + 2500 + 495 })
+    const lines = await test.db.select().from(commerceOrderLines)
+    expect(lines.map(line => [line.sku, line.quantity, line.title])).toEqual([['MOK', 3, 'Mok'], ['POS-L', 1, 'Poster — Groot']])
+    expect(await stock()).toMatchObject({ onHand: 3, reserved: 3 })
+
+    // A retry with the same key is the same order and payment.
+    expect(await order([{ sku: 'MOK', quantity: 1 }], 'retry-me')).toEqual(result)
+    expect(await test.db.select().from(commerceOrders)).toHaveLength(1)
+    expect(await orderStatus(ctx(null), result.orderId)).toEqual({ number: result.orderNumber, status: 'pending' })
+  })
+
+  it('refuses unknown, unpublished and sold-out items without reserving anything', async () => {
+    const issues = await order([{ sku: 'NOPE', quantity: 1 }, { sku: 'SECRET', quantity: 1 }]).catch((error: { issues: { path: string }[] }) => error.issues.map(issue => issue.path))
+    expect(issues).toEqual(['lines.0.sku', 'lines.1.sku'])
+    await expect(order([{ sku: 'MOK', quantity: 4 }])).rejects.toMatchObject({ code: 'CONFLICT' })
+    expect(await stock()).toMatchObject({ reserved: 0 })
+    expect(await test.db.select().from(commerceOrders)).toHaveLength(0)
+  })
+
+  it('never sells the last one twice', async () => {
+    await test.db.update(commerceStock).set({ onHand: 1 })
+    const results = await Promise.allSettled(Array.from({ length: 4 }, () => order([{ sku: 'MOK', quantity: 1 }])))
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(await stock()).toMatchObject({ onHand: 1, reserved: 1 })
+  })
+
+  it('takes the stock when paid, once, and emails the customer and the shop', async () => {
+    const { orderId } = await order([{ sku: 'MOK', quantity: 2 }])
+    await report(orderId, 'paid')
+    await report(orderId, 'paid')
+    expect(await stock()).toMatchObject({ onHand: 1, reserved: 0 })
+    expect((await orderStatus(ctx(null), orderId)).status).toBe('paid')
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
+    expect(sent[0]!.subject).toMatch(/^Je bestelling \d{4}-\d{6} bij Voorbeeld$/)
+    expect(sent[0]!.text).toContain('2 × Mok')
+  })
+
+  it('gives the stock back when the payment fails, or the reservation lapses', async () => {
+    const failed = await order([{ sku: 'MOK', quantity: 1 }])
+    await report(failed.orderId, 'canceled')
+    expect((await orderStatus(ctx(null), failed.orderId)).status).toBe('failed')
+
+    const lapsed = await order([{ sku: 'MOK', quantity: 2 }])
+    expect((await releaseExpiredReservations(ctx(), new Date(Date.now() + 31 * 60_000))).released).toBe(1)
+    expect((await orderStatus(ctx(null), lapsed.orderId)).status).toBe('expired')
+    expect(await stock()).toMatchObject({ onHand: 3, reserved: 0 })
+
+    // Paid after all: the stock is still there, so it is taken.
+    await report(lapsed.orderId, 'paid')
+    expect(await stock()).toMatchObject({ onHand: 1, reserved: 0 })
+    expect((await listOrders(ctx(), { status: 'paid' })).items[0]).toMatchObject({ id: lapsed.orderId, oversold: false })
+  })
+
+  it('marks a late payment oversold when the stock is gone meanwhile', async () => {
+    const late = await order([{ sku: 'MOK', quantity: 2 }])
+    await releaseExpiredReservations(ctx(), new Date(Date.now() + 31 * 60_000))
+    const other = await order([{ sku: 'MOK', quantity: 3 }])
+    await report(other.orderId, 'paid')
+    await report(late.orderId, 'paid')
+    expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === late.orderId)).toMatchObject({ status: 'paid', oversold: true })
+  })
+
+  it('lets the business ship, cancel and refund, with their permissions', async () => {
+    const paid = await order([{ sku: 'POS-S', quantity: 2 }])
+    await report(paid.orderId, 'paid')
+    await expect(listOrders(ctx('ai'), {})).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect((await listOrders(ctx('editor'), { search: 'de vries' })).total).toBe(1)
+
+    await expect(updateOrderStatus(ctx('editor'), paid.orderId, { status: 'cancelled' })).rejects.toMatchObject({ code: 'CONFLICT' })
+    expect((await updateOrderStatus(ctx('editor'), paid.orderId, { status: 'fulfilled' })).status).toBe('fulfilled')
+    expect((await refundOrder(ctx('editor'), paid.orderId, { amountCents: 1000 })).refundedCents).toBe(1000)
+    const refunded = await refundOrder(ctx('editor'), paid.orderId, {})
+    expect(refunded).toMatchObject({ status: 'refunded', refundedCents: 2 * 1500 + 495 })
+    expect(provider.refunds).toEqual([1000, 2 * 1500 + 495 - 1000])
+
+    const pending = await order([{ sku: 'MOK', quantity: 1 }])
+    expect((await updateOrderStatus(ctx('editor'), pending.orderId, { status: 'cancelled' })).status).toBe('cancelled')
+    expect(await stock()).toMatchObject({ reserved: 0 })
+  })
+
+  it('sets stock, never below what is reserved, and tells visitors only roughly how much is left', async () => {
+    await order([{ sku: 'MOK', quantity: 2 }])
+    await expect(setStock(ctx('editor'), 'MOK', { onHand: 1 })).rejects.toMatchObject({ code: 'VALIDATION' })
+    expect(await setStock(ctx('editor'), 'MOK', { onHand: 4 })).toEqual({ sku: 'MOK', onHand: 4, reserved: 2 })
+    expect(await getStockLevels(ctx(null), ['MOK', 'POS-S', 'NOPE'])).toEqual([
+      { sku: 'MOK', availability: 'low' },
+      { sku: 'POS-S', availability: 'untracked' },
+      { sku: 'NOPE', availability: 'untracked' }
+    ])
+  })
+
+  it('prices a cart at the current prices, leaving out what is no longer sold', async () => {
+    expect(await cartLines(ctx(null), ['POS-L', 'SECRET', 'MOK'])).toEqual([
+      { sku: 'POS-L', title: 'Poster — Groot', priceCents: 2500 },
+      { sku: 'MOK', title: 'Mok', priceCents: 1250 }
+    ])
+  })
+
+  it('offers its products as a data source, with a price ready to show', async () => {
+    const items = await resolveDataSource(ctx(), 'commerce.products', { sort: 'price' })
+    expect(items.map(item => [item.data.title, String(item.data.price).replace(/\s/g, ' '), item.data.sku])).toEqual([
+      ['Mok', '€ 12,50', 'MOK'],
+      ['Poster', 'vanaf € 15,00', '']
+    ])
+  })
+})

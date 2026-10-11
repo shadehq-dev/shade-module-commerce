@@ -1,0 +1,145 @@
+---
+/**
+ * The product grid (decision 0013): the products of its data source as cards with the fields the editor chose,
+ * like the Cards block, plus "Add to cart" for a product with one variant (its SKU comes with the item) or a link
+ * to the product's page otherwise.
+ */
+import type { BlockComponentProps } from '../../../blocks'
+import { displayValue, itemContext } from '../../../blocks'
+import type { ItemField } from '../../../features/data/shared/sources'
+import type { ImageValue } from '../../../features/entries/shared/values'
+import Image from '../../../features/media/site/Image.astro'
+import type { productGridBlock } from '../shared/blocks'
+
+type Props = BlockComponentProps<typeof productGridBlock>
+
+const { id, props, context } = Astro.props
+const result = context.data?.[id]
+const items = result?.items ?? []
+const byName = new Map<string, ItemField>((result?.fields ?? []).map(field => [field.name, field]))
+const shown = props.show.flatMap(entry => byName.has(entry.field) ? [{ ...entry, kind: byName.get(entry.field)!.kind }] : [])
+const heading = shown.find(entry => entry.kind !== 'image' && entry.kind !== 'richtext')?.field
+const sizes = `(min-width: 1024px) ${Math.round(100 / Number(props.columns))}vw, (min-width: 640px) 50vw, 100vw`
+---
+
+<div class="product-grid container" data-columns={props.columns}>
+  {items.length
+    ? (
+        <ul class="product-grid__items" role="list">
+          {items.map((item) => {
+            const local = itemContext(context, item)
+            const sku = typeof item.data.sku === 'string' ? item.data.sku : ''
+            return (
+              <li class="product-grid__item">
+                {shown.map(({ field, label, kind }) => {
+                  const value = item.data[field]
+                  if (kind === 'image') return value ? <Image image={value as ImageValue} context={local} fit="cover" sizes={sizes} class="product-grid__image" /> : null
+                  const text = displayValue(value, byName.get(field), context.locale)
+                  if (text === null) return null
+                  if (field === heading) return <h3 class="product-grid__title">{item.path ? <a href={item.path}>{text}</a> : text}</h3>
+                  return <p class="product-grid__field" data-field={field}>{label && <span class="product-grid__label">{label} </span>}{text}</p>
+                })}
+                {sku && props.buttonLabel
+                  ? <button type="button" class="product-grid__button" data-add-to-cart={sku}>{props.buttonLabel}</button>
+                  : item.path && props.viewLabel && <a class="product-grid__button" href={item.path}>{props.viewLabel}</a>}
+              </li>
+            )
+          })}
+        </ul>
+      )
+    : context.preview && !props.source
+      ? <p class="product-grid__empty">Choose the products in the editor.</p>
+      : props.empty && <p class="product-grid__empty">{props.empty}</p>}
+</div>
+
+<script>
+  import { addToCart } from './cart'
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-add-to-cart]')) {
+    button.addEventListener('click', () => {
+      addToCart(button.dataset.addToCart!)
+      button.dataset.added = ''
+      setTimeout(() => delete button.dataset.added, 1500)
+    })
+  }
+</script>
+
+<style>
+  .product-grid {
+    padding-block: var(--space-8);
+    font-family: var(--font-body);
+    color: var(--color-text);
+  }
+  .product-grid__items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-6);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (min-width: 640px) {
+    .product-grid__items {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .product-grid[data-columns='3'] .product-grid__items {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .product-grid[data-columns='4'] .product-grid__items {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .product-grid__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    overflow: hidden;
+    padding-bottom: var(--space-4);
+  }
+  .product-grid__item > :not(.product-grid__image) {
+    margin-inline: var(--space-4);
+  }
+  .product-grid__image {
+    aspect-ratio: 1;
+    width: 100%;
+  }
+  .product-grid__title {
+    font-family: var(--font-heading);
+    font-size: var(--text-lg);
+    margin-block: var(--space-2) 0;
+  }
+  .product-grid__title a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .product-grid__field {
+    margin-block: 0;
+  }
+  .product-grid__label {
+    color: var(--color-muted);
+  }
+  .product-grid__button {
+    align-self: flex-start;
+    margin-top: auto;
+    font: inherit;
+    font-weight: 600;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--color-primary);
+    color: var(--color-primary-contrast);
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .product-grid__button[data-added]::after {
+    content: ' ✓';
+  }
+  .product-grid__empty {
+    color: var(--color-muted);
+  }
+</style>

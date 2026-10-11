@@ -1,0 +1,90 @@
+import { tables } from '../../../platform/db'
+import { sql } from 'drizzle-orm'
+import { boolean, check, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import type { Address } from '../shared/schema'
+
+/*
+ * Transactional records: hand-written plugin tables (prefixed `commerce_`), not collections — they are
+ * never edited as content, never versioned, never published.
+ */
+
+export const orderStatusEnum = pgEnum('commerce_order_status', ['pending', 'paid', 'failed', 'expired', 'fulfilled', 'cancelled', 'refunded'])
+
+export const commerceOrders = pgTable('commerce_orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Human-facing number, `<year>-<sequence>`, assigned from `commerce_order_numbers` inside the checkout transaction. */
+  number: text('number').notNull().unique(),
+  status: orderStatusEnum('status').notNull().default('pending'),
+  email: text('email').notNull(),
+  name: text('name').notNull(),
+  shippingAddress: jsonb('shipping_address').$type<Address>().notNull(),
+  locale: text('locale'),
+  currency: text('currency').notNull().default('EUR'),
+  subtotalCents: integer('subtotal_cents').notNull(),
+  shippingCents: integer('shipping_cents').notNull().default(0),
+  totalCents: integer('total_cents').notNull(),
+  refundedCents: integer('refunded_cents').notNull().default(0),
+  /** The payment in the payments service (decision 0012); null until the checkout reached the provider. */
+  paymentId: uuid('payment_id').unique(),
+  /** Paid after the reservation had lapsed and stock ran out: someone must decide (never refunded silently). */
+  oversold: boolean('oversold').notNull().default(false),
+  /** The checkout's Idempotency-Key, so a retried checkout finds its order. */
+  idempotencyKey: text('idempotency_key').unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  /** When the stock reservation lapses if unpaid. */
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+  updatedBy: uuid('updated_by').references(() => tables.users.id, { onDelete: 'set null' })
+}, t => [
+  index('commerce_orders_status_idx').on(t.status),
+  index('commerce_orders_created_at_idx').on(t.createdAt),
+  index('commerce_orders_email_idx').on(t.email),
+  check('commerce_orders_amounts_check', sql`${t.totalCents} = ${t.subtotalCents} + ${t.shippingCents} and ${t.refundedCents} <= ${t.totalCents}`)
+])
+
+export const commerceOrderLines = pgTable('commerce_order_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id').notNull().references(() => commerceOrders.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  sku: text('sku').notNull(),
+  /** Product entry at checkout time; kept even if the product is later deleted (no FK on purpose). */
+  productId: uuid('product_id'),
+  title: text('title').notNull(),
+  unitCents: integer('unit_cents').notNull(),
+  quantity: integer('quantity').notNull(),
+  totalCents: integer('total_cents').notNull()
+}, t => [
+  index('commerce_order_lines_order_idx').on(t.orderId, t.position),
+  check('commerce_order_lines_check', sql`${t.quantity} > 0 and ${t.totalCents} = ${t.unitCents} * ${t.quantity}`)
+])
+
+/** Stock per SKU. `reserved` = units held by pending orders. Available = on_hand − reserved. */
+export const commerceStock = pgTable('commerce_stock', {
+  sku: text('sku').primaryKey(),
+  onHand: integer('on_hand').notNull().default(0),
+  reserved: integer('reserved').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date())
+}, t => [
+  check('commerce_stock_check', sql`${t.onHand} >= 0 and ${t.reserved} >= 0 and ${t.reserved} <= ${t.onHand}`)
+])
+
+/** Units held for a pending order; released on payment failure or expiry, consumed on payment. */
+export const commerceReservations = pgTable('commerce_reservations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id').notNull().references(() => commerceOrders.id, { onDelete: 'cascade' }),
+  sku: text('sku').notNull(),
+  quantity: integer('quantity').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  /** Set when consumed (paid) or released (failed/expired); open reservations have both null. */
+  consumedAt: timestamp('consumed_at', { withTimezone: true }),
+  releasedAt: timestamp('released_at', { withTimezone: true })
+}, t => [
+  index('commerce_reservations_open_idx').on(t.expiresAt).where(sql`${t.consumedAt} is null and ${t.releasedAt} is null`)
+])
+
+/** Per-year order number sequence (gapless enough for invoices; locked row per year). */
+export const commerceOrderNumbers = pgTable('commerce_order_numbers', {
+  year: integer('year').primaryKey(),
+  last: integer('last').notNull().default(0)
+})

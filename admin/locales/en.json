@@ -1,0 +1,78 @@
+{
+  "commerce": {
+    "plugin": {
+      "title": "Shop",
+      "description": "Products, a cart and checkout with Mollie, orders and stock."
+    },
+    "sidebar": {
+      "orders": "Orders"
+    },
+    "tabs": {
+      "orders": "Orders",
+      "stock": "Stock"
+    },
+    "orders": {
+      "title": "Orders",
+      "orderTitle": "Order {number}",
+      "search": "Number, name or email…",
+      "empty": "No orders yet.",
+      "shipping": "Shipping",
+      "refunded": "Refunded",
+      "oversold": "Paid after the reservation lapsed while stock ran out. Check the stock before shipping.",
+      "markShipped": "Mark shipped",
+      "shippedDone": "Order marked shipped",
+      "cancel": "Cancel order",
+      "cancelledDone": "Order cancelled",
+      "refund": "Refund",
+      "refundAmount": "Amount to refund (euros)",
+      "refundTitle": "Refund order {number}?",
+      "refundDescription": "{amount} goes back to the customer through Mollie. This cannot be undone.",
+      "refundDone": "Refund sent",
+      "actionFailed": "That did not work",
+      "columns": {
+        "number": "Order",
+        "customer": "Customer",
+        "status": "Status",
+        "total": "Total",
+        "placed": "Placed"
+      }
+    },
+    "stock": {
+      "intro": "How many of each product are in stock. Only products with “Track stock” on a variant are listed; reserved units are held for orders being paid.",
+      "empty": "No products track their stock.",
+      "reserved": "{count} reserved",
+      "onHand": "In stock: {sku}",
+      "saved": "Stock saved",
+      "save": "Save",
+      "saveFor": "Save stock of {sku}"
+    },
+    "status": {
+      "all": "All",
+      "pending": "Pending",
+      "paid": "Paid",
+      "failed": "Failed",
+      "expired": "Expired",
+      "fulfilled": "Shipped",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded"
+    },
+    "sort": {
+      "priceUp": "Price, low to high",
+      "priceDown": "Price, high to low",
+      "title": "Name (A–Z)"
+    },
+    "source": {
+      "category": "Category"
+    },
+    "settings": {
+      "shippingCents": "Shipping (cents)",
+      "shippingCentsHelp": "Added to every order, e.g. 495 for €4.95. 0 for free shipping.",
+      "reservationMinutes": "Hold stock while paying (minutes)",
+      "reservationMinutesHelp": "How long items stay reserved for someone on Mollie's payment page.",
+      "confirmationPath": "Order page",
+      "confirmationPathHelp": "Slug of the page with the Order status block, where customers land after paying. Default: bestelling.",
+      "notify": "Email new orders to",
+      "notifyHelp": "Email addresses, separated by commas."
+    }
+  }
+}

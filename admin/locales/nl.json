@@ -1,0 +1,78 @@
+{
+  "commerce": {
+    "plugin": {
+      "title": "Webwinkel",
+      "description": "Producten, een winkelwagen en afrekenen met Mollie, bestellingen en voorraad."
+    },
+    "sidebar": {
+      "orders": "Bestellingen"
+    },
+    "tabs": {
+      "orders": "Bestellingen",
+      "stock": "Voorraad"
+    },
+    "orders": {
+      "title": "Bestellingen",
+      "orderTitle": "Bestelling {number}",
+      "search": "Nummer, naam of e-mail…",
+      "empty": "Nog geen bestellingen.",
+      "shipping": "Verzending",
+      "refunded": "Terugbetaald",
+      "oversold": "Betaald nadat de reservering verliep en de voorraad op was. Controleer de voorraad voor je verzendt.",
+      "markShipped": "Markeren als verzonden",
+      "shippedDone": "Bestelling gemarkeerd als verzonden",
+      "cancel": "Bestelling annuleren",
+      "cancelledDone": "Bestelling geannuleerd",
+      "refund": "Terugbetalen",
+      "refundAmount": "Bedrag om terug te betalen (euro)",
+      "refundTitle": "Bestelling {number} terugbetalen?",
+      "refundDescription": "{amount} gaat via Mollie terug naar de klant. Dit kan niet ongedaan worden gemaakt.",
+      "refundDone": "Terugbetaling verstuurd",
+      "actionFailed": "Dat is niet gelukt",
+      "columns": {
+        "number": "Bestelling",
+        "customer": "Klant",
+        "status": "Status",
+        "total": "Totaal",
+        "placed": "Geplaatst"
+      }
+    },
+    "stock": {
+      "intro": "Hoeveel er van elk product op voorraad is. Alleen producten met „Voorraad bijhouden” bij een variant staan hier; gereserveerde stuks zijn voor bestellingen die worden betaald.",
+      "empty": "Geen producten houden voorraad bij.",
+      "reserved": "{count} gereserveerd",
+      "onHand": "Op voorraad: {sku}",
+      "saved": "Voorraad opgeslagen",
+      "save": "Opslaan",
+      "saveFor": "Voorraad van {sku} opslaan"
+    },
+    "status": {
+      "all": "Alle",
+      "pending": "Wacht op betaling",
+      "paid": "Betaald",
+      "failed": "Mislukt",
+      "expired": "Verlopen",
+      "fulfilled": "Verzonden",
+      "cancelled": "Geannuleerd",
+      "refunded": "Terugbetaald"
+    },
+    "sort": {
+      "priceUp": "Prijs, laag naar hoog",
+      "priceDown": "Prijs, hoog naar laag",
+      "title": "Naam (A–Z)"
+    },
+    "source": {
+      "category": "Categorie"
+    },
+    "settings": {
+      "shippingCents": "Verzendkosten (centen)",
+      "shippingCentsHelp": "Bij elke bestelling opgeteld, bijvoorbeeld 495 voor € 4,95. 0 voor gratis verzending.",
+      "reservationMinutes": "Voorraad vasthouden tijdens betalen (minuten)",
+      "reservationMinutesHelp": "Hoe lang artikelen gereserveerd blijven voor iemand op de betaalpagina van Mollie.",
+      "confirmationPath": "Bestelpagina",
+      "confirmationPathHelp": "Slug van de pagina met het blok Bestelstatus, waar klanten na het betalen op uitkomen. Standaard: bestelling.",
+      "notify": "Nieuwe bestellingen e-mailen naar",
+      "notifyHelp": "E-mailadressen, gescheiden door komma's."
+    }
+  }
+}

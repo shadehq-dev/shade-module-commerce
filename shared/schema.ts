@@ -1,0 +1,123 @@
+import { Id, ListQuery, Timestamp } from '../../../platform/common'
+import * as z from 'zod'
+
+export const Currency = z.enum(['EUR'])
+export type Currency = z.infer<typeof Currency>
+
+export const OrderStatus = z.enum([
+  /** Created at checkout, payment not completed. Stock is reserved. */
+  'pending',
+  'paid',
+  /** Payment failed or was cancelled; reservation released. */
+  'failed',
+  /** Reservation timed out before payment. */
+  'expired',
+  'fulfilled',
+  'cancelled',
+  'refunded'
+])
+export type OrderStatus = z.infer<typeof OrderStatus>
+
+/** One cart line as sent by the browser. Prices are never accepted from the client. */
+export const CartLine = z.object({
+  sku: z.string().trim().min(1).max(64),
+  quantity: z.number().int().min(1).max(99)
+})
+export type CartLine = z.infer<typeof CartLine>
+
+export const Address = z.object({
+  line1: z.string().trim().min(1).max(200),
+  line2: z.string().trim().max(200).optional(),
+  postalCode: z.string().trim().min(1).max(20),
+  city: z.string().trim().min(1).max(100),
+  /** ISO 3166-1 alpha-2. */
+  country: z.string().regex(/^[A-Z]{2}$/)
+})
+export type Address = z.infer<typeof Address>
+
+/** Body of `POST /api/visitor/commerce/checkout` (with an `Idempotency-Key` header). */
+export const CheckoutInput = z.object({
+  lines: z.array(CartLine).min(1).max(50),
+  email: z.email().max(254),
+  name: z.string().trim().min(1).max(120),
+  shippingAddress: Address,
+  /** The page's language (`nl`, `en`), for the payment page and the emails. */
+  locale: z.string().regex(/^[a-z]{2}$/).optional()
+})
+export type CheckoutInput = z.infer<typeof CheckoutInput>
+
+export interface CheckoutResult {
+  orderId: string
+  /** Order number shown to the customer, e.g. `2026-000123`. */
+  orderNumber: string
+  /** Redirect the browser here (the provider's hosted checkout). */
+  checkoutUrl: string
+}
+
+export const OrderLine = z.object({
+  sku: z.string(),
+  productId: Id.nullable(),
+  /** Title and variant label as they were at checkout (products change later). */
+  title: z.string(),
+  unitCents: z.number().int(),
+  quantity: z.number().int(),
+  totalCents: z.number().int()
+})
+export type OrderLine = z.infer<typeof OrderLine>
+
+export const Order = z.object({
+  id: Id,
+  number: z.string(),
+  status: OrderStatus,
+  email: z.string(),
+  name: z.string(),
+  shippingAddress: Address,
+  currency: Currency,
+  subtotalCents: z.number().int(),
+  shippingCents: z.number().int(),
+  totalCents: z.number().int(),
+  refundedCents: z.number().int(),
+  /** Paid after its reservation lapsed while stock ran out: check before shipping. */
+  oversold: z.boolean(),
+  lines: z.array(OrderLine),
+  /** The payment in the payments service. */
+  paymentId: Id.nullable(),
+  createdAt: Timestamp,
+  paidAt: Timestamp.nullable()
+})
+export type Order = z.infer<typeof Order>
+
+export const OrderListQuery = ListQuery.extend({
+  status: OrderStatus.optional()
+})
+export type OrderListQuery = z.infer<typeof OrderListQuery>
+
+export const UpdateOrderStatusInput = z.object({
+  /** Manual transitions only: paid → fulfilled, pending|paid → cancelled. Payment states come from the provider. */
+  status: z.enum(['fulfilled', 'cancelled']),
+  note: z.string().trim().max(500).optional()
+})
+export type UpdateOrderStatusInput = z.infer<typeof UpdateOrderStatusInput>
+
+export const RefundInput = z.object({
+  /** Partial refunds allowed; default the remaining amount. */
+  amountCents: z.number().int().min(1).optional(),
+  reason: z.string().trim().max(500).optional()
+})
+export type RefundInput = z.infer<typeof RefundInput>
+
+export const SetStockInput = z.object({
+  onHand: z.number().int().min(0).max(1_000_000)
+})
+export type SetStockInput = z.infer<typeof SetStockInput>
+
+export const StockQuery = z.object({
+  skus: z.string().transform(value => value.split(',').map(sku => sku.trim()).filter(Boolean)).pipe(z.array(z.string().max(64)).min(1).max(100))
+})
+export type StockQuery = z.infer<typeof StockQuery>
+
+/** Public stock signal for product pages — never exact counts beyond "low". */
+export interface StockLevel {
+  sku: string
+  availability: 'in_stock' | 'low' | 'out_of_stock' | 'untracked'
+}

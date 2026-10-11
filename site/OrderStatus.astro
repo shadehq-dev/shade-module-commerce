@@ -1,0 +1,66 @@
+---
+/**
+ * The order page customers return to from Mollie (`?order=<id>`). The page is static, so the status is fetched in
+ * the browser; while the payment is still being processed it asks again for a little while. Once paid, the cart
+ * is emptied.
+ */
+import type { BlockComponentProps } from '../../../blocks'
+import type { orderStatusBlock } from '../shared/blocks'
+
+type Props = BlockComponentProps<typeof orderStatusBlock>
+
+const { props, context } = Astro.props
+const dutch = (context.locale ?? 'nl').startsWith('nl')
+---
+
+<section class="order-status container" data-order-status data-paid={props.paidText} data-pending={props.pendingText} data-failed={props.failedText}>
+  <p class="order-status__number" data-number hidden>{dutch ? 'Bestelling' : 'Order'} <strong></strong></p>
+  <p class="order-status__text" role="status" aria-live="polite">{props.pendingText}</p>
+</section>
+
+<script>
+  import { clearCart, visitorApi } from './cart'
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-order-status]')) {
+    const text = root.querySelector<HTMLElement>('[role="status"]')!
+    const number = root.querySelector<HTMLElement>('[data-number]')!
+    const id = new URLSearchParams(location.search).get('order')
+    let tries = 0
+    const check = async () => {
+      if (!id) return
+      const response = await fetch(`${visitorApi()}/api/visitor/commerce/orders/${encodeURIComponent(id)}/status`).catch(() => null)
+      const order = response?.ok ? await response.json() as { number: string, status: string } : null
+      if (!order) return
+      number.hidden = false
+      number.querySelector('strong')!.textContent = order.number
+      if (order.status === 'paid' || order.status === 'fulfilled') {
+        text.textContent = root.dataset.paid ?? ''
+        root.dataset.state = 'paid'
+        clearCart()
+      } else if (order.status === 'pending' && tries++ < 20) {
+        setTimeout(() => void check(), 1500)
+      } else if (order.status !== 'pending') {
+        text.textContent = root.dataset.failed ?? ''
+        root.dataset.state = 'failed'
+      }
+    }
+    void check()
+  }
+</script>
+
+<style>
+  .order-status {
+    max-width: 40rem;
+    margin-inline: auto;
+    padding-block: var(--space-12);
+    font-family: var(--font-body);
+    color: var(--color-text);
+  }
+  .order-status__text {
+    font-size: var(--text-lg);
+  }
+  .order-status[data-state='paid'] .order-status__text {
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+</style>
