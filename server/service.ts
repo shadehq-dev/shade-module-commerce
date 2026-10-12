@@ -14,6 +14,7 @@ import { getPluginSettings } from '../../../features/plugins/server/plugins'
 import { readSiteSettings } from '../../../features/settings/server/settings'
 import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus, type StockLevel } from '../shared/schema'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
+import { shippingFor, toVatRate, totalVat, vatBreakdown, type VatRate } from '../shared/vat'
 
 /*
  * The shop (decisions 0006, 0012): checkout with stock reservations, payment through the payments service,
@@ -31,6 +32,7 @@ export async function shopSettings(ctx: ServiceContext) {
   const address = z.email().max(254)
   return {
     shippingCents: number(values.shippingCents, 0),
+    freeShippingFromCents: number(values.freeShippingFromCents, 0),
     reservationMinutes: number(values.reservationMinutes, 30),
     /** Slug of the page with the Order status block, where Mollie sends the customer back. */
     confirmationPath: typeof values.confirmationPath === 'string' && values.confirmationPath ? values.confirmationPath : 'bestelling',
@@ -45,6 +47,7 @@ export interface Variant {
   title: string
   priceCents: number
   trackStock: boolean
+  vatRate: VatRate
 }
 
 /** The published variants with these SKUs (products' published versions only). */
@@ -56,7 +59,8 @@ export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Pr
     sku: tables.commerceProductsVersionsVariants.sku,
     label: tables.commerceProductsVersionsVariants.label,
     priceCents: tables.commerceProductsVersionsVariants.priceCents,
-    trackStock: tables.commerceProductsVersionsVariants.trackStock
+    trackStock: tables.commerceProductsVersionsVariants.trackStock,
+    vatRate: tables.commerceProductsVersions.vatRate
   })
     .from(tables.commerceProducts)
     .innerJoin(tables.commerceProductsVersions, eq(tables.commerceProducts.publishedVersionId, tables.commerceProductsVersions.id))
@@ -67,7 +71,8 @@ export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Pr
     sku: row.sku!,
     title: row.label ? `${row.title ?? ''} — ${row.label}` : row.title ?? '',
     priceCents: row.priceCents!,
-    trackStock: row.trackStock
+    trackStock: row.trackStock,
+    vatRate: toVatRate(row.vatRate)
   }]))
 }
 
@@ -84,9 +89,11 @@ async function toOrder(db: DbOrTx, row: OrderRow): Promise<Order> {
     subtotalCents: row.subtotalCents,
     shippingCents: row.shippingCents,
     totalCents: row.totalCents,
+    vatCents: row.vatCents,
+    vat: row.vat,
     refundedCents: row.refundedCents,
     oversold: row.oversold,
-    lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents })),
+    lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
     paymentId: row.paymentId,
     createdAt: toIso(row.createdAt),
     paidAt: toIsoOrNull(row.paidAt)
@@ -136,7 +143,8 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
 
   const lines = [...quantities].map(([sku, quantity]) => ({ variant: variants.get(sku)!, quantity }))
   const subtotalCents = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
-  const shippingCents = settings.shippingCents
+  const shippingCents = shippingFor(subtotalCents, settings)
+  const vat = vatBreakdown(lines.map(line => ({ totalCents: line.variant.priceCents * line.quantity, vatRate: line.variant.vatRate })), shippingCents)
   const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)
 
   const order = await ctx.db.transaction(async (tx) => {
@@ -164,6 +172,8 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       subtotalCents,
       shippingCents,
       totalCents: subtotalCents + shippingCents,
+      vatCents: totalVat(vat),
+      vat,
       idempotencyKey: meta.idempotencyKey,
       expiresAt
     }).returning()
@@ -175,7 +185,8 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       title: line.variant.title,
       unitCents: line.variant.priceCents,
       quantity: line.quantity,
-      totalCents: line.variant.priceCents * line.quantity
+      totalCents: line.variant.priceCents * line.quantity,
+      vatRate: line.variant.vatRate
     })))
     for (const line of tracked) {
       await tx.update(commerceStock).set({ reserved: sql`${commerceStock.reserved} + ${line.quantity}` }).where(eq(commerceStock.sku, line.variant.sku))
@@ -211,14 +222,18 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
  * What is in a cart, as the shop sells it now: title and price per SKU (published variants only; others are
  * left out, so the cart can drop them). **Public.**
  */
-export async function cartLines(ctx: ServiceContext, skus: readonly string[]): Promise<{ sku: string, title: string, priceCents: number }[]> {
+export async function cartLines(ctx: ServiceContext, skus: readonly string[]): Promise<{ sku: string, title: string, priceCents: number, vatRate: VatRate }[]> {
   const variants = await publishedVariants(ctx.db, skus)
-  return skus.flatMap(sku => variants.has(sku) ? [{ sku, title: variants.get(sku)!.title, priceCents: variants.get(sku)!.priceCents }] : [])
+  return skus.flatMap((sku) => {
+    const variant = variants.get(sku)
+    return variant ? [{ sku, title: variant.title, priceCents: variant.priceCents, vatRate: variant.vatRate }] : []
+  })
 }
 
-/** The shop's shipping, for the cart's total. **Public.** */
-export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number }> {
-  return { shippingCents: (await shopSettings(ctx)).shippingCents }
+/** The shop's shipping and from which amount it is free, for the cart's total. **Public.** */
+export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number }> {
+  const settings = await shopSettings(ctx)
+  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents }
 }
 
 /** Number and status of an order, for the confirmation page. **Public**: the order id is an unguessable uuid. */
@@ -295,6 +310,15 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
 
 const money = (cents: number, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cents / 100)
 
+/** Shipping, total and the VAT in it per rate (decision 0028), for the order emails. */
+function totalsText(order: Order, dutch: boolean, locale: string): string[] {
+  return [
+    `${dutch ? 'Verzending' : 'Shipping'}: ${order.shippingCents ? money(order.shippingCents, locale) : (dutch ? 'gratis' : 'free')}`,
+    `${dutch ? 'Totaal' : 'Total'}: ${money(order.totalCents, locale)}`,
+    ...order.vat.map(line => `${dutch ? 'waarvan btw' : 'including VAT'} ${line.rate}%: ${money(line.vatCents, locale)}`)
+  ]
+}
+
 /**
  * The customer's confirmation and the shop's notification. Failures are logged; the order stays paid.
  * `paidAfterCancel`: the shop's email asks to ship or refund an order that was cancelled before it was paid.
@@ -305,7 +329,7 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
     const dutch = (row?.locale ?? site.languages.default).startsWith('nl')
     const locale = dutch ? 'nl-NL' : 'en-GB'
     const lines = order.lines.map(line => `${line.quantity} × ${line.title}  ${money(line.totalCents, locale)}`)
-    const totals = [`${dutch ? 'Verzending' : 'Shipping'}: ${money(order.shippingCents, locale)}`, `${dutch ? 'Totaal' : 'Total'}: ${money(order.totalCents, locale)}`]
+    const totals = totalsText(order, dutch, locale)
     await sendEmail(ctx, {
       to: [order.email],
       subject: dutch ? `Je bestelling ${order.number} bij ${site.siteName}` : `Your order ${order.number} at ${site.siteName}`,
@@ -317,7 +341,7 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
       const nl = language === 'nl'
       const shopLocale = nl ? 'nl-NL' : 'en-GB'
       const shopLines = order.lines.map(line => `${line.quantity} × ${line.title}  ${money(line.totalCents, shopLocale)}`)
-      const shopTotals = [`${nl ? 'Verzending' : 'Shipping'}: ${money(order.shippingCents, shopLocale)}`, `${nl ? 'Totaal' : 'Total'}: ${money(order.totalCents, shopLocale)}`]
+      const shopTotals = totalsText(order, nl, shopLocale)
       await sendEmail(ctx, {
         to,
         subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${money(order.totalCents, shopLocale)}`,

@@ -17,6 +17,7 @@
       "search": "Number, name or email…",
       "empty": "No orders yet.",
       "shipping": "Shipping",
+      "includingVat": "including VAT {rate}%",
       "refunded": "Refunded",
       "oversold": "Paid after the reservation lapsed while stock ran out. Check the stock before shipping.",
       "markShipped": "Mark shipped",
@@ -67,6 +68,8 @@
     "settings": {
       "shippingCents": "Shipping (cents)",
       "shippingCentsHelp": "Added to every order, e.g. 495 for €4.95. 0 for free shipping.",
+      "freeShippingFromCents": "Free shipping from (cents)",
+      "freeShippingFromCentsHelp": "Orders of at least this amount ship for free, e.g. 5000 for €50. 0 for never.",
       "reservationMinutes": "Hold stock while paying (minutes)",
       "reservationMinutesHelp": "How long items stay reserved for someone on Mollie's payment page.",
       "confirmationPath": "Order page",

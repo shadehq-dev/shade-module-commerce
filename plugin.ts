@@ -35,6 +35,7 @@ export default definePlugin({
   settings: {
     fields: [
       { kind: 'number', name: 'shippingCents', label: 'commerce.settings.shippingCents', help: 'commerce.settings.shippingCentsHelp', min: 0, max: 100_000, defaultValue: 0 },
+      { kind: 'number', name: 'freeShippingFromCents', label: 'commerce.settings.freeShippingFromCents', help: 'commerce.settings.freeShippingFromCentsHelp', min: 0, max: 10_000_000, defaultValue: 0 },
       { kind: 'number', name: 'reservationMinutes', label: 'commerce.settings.reservationMinutes', help: 'commerce.settings.reservationMinutesHelp', min: 5, max: 1440, defaultValue: 30 },
       { kind: 'text', name: 'confirmationPath', label: 'commerce.settings.confirmationPath', help: 'commerce.settings.confirmationPathHelp', maxLength: 200 },
       { kind: 'textarea', name: 'notify', label: 'commerce.settings.notify', help: 'commerce.settings.notifyHelp', maxLength: 1000 }

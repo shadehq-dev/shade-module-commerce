@@ -13,8 +13,8 @@ const variants = (Array.isArray(props.variants) ? props.variants : []).filter(va
 const locale = (context.locale ?? 'nl').slice(0, 2)
 const money = (cents: number) => new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'nl-NL', { style: 'currency', currency: 'EUR' }).format(cents / 100)
 const WORDS = {
-  nl: { choose: 'Kies', soldOut: 'Uitverkocht', low: 'Nog maar een paar', quantity: 'Aantal' },
-  en: { choose: 'Choose', soldOut: 'Sold out', low: 'Only a few left', quantity: 'Quantity' }
+  nl: { choose: 'Kies', soldOut: 'Uitverkocht', low: 'Nog maar een paar', quantity: 'Aantal', vat: 'incl. btw' },
+  en: { choose: 'Choose', soldOut: 'Sold out', low: 'Only a few left', quantity: 'Quantity', vat: 'incl. VAT' }
 }
 const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
 const field = (name: string) => `add-${id}-${name}`
@@ -32,7 +32,7 @@ const field = (name: string) => `add-${id}-${name}`
           </div>
         )
       : <input type="hidden" name="sku" value={variants[0]!.sku} />}
-    <p class="add-to-cart__price" data-price>{money(variants[0]!.priceCents!)}</p>
+    <p class="add-to-cart__price"><span data-price>{money(variants[0]!.priceCents!)}</span> <span class="add-to-cart__vat">{words.vat}</span></p>
     <div class="add-to-cart__field add-to-cart__quantity">
       <label for={field('quantity')}>{words.quantity}</label>
       <input id={field('quantity')} name="quantity" type="number" min="1" max="99" value="1" inputmode="numeric" />
@@ -48,7 +48,7 @@ const field = (name: string) => `add-${id}-${name}`
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-add-to-cart-form]')) {
     const words = JSON.parse(form.dataset.words ?? '{}') as Record<string, string>
     const select = form.querySelector<HTMLSelectElement>('select[name="sku"]')
-    const price = form.querySelector<HTMLElement>('.add-to-cart__price')!
+    const price = form.querySelector<HTMLElement>('.add-to-cart__price [data-price]')!
     const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
     const status = form.querySelector<HTMLElement>('.add-to-cart__status')!
     const skus = select ? [...select.options].map(option => option.value) : [form.querySelector<HTMLInputElement>('input[name="sku"]')!.value]
@@ -89,6 +89,11 @@ const field = (name: string) => `add-${id}-${name}`
     font-family: var(--font-body);
     color: var(--color-text);
   }
+  .add-to-cart__vat {
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+
   .add-to-cart__price {
     flex-basis: 100%;
     margin: 0;

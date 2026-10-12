@@ -2,6 +2,7 @@ import { tables } from '../../../platform/db'
 import { sql } from 'drizzle-orm'
 import { boolean, check, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema'
+import type { VatLine } from '../shared/vat'
 
 /*
  * Transactional records: hand-written plugin tables (prefixed `commerce_`), not collections — they are
@@ -23,6 +24,9 @@ export const commerceOrders = pgTable('commerce_orders', {
   subtotalCents: integer('subtotal_cents').notNull(),
   shippingCents: integer('shipping_cents').notNull().default(0),
   totalCents: integer('total_cents').notNull(),
+  /** VAT included in the total (decision 0028), and per rate; worked out at checkout and kept as charged. */
+  vatCents: integer('vat_cents').notNull().default(0),
+  vat: jsonb('vat').$type<VatLine[]>().notNull().default([]),
   refundedCents: integer('refunded_cents').notNull().default(0),
   /** The payment in the payments service (decision 0012); null until the checkout reached the provider. */
   paymentId: uuid('payment_id').unique(),
@@ -53,7 +57,9 @@ export const commerceOrderLines = pgTable('commerce_order_lines', {
   title: text('title').notNull(),
   unitCents: integer('unit_cents').notNull(),
   quantity: integer('quantity').notNull(),
-  totalCents: integer('total_cents').notNull()
+  totalCents: integer('total_cents').notNull(),
+  /** The product's VAT rate at checkout (21, 9 or 0); prices include it. */
+  vatRate: integer('vat_rate').notNull().default(21)
 }, t => [
   index('commerce_order_lines_order_idx').on(t.orderId, t.position),
   check('commerce_order_lines_check', sql`${t.quantity} > 0 and ${t.totalCents} = ${t.unitCents} * ${t.quantity}`)

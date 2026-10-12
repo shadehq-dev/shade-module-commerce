@@ -17,6 +17,7 @@
       "search": "Nummer, naam of e-mail…",
       "empty": "Nog geen bestellingen.",
       "shipping": "Verzending",
+      "includingVat": "waarvan btw {rate}%",
       "refunded": "Terugbetaald",
       "oversold": "Betaald nadat de reservering verliep en de voorraad op was. Controleer de voorraad voor je verzendt.",
       "markShipped": "Markeren als verzonden",
@@ -67,6 +68,8 @@
     "settings": {
       "shippingCents": "Verzendkosten (centen)",
       "shippingCentsHelp": "Bij elke bestelling opgeteld, bijvoorbeeld 495 voor € 4,95. 0 voor gratis verzending.",
+      "freeShippingFromCents": "Gratis verzending vanaf (centen)",
+      "freeShippingFromCentsHelp": "Bestellingen vanaf dit bedrag worden gratis verzonden, bijvoorbeeld 5000 voor € 50. 0 voor nooit.",
       "reservationMinutes": "Voorraad vasthouden tijdens betalen (minuten)",
       "reservationMinutesHelp": "Hoe lang artikelen gereserveerd blijven voor iemand op de betaalpagina van Mollie.",
       "confirmationPath": "Bestelpagina",

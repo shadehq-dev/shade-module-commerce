@@ -1,0 +1,65 @@
+/*
+ * VAT for a Dutch shop selling to consumers (decision 0028). Prices are entered including VAT, with a rate per
+ * product: 21% (standard), 9% (reduced: food, books…) or 0%. Browser-safe: the cart shows the same numbers the
+ * checkout stores.
+ * - VAT per rate is worked out from the amount including VAT: vat = round(gross × rate / (100 + rate)).
+ * - Shipping follows the goods: on an order with several rates, its VAT is split in proportion to the goods at each
+ *   rate (the Dutch tax office's rule for mixed orders). Without goods, shipping counts at the standard rate.
+ */
+
+export const VAT_RATES = [21, 9, 0] as const
+export type VatRate = (typeof VAT_RATES)[number]
+export const STANDARD_VAT_RATE: VatRate = 21
+
+/** A stored or entered rate as a known VAT rate; anything else counts as the standard rate. */
+export function toVatRate(value: unknown): VatRate {
+  if (value === null || value === undefined || value === '') return STANDARD_VAT_RATE
+  const rate = Number(value)
+  return (VAT_RATES as readonly number[]).includes(rate) ? rate as VatRate : STANDARD_VAT_RATE
+}
+
+export interface VatLine {
+  rate: VatRate
+  /** Goods and shipping at this rate, including VAT. */
+  grossCents: number
+  vatCents: number
+}
+
+/** Shipping for an order: free from `freeFromCents` (0 = never free). */
+export function shippingFor(subtotalCents: number, settings: { shippingCents: number, freeShippingFromCents: number }): number {
+  return settings.freeShippingFromCents > 0 && subtotalCents >= settings.freeShippingFromCents ? 0 : settings.shippingCents
+}
+
+/**
+ * The VAT in an order, per rate (highest rate first; rates without an amount left out).
+ * `lines`: each line's total including VAT and its rate. `shippingCents`: shipping including VAT.
+ */
+export function vatBreakdown(lines: readonly { totalCents: number, vatRate: VatRate }[], shippingCents: number): VatLine[] {
+  const gross = new Map<VatRate, number>()
+  for (const line of lines) gross.set(line.vatRate, (gross.get(line.vatRate) ?? 0) + line.totalCents)
+  const goods = [...gross.values()].reduce((sum, value) => sum + value, 0)
+
+  if (shippingCents > 0) {
+    if (goods === 0) {
+      gross.set(STANDARD_VAT_RATE, (gross.get(STANDARD_VAT_RATE) ?? 0) + shippingCents)
+    } else {
+      // Split shipping by each rate's share of the goods; the rounding remainder goes to the largest share.
+      const rates = [...gross.keys()].sort((a, b) => (gross.get(b)! - gross.get(a)!) || b - a)
+      let left = shippingCents
+      for (const rate of rates.slice(1)) {
+        const share = Math.round(shippingCents * gross.get(rate)! / goods)
+        gross.set(rate, gross.get(rate)! + share)
+        left -= share
+      }
+      gross.set(rates[0]!, gross.get(rates[0]!)! + left)
+    }
+  }
+
+  return [...gross]
+    .filter(([, cents]) => cents > 0)
+    .sort(([a], [b]) => b - a)
+    .map(([rate, grossCents]) => ({ rate, grossCents, vatCents: Math.round(grossCents * rate / (100 + rate)) }))
+}
+
+/** All VAT in the breakdown. */
+export const totalVat = (lines: readonly VatLine[]): number => lines.reduce((sum, line) => sum + line.vatCents, 0)

@@ -1,5 +1,6 @@
 import '../../../blocks'
 import { fileURLToPath } from 'node:url'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../plugin'
 import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
@@ -21,7 +22,7 @@ import { handlePaymentWebhook, deliverMissedPaymentStatuses } from '../../../fea
 import type { PaymentProvider } from '../../../features/payments/server/providers/types'
 import type { PaymentStatus } from '../../../features/payments/shared/payments'
 import { categories, products } from '../shared/collections'
-import { cartLines, checkout, getStockLevels, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, updateOrderStatus } from './service'
+import { cartLines, checkout, getStockLevels, shippingCents, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, updateOrderStatus } from './service'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' }
@@ -67,10 +68,10 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     })
     await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     await test.db.insert(tables.plugins).values({ name: 'commerce', enabled: true, settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } })
-    // Two products: a mug with tracked stock, a poster in two sizes without.
+    // Two products: a mug with tracked stock (no rate set: standard 21% VAT), a poster in two sizes without, at 9%.
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
     await publishEntry(ctx(), 'commerce-products', mug.id, {})
-    const poster = await createEntry(ctx(), 'commerce-products', { data: { title: 'Poster', slug: 'poster', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500, trackStock: false }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, trackStock: false }] } })
+    const poster = await createEntry(ctx(), 'commerce-products', { data: { title: 'Poster', slug: 'poster', vatRate: '9', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500, trackStock: false }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, trackStock: false }] } })
     await publishEntry(ctx(), 'commerce-products', poster.id, {})
     const draft = await createEntry(ctx(), 'commerce-products', { data: { title: 'Geheim', slug: 'geheim', variants: [{ sku: 'SECRET', priceCents: 100 }] } })
     void draft
@@ -128,7 +129,9 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const [row] = await test.db.select().from(commerceOrders)
     expect(row).toMatchObject({ status: 'pending', subtotalCents: 3 * 1250 + 2500, shippingCents: 495, totalCents: 3 * 1250 + 2500 + 495 })
     const lines = await test.db.select().from(commerceOrderLines)
-    expect(lines.map(line => [line.sku, line.quantity, line.title])).toEqual([['MOK', 3, 'Mok'], ['POS-L', 1, 'Poster — Groot']])
+    expect(lines.map(line => [line.sku, line.quantity, line.title, line.vatRate])).toEqual([['MOK', 3, 'Mok', 21], ['POS-L', 1, 'Poster — Groot', 9]])
+    // Prices include VAT; shipping (495) is split 297/198 by the goods at each rate (3750 at 21%, 2500 at 9%).
+    expect(row).toMatchObject({ vatCents: 702 + 223, vat: [{ rate: 21, grossCents: 4047, vatCents: 702 }, { rate: 9, grossCents: 2698, vatCents: 223 }] })
     expect(await stock()).toMatchObject({ onHand: 3, reserved: 3 })
 
     // A retry with the same key is the same order and payment.
@@ -161,6 +164,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     expect(sent[0]!.subject).toMatch(/^Je bestelling \d{4}-\d{6} bij Voorbeeld$/)
     expect(sent[0]!.text).toContain('2 × Mok')
+    // 2500 for the mugs plus 495 shipping, all at 21%: VAT 520 (decision 0028).
+    expect(sent[0]!.text).toMatch(/waarvan btw 21%: €\s5,20/)
   })
 
   it('gives the stock back when the payment fails, or the reservation lapses', async () => {
@@ -263,9 +268,25 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
 
   it('prices a cart at the current prices, leaving out what is no longer sold', async () => {
     expect(await cartLines(ctx(null), ['POS-L', 'SECRET', 'MOK'])).toEqual([
-      { sku: 'POS-L', title: 'Poster — Groot', priceCents: 2500 },
-      { sku: 'MOK', title: 'Mok', priceCents: 1250 }
+      { sku: 'POS-L', title: 'Poster — Groot', priceCents: 2500, vatRate: 9 },
+      { sku: 'MOK', title: 'Mok', priceCents: 1250, vatRate: 21 }
     ])
+  })
+
+  it('ships for free from the threshold in the settings', async () => {
+    const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' }
+    await test.db.update(tables.plugins).set({ settings: { ...settings, freeShippingFromCents: 5000 } }).where(eq(tables.plugins.name, 'commerce'))
+    try {
+      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000 })
+      await order([{ sku: 'POS-L', quantity: 1 }])
+      await order([{ sku: 'POS-L', quantity: 2 }])
+      const rows = await test.db.select().from(commerceOrders).orderBy(commerceOrders.subtotalCents)
+      expect(rows.map(row => [row.subtotalCents, row.shippingCents, row.totalCents])).toEqual([[2500, 495, 2995], [5000, 0, 5000]])
+      // Free shipping: the VAT is only the goods' (5000 at 9%).
+      expect(rows[1]!.vat).toEqual([{ rate: 9, grossCents: 5000, vatCents: 413 }])
+    } finally {
+      await test.db.update(tables.plugins).set({ settings }).where(eq(tables.plugins.name, 'commerce'))
+    }
   })
 
   it('offers its products as a data source, with a price ready to show', async () => {

@@ -12,8 +12,8 @@ type Props = BlockComponentProps<typeof cartBlock>
 const { id, props, context } = Astro.props
 const locale = (context.locale ?? 'nl').slice(0, 2)
 const WORDS = {
-  nl: { loading: 'Winkelwagen laden…', quantity: 'Aantal van {title}', remove: 'Verwijder {title}', subtotal: 'Subtotaal', shipping: 'Verzending', total: 'Totaal', details: 'Bezorggegevens', name: 'Naam', email: 'E-mail', line1: 'Straat en huisnummer', line2: 'Toevoeging (optioneel)', postalCode: 'Postcode', city: 'Plaats', country: 'Land', sending: 'Even geduld…', short: 'Niet alles is nog op voorraad:', failed: 'Afrekenen is niet gelukt. Controleer de gegevens en probeer het opnieuw.', tooMany: 'Te veel pogingen. Probeer het over een minuut opnieuw.', offline: 'Afrekenen is niet gelukt. Probeer het later opnieuw.' },
-  en: { loading: 'Loading your cart…', quantity: 'Quantity of {title}', remove: 'Remove {title}', subtotal: 'Subtotal', shipping: 'Shipping', total: 'Total', details: 'Delivery details', name: 'Name', email: 'Email', line1: 'Street and number', line2: 'Apartment, suite (optional)', postalCode: 'Postal code', city: 'City', country: 'Country', sending: 'One moment…', short: 'Not everything is in stock any more:', failed: 'Checkout did not work. Check your details and try again.', tooMany: 'Too many attempts. Try again in a minute.', offline: 'Checkout did not work. Please try again later.' }
+  nl: { loading: 'Winkelwagen laden…', quantity: 'Aantal van {title}', remove: 'Verwijder {title}', subtotal: 'Subtotaal', shipping: 'Verzending', free: 'Gratis', total: 'Totaal', vat: 'Waarvan btw {rate}%', details: 'Bezorggegevens', name: 'Naam', email: 'E-mail', line1: 'Straat en huisnummer', line2: 'Toevoeging (optioneel)', postalCode: 'Postcode', city: 'Plaats', country: 'Land', sending: 'Even geduld…', short: 'Niet alles is nog op voorraad:', failed: 'Afrekenen is niet gelukt. Controleer de gegevens en probeer het opnieuw.', tooMany: 'Te veel pogingen. Probeer het over een minuut opnieuw.', offline: 'Afrekenen is niet gelukt. Probeer het later opnieuw.' },
+  en: { loading: 'Loading your cart…', quantity: 'Quantity of {title}', remove: 'Remove {title}', subtotal: 'Subtotal', shipping: 'Shipping', free: 'Free', total: 'Total', vat: 'Including VAT {rate}%', details: 'Delivery details', name: 'Name', email: 'Email', line1: 'Street and number', line2: 'Apartment, suite (optional)', postalCode: 'Postal code', city: 'City', country: 'Country', sending: 'One moment…', short: 'Not everything is in stock any more:', failed: 'Checkout did not work. Check your details and try again.', tooMany: 'Too many attempts. Try again in a minute.', offline: 'Checkout did not work. Please try again later.' }
 }
 const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
 const field = (name: string) => `cart-${id}-${name}`
@@ -50,6 +50,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
 
 <script>
   import { CART_EVENT, money, readCart, setQuantity, visitorApi } from './cart'
+  import { shippingFor, vatBreakdown, type VatRate } from '../shared/vat'
 
   const ATTEMPT_KEY = 'shade-checkout-attempt'
 
@@ -74,7 +75,8 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         list.textContent = words.offline ?? ''
         return
       }
-      const { lines: known, shippingCents } = await response.json() as { lines: { sku: string, title: string, priceCents: number }[], shippingCents: number }
+      const shop = await response.json() as { lines: { sku: string, title: string, priceCents: number, vatRate: VatRate }[], shippingCents: number, freeShippingFromCents?: number }
+      const known = shop.lines
       // Lines the shop no longer sells disappear from the cart.
       for (const line of lines) if (!known.some(item => item.sku === line.sku)) setQuantity(line.sku, 0)
       const table = document.createElement('table')
@@ -98,14 +100,22 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         remove.addEventListener('click', () => setQuantity(item.sku, 0))
         row.insertCell().append(remove)
       }
-      const totals = [[words.subtotal, subtotal], [words.shipping, shippingCents], [words.total, subtotal + shippingCents]] as const
-      for (const [label, cents] of totals) {
+      // The same numbers the checkout will store (shared/vat.ts): prices include VAT, shipping may be free.
+      const shippingCents = shippingFor(subtotal, { shippingCents: shop.shippingCents, freeShippingFromCents: shop.freeShippingFromCents ?? 0 })
+      const vat = vatBreakdown(known.map(item => ({ totalCents: item.priceCents * (lines.find(line => line.sku === item.sku)?.quantity ?? 0), vatRate: item.vatRate })), shippingCents)
+      const totals: [string, string][] = [
+        [words.subtotal ?? '', money(subtotal, locale)],
+        [words.shipping ?? '', shippingCents ? money(shippingCents, locale) : words.free ?? ''],
+        [words.total ?? '', money(subtotal + shippingCents, locale)],
+        ...vat.map(line => [(words.vat ?? '').replace('{rate}', String(line.rate)), money(line.vatCents, locale)] as [string, string])
+      ]
+      for (const [label, amount] of totals) {
         const row = table.insertRow()
         row.className = 'cart__total'
         const cell = row.insertCell()
         cell.colSpan = 2
-        cell.textContent = label ?? ''
-        row.insertCell().textContent = money(cents, locale)
+        cell.textContent = label
+        row.insertCell().textContent = amount
         row.insertCell()
       }
       list.replaceChildren(table)

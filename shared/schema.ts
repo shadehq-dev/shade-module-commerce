@@ -61,7 +61,9 @@ export const OrderLine = z.object({
   title: z.string(),
   unitCents: z.number().int(),
   quantity: z.number().int(),
-  totalCents: z.number().int()
+  totalCents: z.number().int(),
+  /** VAT rate of the line (21, 9 or 0); prices include it. */
+  vatRate: z.number().int()
 })
 export type OrderLine = z.infer<typeof OrderLine>
 
@@ -76,6 +78,9 @@ export const Order = z.object({
   subtotalCents: z.number().int(),
   shippingCents: z.number().int(),
   totalCents: z.number().int(),
+  /** VAT included in the total, and per rate (decision 0028). Orders from before VAT was recorded have none. */
+  vatCents: z.number().int(),
+  vat: z.array(z.object({ rate: z.number().int(), grossCents: z.number().int(), vatCents: z.number().int() })),
   refundedCents: z.number().int(),
   /** Paid after its reservation lapsed while stock ran out: check before shipping. */
   oversold: z.boolean(),
