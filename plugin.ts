@@ -1,4 +1,4 @@
-import { count, eq } from 'drizzle-orm'
+import { count, eq, lt } from 'drizzle-orm'
 import { definePlugin } from '../../platform/plugins'
 import { COMMERCE_ACTIONS } from './shared/actions'
 import { commerceBlocks } from './shared/blocks'
@@ -85,5 +85,18 @@ export default definePlugin({
 
   jobs: [
     { name: 'release-reservations', intervalMs: 60_000, run: async (ctx) => { await releaseExpiredReservations(ctx) } }
+  ],
+
+  // Orders are bookkeeping records: Dutch law keeps them seven years (decision 0026). Lines and reservations go
+  // with their order.
+  retention: [
+    {
+      key: 'orders',
+      label: 'commerce.retention.orders',
+      help: 'commerce.retention.ordersHelp',
+      defaultDays: 2557,
+      minDays: 2557,
+      purge: async (db, before) => (await db.delete(commerceOrders).where(lt(commerceOrders.createdAt, before)).returning({ id: commerceOrders.id })).length
+    }
   ]
 })

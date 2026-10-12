@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../plugin'
 import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
+import { getRetention, purgeExpired } from '../../../features/retention/server/retention'
 import type { ServiceContext } from '../../../platform/context'
 import { tables } from '../../../platform/db'
 import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
@@ -272,5 +273,18 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       ['Mok', '€ 12,50', 'MOK'],
       ['Poster', 'vanaf € 15,00', '']
     ])
+  })
+
+  it('keeps orders seven years (bookkeeping), then deletes them with their lines', async () => {
+    const { kinds } = await getRetention(ctx())
+    expect(kinds.find(kind => kind.key === 'commerce.orders')).toMatchObject({ days: 2557, minDays: 2557 })
+    const now = new Date()
+    const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
+    const order = (number: string, createdAt: Date) => ({ number, status: 'paid' as const, email: 'ann@example.org', name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, createdAt, expiresAt: createdAt })
+    const [old] = await test.db.insert(commerceOrders).values([order('2018-000001', at(2560)), order('2020-000001', at(2200))]).returning()
+    await test.db.insert(commerceOrderLines).values({ orderId: old!.id, position: 0, sku: 'X', title: 'X', unitCents: 1000, quantity: 1, totalCents: 1000 })
+    expect(await purgeExpired(ctx(), now)).toMatchObject({ 'commerce.orders': 1 })
+    expect((await test.db.select().from(commerceOrders)).map(row => row.number)).toEqual(['2020-000001'])
+    expect(await test.db.$count(commerceOrderLines)).toBe(0)
   })
 })

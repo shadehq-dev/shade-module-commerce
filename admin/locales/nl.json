@@ -73,6 +73,10 @@
       "confirmationPathHelp": "Slug van de pagina met het blok Bestelstatus, waar klanten na het betalen op uitkomen. Standaard: bestelling.",
       "notify": "Nieuwe bestellingen e-mailen naar",
       "notifyHelp": "E-mailadressen, gescheiden door komma's."
+    },
+    "retention": {
+      "orders": "Bestellingen",
+      "ordersHelp": "Bestellingen horen bij de administratie: de wet vraagt ze zeven jaar te bewaren."
     }
   }
 }

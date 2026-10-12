@@ -73,6 +73,10 @@
       "confirmationPathHelp": "Slug of the page with the Order status block, where customers land after paying. Default: bestelling.",
       "notify": "Email new orders to",
       "notifyHelp": "Email addresses, separated by commas."
+    },
+    "retention": {
+      "orders": "Orders",
+      "ordersHelp": "Orders are bookkeeping records: the law requires keeping them for seven years."
     }
   }
 }
