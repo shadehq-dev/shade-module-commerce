@@ -81,6 +81,10 @@
     "retention": {
       "orders": "Orders",
       "ordersHelp": "Orders are bookkeeping records: the law requires keeping them for seven years."
+    },
+    "privacy": {
+      "orders": "Orders",
+      "ordersKept": "Kept: orders are bookkeeping records, which the law requires keeping for seven years. They are deleted after that."
     }
   }
 }

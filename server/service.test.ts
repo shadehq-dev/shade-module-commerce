@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../plugin'
 import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
 import { getRetention, purgeExpired } from '../../../features/retention/server/retention'
+import { erasePersonalData, findPersonalData } from '../../../features/privacy/server/privacy'
 import type { ServiceContext } from '../../../platform/context'
 import { tables } from '../../../platform/db'
 import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
@@ -315,5 +316,13 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(await purgeExpired(ctx(), now)).toMatchObject({ 'commerce.orders': 1 })
     expect((await test.db.select().from(commerceOrders)).map(row => row.number)).toEqual(['2020-000001'])
     expect(await test.db.$count(commerceOrderLines)).toBe(0)
+  })
+
+  it('hands over the orders of a customer, and keeps them when asked to delete (bookkeeping law)', async () => {
+    await order([{ sku: 'POS-S', quantity: 1 }])
+    const found = await findPersonalData(ctx(), { email: 'ANN@example.org' })
+    expect(found.kinds.find(kind => kind.key === 'commerce.orders')).toMatchObject({ erasable: false, keepReason: 'commerce.privacy.ordersKept', records: [{ name: 'Ann de Vries', totalCents: 1500 + 495 }] })
+    expect((await erasePersonalData(ctx(), { email: 'ann@example.org' })).kept).toMatchObject({ 'commerce.orders': 1 })
+    expect(await test.db.$count(commerceOrders)).toBe(1)
   })
 })

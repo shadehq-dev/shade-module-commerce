@@ -81,6 +81,10 @@
     "retention": {
       "orders": "Bestellingen",
       "ordersHelp": "Bestellingen horen bij de administratie: de wet vraagt ze zeven jaar te bewaren."
+    },
+    "privacy": {
+      "orders": "Bestellingen",
+      "ordersKept": "Bewaard: bestellingen horen bij de administratie, die de wet zeven jaar laat bewaren. Daarna worden ze verwijderd."
     }
   }
 }

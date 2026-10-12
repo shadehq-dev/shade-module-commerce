@@ -1,4 +1,4 @@
-import { count, eq, lt } from 'drizzle-orm'
+import { count, eq, lt, sql } from 'drizzle-orm'
 import { definePlugin } from '../../platform/plugins'
 import { COMMERCE_ACTIONS } from './shared/actions'
 import { commerceBlocks } from './shared/blocks'
@@ -98,6 +98,18 @@ export default definePlugin({
       defaultDays: 2557,
       minDays: 2557,
       purge: async (db, before) => (await db.delete(commerceOrders).where(lt(commerceOrders.createdAt, before)).returning({ id: commerceOrders.id })).length
+    }
+  ],
+
+  // What a person can ask to see (decision 0019). Orders are bookkeeping records: the law keeps them seven years,
+  // after which retention deletes them; a request to delete them is counted, not carried out.
+  personalData: [
+    {
+      key: 'orders',
+      label: 'commerce.privacy.orders',
+      keepReason: 'commerce.privacy.ordersKept',
+      find: async (ctx, email) => (await ctx.db.select().from(commerceOrders).where(sql`lower(${commerceOrders.email}) = ${email}`))
+        .map(row => ({ number: row.number, status: row.status, name: row.name, email: row.email, shippingAddress: row.shippingAddress, totalCents: row.totalCents, vat: row.vat, terms: row.terms, createdAt: row.createdAt.toISOString(), paidAt: row.paidAt?.toISOString() ?? null }))
     }
   ]
 })
