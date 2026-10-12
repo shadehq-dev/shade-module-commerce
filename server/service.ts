@@ -335,7 +335,8 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
     const totals = totalsText(order, dutch, locale)
     await sendEmail(ctx, {
       to: [order.email],
-      subject: dutch ? `Je bestelling ${order.number} bij ${site.siteName}` : `Your order ${order.number} at ${site.siteName}`,
+      // Capped like every subject (a long site name would otherwise make the mail invalid).
+      subject: (dutch ? `Je bestelling ${order.number} bij ${site.siteName}` : `Your order ${order.number} at ${site.siteName}`).slice(0, 200),
       text: [dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '', dutch ? 'Bedankt voor je bestelling. We hebben je betaling ontvangen.' : 'Thank you for your order. We received your payment.', '', ...lines, '', ...totals].join('\n'),
       ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
     }, 'commerce')
@@ -347,7 +348,7 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
       const shopTotals = totalsText(order, nl, shopLocale)
       await sendEmail(ctx, {
         to,
-        subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${money(order.totalCents, shopLocale)}`,
+        subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${money(order.totalCents, shopLocale)}`.slice(0, 200),
         text: [
           nl
             ? `${order.name} <${order.email}> heeft bestelling ${order.number} betaald${order.oversold ? ' — OVERVERKOCHT: controleer de voorraad voor je verzendt' : ''}.`
