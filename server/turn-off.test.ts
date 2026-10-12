@@ -81,6 +81,20 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     expect(await paths()).toContain('/winkel/mok')
     expect(await redirects()).toEqual([])
+    // Removed in the switch's transaction, and audited.
+    const audit = await test.db.select().from(tables.auditLog)
+    expect(audit.map(entry => entry.summary)).toContain('Removed 2 redirect(s) of the commerce plugin\'s item pages')
+  })
+
+  it('refuses a turn-off target that is not a redirect target, and normalises it', async () => {
+    for (const target of ['/a?b', '/a/../b', 'winkel', 'ftp://x.nl']) {
+      await expect(turnOffPlugin(admin(), 'commerce', { confirm: 'commerce', redirectItemsTo: target })).rejects.toMatchObject({ code: 'VALIDATION' })
+    }
+    await turnOffPlugin(admin(), 'commerce', { confirm: 'commerce', redirectItemsTo: '/aanbod/' })
+    expect(await redirects()).toEqual(['/en/winkel/mok → /aanbod (302)', '/winkel/mok → /aanbod (302)'])
+    await refreshPluginSwitch(test.db)
+    await setPluginEnabled(admin(), 'commerce', { enabled: true })
+    expect(await redirects()).toEqual([])
   })
 
   it('uninstalls it with its collections: backed up first, then gone', async () => {
