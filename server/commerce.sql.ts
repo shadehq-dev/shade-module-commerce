@@ -1,3 +1,4 @@
+import type { GivenConsent } from '../../../features/consent/shared/consent'
 import { tables } from '../../../platform/db'
 import { sql } from 'drizzle-orm'
 import { boolean, check, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
@@ -27,6 +28,8 @@ export const commerceOrders = pgTable('commerce_orders', {
   /** VAT included in the total (decision 0028), and per rate; worked out at checkout and kept as charged. */
   vatCents: integer('vat_cents').notNull().default(0),
   vat: jsonb('vat').$type<VatLine[]>().notNull().default([]),
+  /** The terms the customer accepted at checkout (the checkbox's text and when), if the cart asked (known issue 2.8). */
+  terms: jsonb('terms').$type<GivenConsent>(),
   refundedCents: integer('refunded_cents').notNull().default(0),
   /** The payment in the payments service (decision 0012); null until the checkout reached the provider. */
   paymentId: uuid('payment_id').unique(),

@@ -36,7 +36,8 @@
         "status": "Status",
         "total": "Totaal",
         "placed": "Geplaatst"
-      }
+      },
+      "terms": "Voorwaarden geaccepteerd: “{text}”, {date}"
     },
     "stock": {
       "intro": "Hoeveel er van elk product op voorraad is. Alleen producten met „Voorraad bijhouden” bij een variant staan hier; gereserveerde stuks zijn voor bestellingen die worden betaald.",

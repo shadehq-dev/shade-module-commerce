@@ -127,6 +127,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(result.checkoutUrl).toContain(encodeURIComponent(`https://example.org/bestelling?order=${result.orderId}`))
 
     const [row] = await test.db.select().from(commerceOrders)
+    expect(row!.terms).toBeNull() // no terms box ticked in this cart
     expect(row).toMatchObject({ status: 'pending', subtotalCents: 3 * 1250 + 2500, shippingCents: 495, totalCents: 3 * 1250 + 2500 + 495 })
     const lines = await test.db.select().from(commerceOrderLines)
     expect(lines.map(line => [line.sku, line.quantity, line.title, line.vatRate])).toEqual([['MOK', 3, 'Mok', 21], ['POS-L', 1, 'Poster — Groot', 9]])
@@ -271,6 +272,12 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       { sku: 'POS-L', title: 'Poster — Groot', priceCents: 2500, vatRate: 9 },
       { sku: 'MOK', title: 'Mok', priceCents: 1250, vatRate: 21 }
     ])
+  })
+
+  it('keeps the terms the customer accepted with the order', async () => {
+    await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann de Vries', shippingAddress: address, locale: 'nl', terms: 'Ik ga akkoord met de voorwaarden.' }, { idempotencyKey: 'terms-1' })
+    const { items } = await listOrders(ctx(), {})
+    expect(items[0]!.terms).toMatchObject({ text: 'Ik ga akkoord met de voorwaarden.', at: expect.any(String) })
   })
 
   it('ships for free from the threshold in the settings', async () => {

@@ -134,7 +134,13 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         name: data.name,
         email: data.email,
         shippingAddress: { line1: data.line1, ...(data.line2 ? { line2: data.line2 } : {}), postalCode: data.postalCode, city: data.city, country: data.country },
-        locale
+        locale,
+        // The terms the customer ticked, as the text they saw: kept with the order (known issue 2.8).
+        ...(() => {
+          const box = form.querySelector<HTMLInputElement>('input[name="terms"]')
+          const text = box?.checked ? form.querySelector(`label[for="${box.id}"]`)?.textContent?.trim() : ''
+          return text ? { terms: text } : {}
+        })()
       }
       // One attempt keeps its key across retries (a double click, a dropped connection): one order, one payment.
       const fingerprint = JSON.stringify(body)

@@ -36,7 +36,8 @@
         "status": "Status",
         "total": "Total",
         "placed": "Placed"
-      }
+      },
+      "terms": "Terms accepted: “{text}”, {date}"
     },
     "stock": {
       "intro": "How many of each product are in stock. Only products with “Track stock” on a variant are listed; reserved units are held for orders being paid.",

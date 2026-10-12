@@ -200,6 +200,9 @@ async function saveStock(sku: string, onHand: number) {
               <li v-for="line in selected.vat" :key="line.rate" class="flex justify-between text-muted">
                 <span>{{ t('commerce.orders.includingVat', { rate: line.rate }) }}</span><span>{{ money(line.vatCents) }}</span>
               </li>
+              <li v-if="selected.terms" class="text-xs text-muted">
+                {{ t('commerce.orders.terms', { text: selected.terms.text, date: new Date(selected.terms.at).toLocaleString() }) }}
+              </li>
               <li v-if="selected.refundedCents" class="flex justify-between text-muted">
                 <span>{{ t('commerce.orders.refunded') }}</span><span>{{ money(selected.refundedCents) }}</span>
               </li>

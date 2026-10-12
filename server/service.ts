@@ -91,6 +91,7 @@ async function toOrder(db: DbOrTx, row: OrderRow): Promise<Order> {
     totalCents: row.totalCents,
     vatCents: row.vatCents,
     vat: row.vat,
+    terms: row.terms ?? null,
     refundedCents: row.refundedCents,
     oversold: row.oversold,
     lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
@@ -174,6 +175,8 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       totalCents: subtotalCents + shippingCents,
       vatCents: totalVat(vat),
       vat,
+      // The terms the customer ticked, and when (known issue 2.8).
+      terms: parsed.terms ? { text: parsed.terms, at: now.toISOString() } : null,
       idempotencyKey: meta.idempotencyKey,
       expiresAt
     }).returning()

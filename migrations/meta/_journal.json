@@ -15,6 +15,13 @@
       "when": 1791808113918,
       "tag": "0001_vat",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791809084621,
+      "tag": "0002_consent",
+      "breakpoints": true
     }
   ]
 }

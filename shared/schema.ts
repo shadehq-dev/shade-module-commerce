@@ -1,5 +1,6 @@
 import { Id, ListQuery, Timestamp } from '../../../platform/common'
 import * as z from 'zod'
+import { ConsentText, GivenConsent } from '../../../features/consent/shared/consent'
 
 export const Currency = z.enum(['EUR'])
 export type Currency = z.infer<typeof Currency>
@@ -42,7 +43,9 @@ export const CheckoutInput = z.object({
   name: z.string().trim().min(1).max(120),
   shippingAddress: Address,
   /** The page's language (`nl`, `en`), for the payment page and the emails. */
-  locale: z.string().regex(/^[a-z]{2}$/).optional()
+  locale: z.string().regex(/^[a-z]{2}$/).optional(),
+  /** The terms checkbox's text, when the customer ticked it (kept with the order). */
+  terms: ConsentText.optional()
 })
 export type CheckoutInput = z.infer<typeof CheckoutInput>
 
@@ -82,6 +85,8 @@ export const Order = z.object({
   vatCents: z.number().int(),
   vat: z.array(z.object({ rate: z.number().int(), grossCents: z.number().int(), vatCents: z.number().int() })),
   refundedCents: z.number().int(),
+  /** The terms the customer accepted at checkout, if the cart asked. */
+  terms: GivenConsent.nullable(),
   /** Paid after its reservation lapsed while stock ran out: check before shipping. */
   oversold: z.boolean(),
   lines: z.array(OrderLine),
