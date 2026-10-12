@@ -7,7 +7,7 @@ import { conflict, notFound, parseInput, validation } from '../../../platform/er
 import { assertCan } from '../../../platform/permissions'
 import { likePattern, normalizeUuid, pageOf, toIso, toIsoOrNull } from '../../../platform/service-helpers'
 import { recordAudit, SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
-import { sendEmail } from '../../../features/email/server/email'
+import { languageGroups, sendEmail } from '../../../features/email/server/email'
 import { createCheckout, getPaymentById, refundPayment } from '../../../features/payments/server/payments'
 import type { Payment } from '../../../features/payments/shared/payments'
 import { getPluginSettings } from '../../../features/plugins/server/plugins'
@@ -312,14 +312,25 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
       text: [dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '', dutch ? 'Bedankt voor je bestelling. We hebben je betaling ontvangen.' : 'Thank you for your order. We received your payment.', '', ...lines, '', ...totals].join('\n'),
       ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
     }, 'commerce')
-    if (settings.notify.length) {
+    // The shop's notification, in each recipient's own language (decision 0019).
+    for (const { language, to } of await languageGroups(ctx.db, settings.notify)) {
+      const nl = language === 'nl'
+      const shopLocale = nl ? 'nl-NL' : 'en-GB'
+      const shopLines = order.lines.map(line => `${line.quantity} × ${line.title}  ${money(line.totalCents, shopLocale)}`)
+      const shopTotals = [`${nl ? 'Verzending' : 'Shipping'}: ${money(order.shippingCents, shopLocale)}`, `${nl ? 'Totaal' : 'Total'}: ${money(order.totalCents, shopLocale)}`]
       await sendEmail(ctx, {
-        to: settings.notify,
-        subject: `New order ${order.number}: ${money(order.totalCents, 'en-GB')}`,
+        to,
+        subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${money(order.totalCents, shopLocale)}`,
         text: [
-          `${order.name} <${order.email}> paid order ${order.number}${order.oversold ? ' — OVERSOLD: check the stock before shipping' : ''}.`,
-          ...(options.paidAfterCancel ? ['', 'PAID AFTER IT WAS CANCELLED: the customer paid on Mollie\'s page after the order was cancelled. Ship it, or refund it under Orders.'] : []),
-          '', ...lines, '', ...totals, '', 'It is under Orders in your SHADE admin.'].join('\n'),
+          nl
+            ? `${order.name} <${order.email}> heeft bestelling ${order.number} betaald${order.oversold ? ' — OVERVERKOCHT: controleer de voorraad voor je verzendt' : ''}.`
+            : `${order.name} <${order.email}> paid order ${order.number}${order.oversold ? ' — OVERSOLD: check the stock before shipping' : ''}.`,
+          ...(options.paidAfterCancel
+            ? ['', nl
+                ? 'BETAALD NA ANNULERING: de klant betaalde op de pagina van Mollie nadat de bestelling was geannuleerd. Verzend hem, of betaal terug onder Bestellingen.'
+                : 'PAID AFTER IT WAS CANCELLED: the customer paid on Mollie\'s page after the order was cancelled. Ship it, or refund it under Orders.']
+            : []),
+          '', ...shopLines, '', ...shopTotals, '', nl ? 'Je vindt hem onder Bestellingen in je SHADE-beheer.' : 'It is under Orders in your SHADE admin.'].join('\n'),
         replyTo: order.email
       }, 'commerce')
     }

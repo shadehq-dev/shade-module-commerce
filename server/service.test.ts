@@ -196,7 +196,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await report(cancelled.orderId, 'paid')
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === cancelled.orderId)).toMatchObject({ status: 'paid' })
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
-    expect(sent[1]!.text).toContain('PAID AFTER IT WAS CANCELLED')
+    // The site is Dutch, so the shop hears it in Dutch (decision 0019).
+    expect(sent[1]!.text).toContain('BETAALD NA ANNULERING')
   })
 
   it('hears about a payment made while the shop was off once it is on again', async () => {
