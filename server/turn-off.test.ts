@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm'
 import '../../../blocks'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -17,7 +18,7 @@ import { updatePaymentSettings } from '../../../features/payments/server/payment
 import { refreshPluginSwitch, setPluginEnabled } from '../../../features/plugins/server/plugins'
 import { getPluginBackup, getPluginImpact, turnOffPlugin, uninstallPlugin } from '../../../features/plugins/server/turn-off'
 import { listPublicPages } from '../../../features/publishing/server/public'
-import { listPublicRedirects } from '../../../features/redirects/server/redirects'
+import { createRedirect, listPublicRedirects } from '../../../features/redirects/server/redirects'
 import { categories, products } from '../shared/collections'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
@@ -63,6 +64,7 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     }
   }
 
+  const deleteRedirectsFrom = (from: string) => test.db.delete(tables.redirects).where(eq(tables.redirects.fromPath, from))
   const paths = async () => (await listPublicPages(admin())).map(page => page.path)
   const redirects = async () => (await listPublicRedirects(admin())).map(redirect => `${redirect.from} → ${redirect.to} (${redirect.status})`).sort()
 
@@ -84,6 +86,19 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     // Removed in the switch's transaction, and audited.
     const audit = await test.db.select().from(tables.auditLog)
     expect(audit.map(entry => entry.summary)).toContain('Removed 2 redirect(s) of the commerce plugin\'s item pages')
+  })
+
+  it('points a redirect at the item page again when the plugin is back', async () => {
+    // An old address of the shop leads to the product page.
+    await createRedirect(admin(), { from: '/oude-mok', to: '/winkel/mok', status: 301 })
+    await turnOffPlugin(admin(), 'commerce', { confirm: 'commerce', redirectItemsTo: '/' })
+    // While it is off, the old address leads home (no chain through the product page).
+    expect(await redirects()).toContain('/oude-mok → / (301)')
+
+    await refreshPluginSwitch(test.db)
+    await setPluginEnabled(admin(), 'commerce', { enabled: true })
+    expect(await redirects()).toEqual(['/oude-mok → /winkel/mok (301)'])
+    await deleteRedirectsFrom('/oude-mok')
   })
 
   it('refuses a turn-off target that is not a redirect target, and normalises it', async () => {
