@@ -1,24 +1,37 @@
 import { eq } from 'drizzle-orm'
-import '../../../blocks'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import commerce from '../plugin'
-import type { ServiceContext } from '../../../platform/context'
-import { tables } from '../../../platform/db'
-import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
-import { noopHooks } from '../../../platform/hooks'
-import { registerCollectionActions, resetPermissions } from '../../../platform/permissions'
-import { loadPlugins, setPluginSwitch } from '../../../platform/plugins'
-import { createVault } from '../../../platform/vault'
-import { SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
-import { updateEmailSettings } from '../../../features/email/server/email'
-import { builtinCollections, clearCollections, registerCollections } from '../../../features/entries/shared'
-import { createEntry, publishEntry } from '../../../features/entries/server/collections'
-import { updatePaymentSettings } from '../../../features/payments/server/payments'
-import { refreshPluginSwitch, setPluginEnabled } from '../../../features/plugins/server/plugins'
-import { getPluginBackup, getPluginImpact, turnOffPlugin, uninstallPlugin } from '../../../features/plugins/server/turn-off'
-import { listPublicPages } from '../../../features/publishing/server/public'
-import { createRedirect, listPublicRedirects } from '../../../features/redirects/server/redirects'
+import {
+  createEntry,
+  createRedirect,
+  getPluginBackup,
+  getPluginImpact,
+  listPublicPages,
+  listPublicRedirects,
+  publishEntry,
+  refreshPluginSwitch,
+  setPluginEnabled,
+  turnOffPlugin,
+  uninstallPlugin,
+  updateEmailSettings,
+  updatePaymentSettings
+} from '../../../exports/core'
+import { SYSTEM_ACTOR_ID, tables, type ServiceContext } from '../../../plugin-sdk/server'
+import {
+  TEST_DATABASE_URL,
+  builtinCollections,
+  clearCollections,
+  createTestDatabase,
+  createVault,
+  loadPlugins,
+  noopHooks,
+  registerCollectionActions,
+  registerCollections,
+  resetPermissions,
+  setPluginSwitch,
+  type TestDatabase
+} from '../../../plugin-sdk/testing'
 import { categories, products } from '../shared/collections'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))

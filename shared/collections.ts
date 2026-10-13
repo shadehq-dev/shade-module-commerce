@@ -1,4 +1,4 @@
-import { defineCollection, type CollectionAction } from '../../../features/entries/shared'
+import { defineCollection, type CollectionAction } from '../../../plugin-sdk/shared'
 
 /*
  * The catalogue is editable, versioned content: collections (tables generated like any collection).

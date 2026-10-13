@@ -1,6 +1,5 @@
-import { Id, ListQuery, Timestamp } from '../../../platform/common'
+import { ConsentText, GivenConsent, Id, ListQuery, Timestamp } from '../../../plugin-sdk/shared'
 import * as z from 'zod'
-import { ConsentText, GivenConsent } from '../../../features/consent/shared/consent'
 
 export const Currency = z.enum(['EUR'])
 export type Currency = z.infer<typeof Currency>

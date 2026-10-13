@@ -4,12 +4,16 @@
  * like the Cards block, plus "Add to cart" for a product with one variant (its SKU comes with the item) or a link
  * to the product's page otherwise.
  */
-import type { BlockComponentProps } from '../../../blocks'
-import { displayValue, itemContext } from '../../../blocks'
-import type { ItemField } from '../../../features/data/shared/sources'
-import type { ImageValue, RichTextValue } from '../../../features/entries/shared/values'
-import RichTextContent from '../../../blocks/astro/parts/RichTextContent.astro'
-import Image from '../../../features/media/site/Image.astro'
+import {
+  Image,
+  RichTextContent,
+  displayValue,
+  itemContext,
+  type BlockComponentProps,
+  type ImageValue,
+  type ItemField,
+  type RichTextValue
+} from '../../../plugin-sdk/site'
 import type { productGridBlock } from '../shared/blocks'
 
 type Props = BlockComponentProps<typeof productGridBlock>

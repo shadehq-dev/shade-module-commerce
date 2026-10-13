@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { defineBlock } from '../../../blocks'
+import { defineBlock } from '../../../plugin-sdk/shared'
 
 const text = (max: number) => z.string().trim().max(max)
 

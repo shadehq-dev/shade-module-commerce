@@ -1,5 +1,5 @@
 import { and, count, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
-import { definePlugin } from '../../platform/plugins'
+import { definePlugin } from '../../plugin-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions'
 import { commerceBlocks } from './shared/blocks'
 import { categories, products } from './shared/collections'

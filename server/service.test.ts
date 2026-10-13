@@ -1,27 +1,39 @@
-import '../../../blocks'
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../plugin'
 import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
-import { getRetention, purgeExpired } from '../../../features/retention/server/retention'
-import { erasePersonalData, findPersonalData } from '../../../features/privacy/server/privacy'
-import type { ServiceContext } from '../../../platform/context'
-import { tables } from '../../../platform/db'
-import { createTestDatabase, TEST_DATABASE_URL, type TestDatabase } from '../../../platform/db/testing'
-import { noopHooks } from '../../../platform/hooks'
-import { registerCollectionActions, resetPermissions } from '../../../platform/permissions'
-import { loadPlugins, setPluginSwitch } from '../../../platform/plugins'
-import { createVault } from '../../../platform/vault'
-import { listAudit, SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
-import type { EmailDriver } from '../../../features/email/server/drivers/types'
-import { updateEmailSettings } from '../../../features/email/server/email'
-import { builtinCollections, clearCollections, registerCollections } from '../../../features/entries/shared'
-import { createEntry, publishEntry } from '../../../features/entries/server/collections'
-import { resolveDataSource } from '../../../features/data/server/sources'
-import { deliverMissedPaymentStatuses, handlePaymentWebhook, listPayments } from '../../../features/payments/server/payments'
-import type { PaymentProvider } from '../../../features/payments/server/providers/types'
-import type { PaymentStatus } from '../../../features/payments/shared/payments'
+import {
+  createEntry,
+  deliverMissedPaymentStatuses,
+  erasePersonalData,
+  findPersonalData,
+  getRetention,
+  handlePaymentWebhook,
+  listAudit,
+  listPayments,
+  publishEntry,
+  purgeExpired,
+  resolveDataSource,
+  updateEmailSettings
+} from '../../../exports/core'
+import { SYSTEM_ACTOR_ID, tables, type PaymentStatus, type ServiceContext } from '../../../plugin-sdk/server'
+import {
+  TEST_DATABASE_URL,
+  builtinCollections,
+  clearCollections,
+  createTestDatabase,
+  createVault,
+  loadPlugins,
+  noopHooks,
+  registerCollectionActions,
+  registerCollections,
+  resetPermissions,
+  setPluginSwitch,
+  type EmailDriver,
+  type PaymentProvider,
+  type TestDatabase
+} from '../../../plugin-sdk/testing'
 import { categories, products } from '../shared/collections'
 import { cartLines, checkout, getStockLevels, shippingCents, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, toShipCount, updateOrderStatus } from './service'
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Paginated } from '../../../platform/common'
+import type { Paginated } from '../../../plugin-sdk/shared'
 import type { Order, OrderStatus } from '../shared/schema'
 
 /**

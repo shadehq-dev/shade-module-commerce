@@ -1,8 +1,4 @@
-import type { ServiceContext } from '../../../platform/context'
-import { SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
-import type { DataSource } from '../../../features/data/server/sources'
-import { listPublicEntries } from '../../../features/entries/server/collections'
-import { itemPathsOf } from '../../../features/publishing/server/items'
+import { SYSTEM_ACTOR_ID, itemPathsOf, listPublicEntries, type DataSource, type ServiceContext } from '../../../plugin-sdk/server'
 
 /*
  * The products as a data source (decision 0013): what the product grid shows. A product's price lives in its

@@ -1,4 +1,4 @@
-import { validatePlugin } from '../../platform/plugins'
+import { validatePlugin } from '../../plugin-sdk/testing'
 import { describe, expect, it } from 'vitest'
 import commerce from './plugin'
 
