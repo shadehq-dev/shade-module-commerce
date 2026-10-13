@@ -7,8 +7,9 @@ import { conflict, notFound, parseInput, validation } from '../../../platform/er
 import { assertCan } from '../../../platform/permissions'
 import { likePattern, normalizeUuid, pageOf, toIso, toIsoOrNull } from '../../../platform/service-helpers'
 import { recordAudit, SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
+import type { PublishCheck } from '../../../features/entries/server/publish-checks'
 import { languageGroups, sendEmail } from '../../../features/email/server/email'
-import { createCheckout, getPaymentById, refundPayment } from '../../../features/payments/server/payments'
+import { cancelPayment, createCheckout, getPaymentById, refundPayment } from '../../../features/payments/server/payments'
 import type { Payment } from '../../../features/payments/shared/payments'
 import { getPluginSettings } from '../../../features/plugins/server/plugins'
 import { readSiteSettings } from '../../../features/settings/server/settings'
@@ -36,8 +37,16 @@ export async function shopSettings(ctx: ServiceContext) {
     reservationMinutes: number(values.reservationMinutes, 30),
     /** Slug of the page with the Order status block, where Mollie sends the customer back. */
     confirmationPath: typeof values.confirmationPath === 'string' && values.confirmationPath ? values.confirmationPath : 'bestelling',
-    notify: (typeof values.notify === 'string' ? values.notify : '').split(/[\s,;]+/).filter(entry => address.safeParse(entry).success)
+    notify: (typeof values.notify === 'string' ? values.notify : '').split(/[\s,;]+/).filter(entry => address.safeParse(entry).success),
+    /** Checkout needs the customer to accept the terms (decision 11). */
+    requireTerms: values.requireTerms === true
   }
+}
+
+/** `/en` when the customer ordered in another visible language than the default; empty for the default. */
+function orderPagePrefix(site: { languages: { default: string, others: { code: string, visible: boolean }[] } }, locale: string | undefined): string {
+  const code = locale?.split('-')[0]
+  return code && code !== site.languages.default && site.languages.others.some(other => other.code === code && other.visible) ? `/${code}` : ''
 }
 
 /** A published variant: what can be bought, at what price. */
@@ -76,8 +85,25 @@ export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Pr
   }]))
 }
 
+/**
+ * Before a product is published: each SKU once in the product, and none that another published product sells
+ * (stock is kept per SKU, so two products with one SKU would share it).
+ */
+export const uniqueSkus: PublishCheck = async (tx, entry) => {
+  const variants = Array.isArray(entry.data.variants) ? entry.data.variants as { sku?: unknown }[] : []
+  const skus = variants.map(variant => (typeof variant.sku === 'string' ? variant.sku.trim() : ''))
+  const sold = await publishedVariants(tx, skus.filter(Boolean))
+  return skus.flatMap((sku, index) => {
+    if (!sku) return []
+    if (skus.indexOf(sku) !== index) return [{ path: `data.variants.${index}.sku`, message: 'This SKU is used twice in this product' }]
+    const other = sold.get(sku)
+    return other && other.productId !== entry.id ? [{ path: `data.variants.${index}.sku`, message: `Another product already sells this SKU: ${other.title}` }] : []
+  })
+}
+
 async function toOrder(db: DbOrTx, row: OrderRow): Promise<Order> {
   const lines = await db.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
+  const [payment] = row.paymentId ? await db.select({ providerPaymentId: tables.payments.providerPaymentId }).from(tables.payments).where(eq(tables.payments.id, row.paymentId)) : []
   return {
     id: row.id,
     number: row.number,
@@ -96,6 +122,7 @@ async function toOrder(db: DbOrTx, row: OrderRow): Promise<Order> {
     oversold: row.oversold,
     lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
     paymentId: row.paymentId,
+    providerPaymentId: payment?.providerPaymentId ?? null,
     createdAt: toIso(row.createdAt),
     paidAt: toIsoOrNull(row.paidAt)
   }
@@ -119,6 +146,7 @@ async function releaseReservations(tx: DbOrTx, orderId: string, now: Date): Prom
  * `Idempotency-Key` and rate-limits.
  * - A retry with the same key returns the same order and checkout.
  * - Lines are matched to published variants (VALIDATION names unknown lines); prices come from the products.
+ * - With the shop's *Require terms* on, an order without accepted terms is refused (VALIDATION on `terms`).
  * - In one transaction: stock of tracked SKUs is locked in SKU order (no deadlocks), checked (CONFLICT lists
  *   what is short; nothing is reserved), reserved until `reservationMinutes`; the next order number is taken.
  * - Then the payments service starts Mollie's checkout. If that fails, the order is marked failed and the
@@ -134,6 +162,8 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   if (existing) throw conflict('This checkout did not go through. Please start again.')
 
   const settings = await shopSettings(ctx)
+  // The shop asks for the terms to be accepted (decision 11): the cart sends the text the customer ticked.
+  if (settings.requireTerms && !parsed.terms) throw validation('Invalid input', [{ path: 'terms', message: 'Accept the terms to order' }])
   const quantities = new Map<string, number>()
   for (const line of parsed.lines) quantities.set(line.sku, (quantities.get(line.sku) ?? 0) + line.quantity)
   const variants = await publishedVariants(ctx.db, [...quantities.keys()])
@@ -206,7 +236,8 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       reference: order.id,
       amountCents: order.totalCents,
       description: `${site.siteName} ${order.number}`.slice(0, 255),
-      redirectUrl: `${site.siteUrl.replace(/\/+$/, '')}/${settings.confirmationPath}?order=${order.id}`,
+      // Back to the order page in the language the customer ordered in (`/en/…` for another language than the default).
+      redirectUrl: `${site.siteUrl.replace(/\/+$/, '')}${orderPagePrefix(site, parsed.locale)}/${settings.confirmationPath}?order=${order.id}`,
       ...(parsed.locale ? { locale: parsed.locale.slice(0, 2) } : {}),
       idempotencyKey: `order:${order.id}`
     })
@@ -233,10 +264,10 @@ export async function cartLines(ctx: ServiceContext, skus: readonly string[]): P
   })
 }
 
-/** The shop's shipping and from which amount it is free, for the cart's total. **Public.** */
-export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number }> {
+/** The shop's shipping, from which amount it is free, and whether the terms must be accepted, for the cart. **Public.** */
+export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number, requireTerms: boolean }> {
   const settings = await shopSettings(ctx)
-  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents }
+  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents, requireTerms: settings.requireTerms }
 }
 
 /** Number and status of an order, for the confirmation page. **Public**: the order id is an unguessable uuid. */
@@ -367,6 +398,35 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
   }
 }
 
+/** The customer's "on its way" email when the business marks the order shipped (decision 12). Failures are logged. */
+async function notifyShipped(ctx: ServiceContext, order: Order, orderLocale: string | null): Promise<void> {
+  try {
+    const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
+    const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
+    const locale = dutch ? 'nl-NL' : 'en-GB'
+    await sendEmail(ctx, {
+      to: [order.email],
+      subject: (dutch ? `Je bestelling ${order.number} is onderweg` : `Your order ${order.number} is on its way`).slice(0, 200),
+      text: [
+        dutch ? `Beste ${order.name},` : `Dear ${order.name},`,
+        '',
+        dutch ? `We hebben je bestelling ${order.number} verzonden naar:` : `We have shipped your order ${order.number} to:`,
+        '',
+        order.shippingAddress.line1,
+        ...(order.shippingAddress.line2 ? [order.shippingAddress.line2] : []),
+        `${order.shippingAddress.postalCode} ${order.shippingAddress.city}`,
+        '',
+        ...order.lines.map(line => `${line.quantity} × ${line.title}  ${money(line.totalCents, locale)}`),
+        '',
+        dutch ? `Groet, ${site.siteName}` : `Kind regards, ${site.siteName}`
+      ].join('\n'),
+      ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
+    }, 'commerce')
+  } catch (error) {
+    console.error(`[commerce] the shipping email for order ${order.number} could not be sent`, error)
+  }
+}
+
 /** Job: releases the stock of unpaid orders past their reservation and marks them expired. Idempotent. */
 export async function releaseExpiredReservations(ctx: ServiceContext, now: Date = new Date()): Promise<{ released: number }> {
   const due = await ctx.db.select({ id: commerceOrders.id }).from(commerceOrders).where(and(eq(commerceOrders.status, 'pending'), lt(commerceOrders.expiresAt, now)))
@@ -385,6 +445,13 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
 }
 
 // ─── the business ────────────────────────────────────────────────────────────────────────────────
+
+/** Paid orders not marked shipped yet: the sidebar badge (decision 12). Permission `commerce.orders.read`. */
+export async function toShipCount(ctx: ServiceContext): Promise<{ count: number }> {
+  assertCan(ctx.actor, 'commerce.orders.read')
+  const [row] = await ctx.db.select({ value: count() }).from(commerceOrders).where(eq(commerceOrders.status, 'paid'))
+  return { count: row?.value ?? 0 }
+}
 
 /** Orders, newest first; search by number, name or email; by status. Permission `commerce.orders.read`. */
 export async function listOrders(ctx: ServiceContext, query: z.input<typeof OrderListQuery>): Promise<Paginated<Order>> {
@@ -422,8 +489,9 @@ export async function getOrder(ctx: ServiceContext, id: string): Promise<Order> 
 
 /**
  * Marks an order shipped (`fulfilled`) or cancels it. Permission `commerce.orders.manage`.
- * Allowed: paid → fulfilled; pending → cancelled (its stock is released). A paid order is cancelled by refunding
- * it in full. Anything else: CONFLICT. Audited, with the note.
+ * Allowed: paid → fulfilled; pending → cancelled (its stock is released, and its payment is cancelled at Mollie when
+ * Mollie allows it). A paid order is cancelled by refunding it in full. Anything else: CONFLICT. Audited, with the
+ * note. Marking it shipped emails the customer (decision 12).
  */
 export async function updateOrderStatus(ctx: ServiceContext, id: string, input: z.input<typeof UpdateOrderStatusInput>, now = new Date()): Promise<Order> {
   assertCan(ctx.actor, 'commerce.orders.manage')
@@ -437,7 +505,11 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
     await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${note ? `: ${note}` : ''}` })
     return row!
   })
-  return toOrder(ctx.db, updated)
+  // So the customer can no longer pay it (where Mollie allows it; otherwise a late payment makes it paid again).
+  if (status === 'cancelled' && updated.paymentId) await cancelPayment(ctx, updated.paymentId)
+  const order = await toOrder(ctx.db, updated)
+  if (status === 'fulfilled') await notifyShipped(ctx, order, updated.locale)
+  return order
 }
 
 /**

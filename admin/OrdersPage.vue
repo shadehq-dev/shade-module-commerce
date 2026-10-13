@@ -28,6 +28,7 @@ const { data: stock, refresh: refreshStock } = await useFetch<{ sku: string, tit
 const selectedId = ref<string | null>(null)
 const selected = computed(() => data.value.items.find(order => order.id === selectedId.value) ?? null)
 const refundAmount = ref<number | undefined>()
+const refundReason = ref('')
 const busy = ref(false)
 
 const statusColor: Record<OrderStatus, 'neutral' | 'success' | 'error' | 'warning' | 'info'> = {
@@ -76,8 +77,9 @@ async function refund(order: Order) {
   if (!ok) return
   // A plain string: Nuxt's typed routes give up on this template literal.
   const url: string = `/api/plugins/commerce/orders/${order.id}/refund`
-  await act(() => $fetch<Order>(url, { method: 'POST', body: { amountCents: cents } }), t('commerce.orders.refundDone'))
+  await act(() => $fetch<Order>(url, { method: 'POST', body: { amountCents: cents, ...(refundReason.value.trim() ? { reason: refundReason.value.trim() } : {}) } }), t('commerce.orders.refundDone'))
   refundAmount.value = undefined
+  refundReason.value = ''
 }
 
 /** Stock typed but not saved yet, by SKU. */
@@ -174,6 +176,32 @@ async function saveStock(sku: string, onHand: number) {
               variant="subtle"
               :title="t('commerce.orders.oversold')"
             />
+            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1" data-testid="commerce-order-facts">
+              <dt class="text-muted">
+                {{ t('commerce.orders.columns.status') }}
+              </dt>
+              <dd>
+                <UBadge variant="subtle" :color="statusColor[selected.status]" :label="t(`commerce.status.${selected.status}`)" />
+              </dd>
+              <dt class="text-muted">
+                {{ t('commerce.orders.columns.placed') }}
+              </dt>
+              <dd>{{ new Date(selected.createdAt).toLocaleString(locale) }}</dd>
+              <template v-if="selected.paidAt">
+                <dt class="text-muted">
+                  {{ t('commerce.orders.paidAt') }}
+                </dt>
+                <dd>{{ new Date(selected.paidAt).toLocaleString(locale) }}</dd>
+              </template>
+              <template v-if="selected.providerPaymentId">
+                <dt class="text-muted">
+                  {{ t('commerce.orders.payment') }}
+                </dt>
+                <dd class="font-mono">
+                  {{ selected.providerPaymentId }}
+                </dd>
+              </template>
+            </dl>
             <div>
               <p class="font-medium text-highlighted">
                 {{ selected.name }}
@@ -230,6 +258,13 @@ async function saveStock(sku: string, onHand: number) {
                   :placeholder="String((selected.totalCents - selected.refundedCents) / 100)"
                   :aria-label="t('commerce.orders.refundAmount')"
                   class="w-32"
+                />
+                <UInput
+                  v-model="refundReason"
+                  :maxlength="255"
+                  :placeholder="t('commerce.orders.refundReason')"
+                  :aria-label="t('commerce.orders.refundReason')"
+                  class="w-56"
                 />
                 <UButton
                   :label="t('commerce.orders.refund')"

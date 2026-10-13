@@ -1,7 +1,7 @@
 import { parseInput, validation } from '../../../platform/errors'
 import type { PluginRoute } from '../../../platform/plugins'
 import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, StockQuery, UpdateOrderStatusInput } from '../shared/schema'
-import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, orderStatus, refundOrder, setStock, shippingCents, updateOrderStatus } from './service'
+import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, orderStatus, refundOrder, setStock, shippingCents, toShipCount, updateOrderStatus } from './service'
 
 /**
  * Thin: parse, call the service, return. Visitor routes (`auth: 'public'`) are served at
@@ -47,6 +47,7 @@ export const routes: PluginRoute[] = [
 
   // ─── the business ───
   { method: 'GET', path: '/orders', handler: (ctx, request) => listOrders(ctx, parseInput(OrderListQuery, request.query)) },
+  { method: 'GET', path: '/orders/to-ship-count', handler: ctx => toShipCount(ctx) },
   { method: 'GET', path: '/orders/:id', handler: (ctx, request) => getOrder(ctx, request.params.id ?? '') },
   {
     method: 'PATCH',

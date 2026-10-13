@@ -6,18 +6,18 @@
  */
 import type { BlockComponentProps } from '../../../blocks'
 import type { cartBlock } from '../shared/blocks'
+import { SHIPPING_COUNTRIES as COUNTRIES } from '../shared/schema'
 
 type Props = BlockComponentProps<typeof cartBlock>
 
 const { id, props, context } = Astro.props
 const locale = (context.locale ?? 'nl').slice(0, 2)
 const WORDS = {
-  nl: { loading: 'Winkelwagen laden…', quantity: 'Aantal van {title}', remove: 'Verwijder {title}', subtotal: 'Subtotaal', shipping: 'Verzending', free: 'Gratis', total: 'Totaal', vat: 'Waarvan btw {rate}%', details: 'Bezorggegevens', name: 'Naam', email: 'E-mail', line1: 'Straat en huisnummer', line2: 'Toevoeging (optioneel)', postalCode: 'Postcode', city: 'Plaats', country: 'Land', sending: 'Even geduld…', short: 'Niet alles is nog op voorraad:', failed: 'Afrekenen is niet gelukt. Controleer de gegevens en probeer het opnieuw.', tooMany: 'Te veel pogingen. Probeer het over een minuut opnieuw.', offline: 'Afrekenen is niet gelukt. Probeer het later opnieuw.' },
-  en: { loading: 'Loading your cart…', quantity: 'Quantity of {title}', remove: 'Remove {title}', subtotal: 'Subtotal', shipping: 'Shipping', free: 'Free', total: 'Total', vat: 'Including VAT {rate}%', details: 'Delivery details', name: 'Name', email: 'Email', line1: 'Street and number', line2: 'Apartment, suite (optional)', postalCode: 'Postal code', city: 'City', country: 'Country', sending: 'One moment…', short: 'Not everything is in stock any more:', failed: 'Checkout did not work. Check your details and try again.', tooMany: 'Too many attempts. Try again in a minute.', offline: 'Checkout did not work. Please try again later.' }
+  nl: { loading: 'Winkelwagen laden…', quantity: 'Aantal van {title}', remove: 'Verwijder {title}', subtotal: 'Subtotaal', shipping: 'Verzending', free: 'Gratis', total: 'Totaal', vat: 'Waarvan btw {rate}%', details: 'Bezorggegevens', name: 'Naam', email: 'E-mail', line1: 'Straat en huisnummer', line2: 'Toevoeging (optioneel)', postalCode: 'Postcode', city: 'Plaats', country: 'Land', sending: 'Even geduld…', short: 'Niet alles is nog op voorraad:', failed: 'Afrekenen is niet gelukt. Controleer de gegevens en probeer het opnieuw.', terms: 'Ik ga akkoord met de algemene voorwaarden.', tooMany: 'Te veel pogingen. Probeer het over een minuut opnieuw.', offline: 'Afrekenen is niet gelukt. Probeer het later opnieuw.' },
+  en: { loading: 'Loading your cart…', quantity: 'Quantity of {title}', remove: 'Remove {title}', subtotal: 'Subtotal', shipping: 'Shipping', free: 'Free', total: 'Total', vat: 'Including VAT {rate}%', details: 'Delivery details', name: 'Name', email: 'Email', line1: 'Street and number', line2: 'Apartment, suite (optional)', postalCode: 'Postal code', city: 'City', country: 'Country', sending: 'One moment…', short: 'Not everything is in stock any more:', failed: 'Checkout did not work. Check your details and try again.', terms: 'I accept the terms and conditions.', tooMany: 'Too many attempts. Try again in a minute.', offline: 'Checkout did not work. Please try again later.' }
 }
 const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
 const field = (name: string) => `cart-${id}-${name}`
-const COUNTRIES = ['NL', 'BE', 'DE', 'FR', 'LU', 'AT', 'ES', 'IT', 'DK', 'SE', 'FI', 'IE', 'PT', 'PL']
 const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'], { type: 'region' })
 ---
 
@@ -40,9 +40,8 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         {COUNTRIES.map(code => <option value={code}>{countryName.of(code)}</option>)}
       </select>
     </div>
-    {props.termsLabel && (
-      <div class="cart__check"><input id={field('terms')} type="checkbox" name="terms" required /><label for={field('terms')}>{props.termsLabel}</label></div>
-    )}
+    {/* Shown when the block has a label, or when the shop requires the terms (decision 11; then with a default text). */}
+    <div class="cart__check" data-terms hidden={!props.termsLabel}><input id={field('terms')} type="checkbox" name="terms" required={!!props.termsLabel} /><label for={field('terms')}>{props.termsLabel || words.terms}</label></div>
     <button type="submit" class="cart__pay">{props.checkoutLabel}</button>
     <p class="cart__status" role="status" aria-live="polite"></p>
   </form>
@@ -75,7 +74,13 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         list.textContent = words.offline ?? ''
         return
       }
-      const shop = await response.json() as { lines: { sku: string, title: string, priceCents: number, vatRate: VatRate }[], shippingCents: number, freeShippingFromCents?: number }
+      const shop = await response.json() as { lines: { sku: string, title: string, priceCents: number, vatRate: VatRate }[], shippingCents: number, freeShippingFromCents?: number, requireTerms?: boolean }
+      // The shop requires the terms: the checkbox shows even when the block has no label of its own.
+      if (shop.requireTerms) {
+        const terms = form.querySelector<HTMLElement>('[data-terms]')!
+        terms.hidden = false
+        terms.querySelector('input')!.required = true
+      }
       const known = shop.lines
       // Lines the shop no longer sells disappear from the cart.
       for (const line of lines) if (!known.some(item => item.sku === line.sku)) setQuantity(line.sku, 0)

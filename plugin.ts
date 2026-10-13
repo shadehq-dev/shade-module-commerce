@@ -10,10 +10,9 @@ import {
   commerceReservations,
   commerceStock
 } from './server/commerce.sql'
-import { listOrdersTool } from './server/mcp'
 import { productsSource } from './server/products'
 import { routes } from './server/routes'
-import { onPaymentStatus, releaseExpiredReservations } from './server/service'
+import { onPaymentStatus, releaseExpiredReservations, uniqueSkus } from './server/service'
 
 export * from './shared/actions'
 export * from './shared/blocks'
@@ -38,12 +37,15 @@ export default definePlugin({
       { kind: 'number', name: 'freeShippingFromCents', label: 'commerce.settings.freeShippingFromCents', help: 'commerce.settings.freeShippingFromCentsHelp', min: 0, max: 10_000_000, defaultValue: 0 },
       { kind: 'number', name: 'reservationMinutes', label: 'commerce.settings.reservationMinutes', help: 'commerce.settings.reservationMinutesHelp', min: 5, max: 1440, defaultValue: 30 },
       { kind: 'text', name: 'confirmationPath', label: 'commerce.settings.confirmationPath', help: 'commerce.settings.confirmationPathHelp', maxLength: 200 },
-      { kind: 'textarea', name: 'notify', label: 'commerce.settings.notify', help: 'commerce.settings.notifyHelp', maxLength: 1000 }
+      { kind: 'textarea', name: 'notify', label: 'commerce.settings.notify', help: 'commerce.settings.notifyHelp', maxLength: 1000 },
+      { kind: 'toggle', name: 'requireTerms', label: 'commerce.settings.requireTerms', help: 'commerce.settings.requireTermsHelp', defaultValue: false }
     ]
   },
 
   collections: [categories, products],
   dataSources: [productsSource],
+  // A SKU belongs to one product: stock is kept per SKU.
+  publishChecks: { 'commerce-products': uniqueSkus },
 
   db: {
     tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers },
@@ -59,7 +61,8 @@ export default definePlugin({
       { path: '/plugins/commerce/orders', name: 'commerce-orders', file: 'admin/OrdersPage.vue' }
     ],
     sidebar: [
-      { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read' }
+      // The badge: paid orders not marked shipped yet (decision 12).
+      { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count' }
     ]
   },
 
@@ -81,8 +84,6 @@ export default definePlugin({
   },
 
   blocks: { definitions: commerceBlocks },
-
-  mcp: { tools: [listOrdersTool] },
 
   jobs: [
     { name: 'release-reservations', intervalMs: 60_000, run: async (ctx) => { await releaseExpiredReservations(ctx) } }

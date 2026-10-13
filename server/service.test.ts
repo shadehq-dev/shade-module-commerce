@@ -19,14 +19,14 @@ import { updateEmailSettings } from '../../../features/email/server/email'
 import { builtinCollections, clearCollections, registerCollections } from '../../../features/entries/shared'
 import { createEntry, publishEntry } from '../../../features/entries/server/collections'
 import { resolveDataSource } from '../../../features/data/server/sources'
-import { handlePaymentWebhook, deliverMissedPaymentStatuses } from '../../../features/payments/server/payments'
+import { deliverMissedPaymentStatuses, handlePaymentWebhook, listPayments } from '../../../features/payments/server/payments'
 import type { PaymentProvider } from '../../../features/payments/server/providers/types'
 import type { PaymentStatus } from '../../../features/payments/shared/payments'
 import { categories, products } from '../shared/collections'
-import { cartLines, checkout, getStockLevels, shippingCents, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, updateOrderStatus } from './service'
+import { cartLines, checkout, getStockLevels, shippingCents, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, toShipCount, updateOrderStatus } from './service'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
-const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' }
+const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
 describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   let test: TestDatabase
@@ -37,6 +37,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   function fakeProvider() {
     const remote = new Map<string, { status: PaymentStatus, amountCents: number, currency: string }>()
     const refunds: number[] = []
+    const cancelled: string[] = []
     const value: PaymentProvider = {
       name: 'mollie',
       mode: 'test',
@@ -46,6 +47,11 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
         return { providerPaymentId: id, checkoutUrl: `https://mollie.test/${id}?back=${encodeURIComponent(input.redirectUrl)}` }
       },
       getPayment: async id => remote.get(id)!,
+      cancel: async (id) => {
+        cancelled.push(id)
+        remote.set(id, { ...remote.get(id)!, status: 'canceled' })
+        return { status: 'canceled' as const }
+      },
       refund: async (_id, amountCents) => {
         // Takes a moment, like a real call, so refunds started together really overlap.
         await new Promise(resolve => setTimeout(resolve, 20))
@@ -54,7 +60,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       },
       parseWebhook: ({ rawBody }) => ({ providerPaymentId: new URLSearchParams(rawBody).get('id')! })
     }
-    return { value, remote, refunds }
+    return { value, remote, refunds, cancelled }
   }
 
   beforeAll(async () => {
@@ -287,7 +293,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' }
     await test.db.update(tables.plugins).set({ settings: { ...settings, freeShippingFromCents: 5000 } }).where(eq(tables.plugins.name, 'commerce'))
     try {
-      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000 })
+      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000, requireTerms: false })
       await order([{ sku: 'POS-L', quantity: 1 }])
       await order([{ sku: 'POS-L', quantity: 2 }])
       const rows = await test.db.select().from(commerceOrders).orderBy(commerceOrders.subtotalCents)
@@ -355,5 +361,71 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(found.kinds.find(kind => kind.key === 'commerce.orders')).toMatchObject({ erasable: false, keepReason: 'commerce.privacy.ordersKept', records: [{ name: 'Ann de Vries', totalCents: 1500 + 495 }] })
     expect((await erasePersonalData(ctx(), { email: 'ann@example.org' })).kept).toMatchObject({ 'commerce.orders': 1 })
     expect(await test.db.$count(commerceOrders)).toBe(1)
+  })
+
+  it('requires the terms when the shop says so, and ships only to its countries (decision 11)', async () => {
+    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test', requireTerms: true } }).where(eq(tables.plugins.name, 'commerce'))
+    try {
+      expect((await shippingCents(ctx(null))).requireTerms).toBe(true)
+      await expect(order([{ sku: 'POS-S', quantity: 1 }])).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'terms' }] })
+      const placed = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'nl', terms: 'Ik ga akkoord met de algemene voorwaarden.' }, { idempotencyKey: 'terms-required' })
+      expect(placed.orderNumber).toBeTruthy()
+    } finally {
+      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } }).where(eq(tables.plugins.name, 'commerce'))
+    }
+    const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'US' as never }, locale: 'nl' }, { idempotencyKey: 'abroad' })
+    await expect(abroad).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
+  })
+
+  it('sends the customer back to the order page in their language', async () => {
+    await test.db.update(tables.settings).set({ values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [{ code: 'en', visible: true }] }, defaultSeo: { titleTemplate: '%s' } } as never })
+    try {
+      const english = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'en' }, { idempotencyKey: 'english' })
+      expect(decodeURIComponent(english.checkoutUrl)).toContain(`https://example.org/en/bestelling?order=${english.orderId}`)
+      const dutch = await order([{ sku: 'POS-S', quantity: 1 }])
+      expect(decodeURIComponent(dutch.checkoutUrl)).toContain(`https://example.org/bestelling?order=${dutch.orderId}`)
+    } finally {
+      await test.db.update(tables.settings).set({ values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never })
+    }
+  })
+
+  it('refuses to publish a product with a SKU another product sells, or twice in itself', async () => {
+    const copy = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok 2', slug: 'mok-2', variants: [{ sku: 'MOK', label: '', priceCents: 900 }] } })
+    await expect(publishEntry(ctx(), 'commerce-products', copy.id, {})).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'data.variants.0.sku', message: 'Another product already sells this SKU: Mok' }] })
+    const twice = await createEntry(ctx(), 'commerce-products', { data: { title: 'Dubbel', slug: 'dubbel', variants: [{ sku: 'DUO', label: 'A', priceCents: 900 }, { sku: 'DUO', label: 'B', priceCents: 900 }] } })
+    await expect(publishEntry(ctx(), 'commerce-products', twice.id, {})).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'data.variants.1.sku' }] })
+    // Publishing the mug again with its own SKU is fine.
+    const mug = (await test.db.select().from(tables.commerceProducts)).find(row => row.slug === 'mok')!
+    await expect(publishEntry(ctx(), 'commerce-products', mug.id, {})).resolves.toBeTruthy()
+  })
+
+  it('cancels the payment at Mollie with the order, emails when shipped, and counts what is to ship (decision 12)', async () => {
+    const pending = await order([{ sku: 'POS-S', quantity: 1 }])
+    await updateOrderStatus(ctx(), pending.orderId, { status: 'cancelled' })
+    expect(provider.cancelled).toHaveLength(1)
+    expect((await listPayments(ctx(), {})).items.find(payment => payment.reference === pending.orderId)?.status).toBe('canceled')
+
+    const paid = await order([{ sku: 'POS-L', quantity: 1 }])
+    await report(paid.orderId, 'paid')
+    expect(await toShipCount(ctx('editor'))).toEqual({ count: 1 })
+    await expect(toShipCount(ctx('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    sent = []
+    const shipped = await updateOrderStatus(ctx(), paid.orderId, { status: 'fulfilled' })
+    expect(shipped.providerPaymentId).toMatch(/^tr_/)
+    expect(sent).toMatchObject([{ to: ['ann@example.org'], subject: `Je bestelling ${shipped.number} is onderweg` }])
+    expect(sent[0]!.text).toContain('Voorbeeldstraat 1')
+    expect(await toShipCount(ctx())).toEqual({ count: 0 })
+  })
+
+  it('shows the compare-at price of the cheapest variant', async () => {
+    const sale = await createEntry(ctx(), 'commerce-products', { data: { title: 'Aanbieding', slug: 'aanbieding', variants: [{ sku: 'SALE', label: '', priceCents: 1000, compareAtCents: 1500 }] } })
+    await publishEntry(ctx(), 'commerce-products', sale.id, {})
+    const plain = await createEntry(ctx(), 'commerce-products', { data: { title: 'Aa gewoon', slug: 'aa-gewoon', variants: [{ sku: 'PLAIN', label: '', priceCents: 1000 }] } })
+    await publishEntry(ctx(), 'commerce-products', plain.id, {})
+    const items = await resolveDataSource(ctx(), 'commerce.products', { sort: 'title', limit: 100 }, { locale: 'nl' })
+    const sold = items.find(item => item.data.title === 'Aanbieding')!.data
+    expect(sold.price).toMatch(/^€\s10,00$/)
+    expect(sold.compareAt).toMatch(/^€\s15,00$/)
+    expect(items.find(item => item.data.title === 'Aa gewoon')?.data.compareAt).toBe('')
   })
 })

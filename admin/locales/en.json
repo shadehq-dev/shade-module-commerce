@@ -37,7 +37,10 @@
         "total": "Total",
         "placed": "Placed"
       },
-      "terms": "Terms accepted: “{text}”, {date}"
+      "terms": "Terms accepted: “{text}”, {date}",
+      "paidAt": "Paid",
+      "payment": "Mollie payment",
+      "refundReason": "Reason (optional, the customer sees it)"
     },
     "stock": {
       "intro": "How many of each product are in stock. Only products with “Track stock” on a variant are listed; reserved units are held for orders being paid.",
@@ -76,7 +79,9 @@
       "confirmationPath": "Order page",
       "confirmationPathHelp": "Slug of the page with the Order status block, where customers land after paying. Default: bestelling.",
       "notify": "Email new orders to",
-      "notifyHelp": "Email addresses, separated by commas."
+      "notifyHelp": "Email addresses, separated by commas.",
+      "requireTerms": "Require accepting the terms",
+      "requireTermsHelp": "Customers must tick that they accept the terms before paying; orders without it are refused. The Cart block shows its own terms text, or \"I accept the terms and conditions.\""
     },
     "retention": {
       "orders": "Orders",

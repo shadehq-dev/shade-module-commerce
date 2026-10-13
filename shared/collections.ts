@@ -58,7 +58,7 @@ export const products = defineCollection({
       itemLabel: 'label',
       addLabel: 'Add variant',
       fields: [
-        { kind: 'text', name: 'sku', label: 'SKU', required: true, translatable: false, help: 'Unique stock-keeping code; stock is tracked per SKU.' },
+        { kind: 'text', name: 'sku', label: 'SKU', required: true, translatable: false, help: 'Unique across all products (checked when publishing); stock is tracked per SKU.' },
         { kind: 'text', name: 'label', label: 'Label', help: 'e.g. "Large / Blue". Empty for single-variant products.' },
         { kind: 'number', name: 'priceCents', label: 'Price (cents)', required: true, min: 0 },
         { kind: 'number', name: 'compareAtCents', label: 'Compare-at price (cents)', min: 0 },

@@ -26,13 +26,16 @@ export const CartLine = z.object({
 })
 export type CartLine = z.infer<typeof CartLine>
 
+/** The countries the shop ships to (ISO 3166-1 alpha-2): the cart offers these, and checkout accepts only these. */
+export const SHIPPING_COUNTRIES = ['NL', 'BE', 'DE', 'FR', 'LU', 'AT', 'ES', 'IT', 'DK', 'SE', 'FI', 'IE', 'PT', 'PL'] as const
+
 export const Address = z.object({
   line1: z.string().trim().min(1).max(200),
   line2: z.string().trim().max(200).optional(),
   postalCode: z.string().trim().min(1).max(20),
   city: z.string().trim().min(1).max(100),
-  /** ISO 3166-1 alpha-2. */
-  country: z.string().regex(/^[A-Z]{2}$/)
+  /** One of the countries the shop ships to. */
+  country: z.enum(SHIPPING_COUNTRIES, { message: 'The shop does not ship to this country' })
 })
 export type Address = z.infer<typeof Address>
 
@@ -92,6 +95,8 @@ export const Order = z.object({
   lines: z.array(OrderLine),
   /** The payment in the payments service. */
   paymentId: Id.nullable(),
+  /** Mollie's id of the payment (`tr_…`), to look it up in the Mollie dashboard. */
+  providerPaymentId: z.string().nullable(),
   createdAt: Timestamp,
   paidAt: Timestamp.nullable()
 })

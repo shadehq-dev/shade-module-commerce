@@ -40,6 +40,9 @@ const sizes = `(min-width: 1024px) ${Math.round(100 / Number(props.columns))}vw,
                   const text = displayValue(value, byName.get(field), context.locale)
                   if (text === null) return null
                   if (field === heading) return <h3 class="product-grid__title">{item.path ? <a href={item.path}>{text}</a> : text}</h3>
+                  // The price with the compare-at price struck through before it, when the product has one.
+                  const was = field === 'price' && typeof item.data.compareAt === 'string' ? item.data.compareAt : ''
+                  if (was) return <p class="product-grid__field" data-field={field}>{label && <span class="product-grid__label">{label} </span>}<s class="product-grid__was">{was}</s> {text}</p>
                   return <p class="product-grid__field" data-field={field}>{label && <span class="product-grid__label">{label} </span>}{text}</p>
                 })}
                 {sku && props.buttonLabel
@@ -121,7 +124,8 @@ const sizes = `(min-width: 1024px) ${Math.round(100 / Number(props.columns))}vw,
   .product-grid__field {
     margin-block: 0;
   }
-  .product-grid__label {
+  .product-grid__label,
+  .product-grid__was {
     color: var(--color-muted);
   }
   .product-grid__button {

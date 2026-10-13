@@ -46,6 +46,7 @@ export const productsSource: DataSource = {
     { kind: 'text', name: 'title', label: 'Title' },
     { kind: 'image', name: 'image', label: 'Image' },
     { kind: 'text', name: 'price', label: 'Price' },
+    { kind: 'text', name: 'compareAt', label: 'Compare-at price' },
     { kind: 'text', name: 'sku', label: 'SKU (single-variant products)' },
     { kind: 'richtext', name: 'description', label: 'Description' }
   ],
@@ -77,6 +78,9 @@ export const productsSource: DataSource = {
       const data = entry.data as Product
       const prices = (data.variants ?? []).flatMap(variant => typeof variant.priceCents === 'number' ? [variant.priceCents] : [])
       const lowest = prices.length ? Math.min(...prices) : null
+      // The "was" price of the cheapest variant, when it is higher than what it costs now.
+      const cheapest = (data.variants ?? []).find(variant => variant.priceCents === lowest)
+      const compareAt = lowest !== null && typeof cheapest?.compareAtCents === 'number' && cheapest.compareAtCents > lowest ? money(cheapest.compareAtCents, language) : ''
       const from = new Set(prices).size > 1 ? (dutch ? 'vanaf ' : 'from ') : ''
       const single = data.variants?.length === 1 ? data.variants[0]!.sku ?? '' : ''
       return {
@@ -87,6 +91,7 @@ export const productsSource: DataSource = {
             title: data.title ?? '',
             image: data.images?.find(image => image.image)?.image ?? null,
             price: lowest === null ? '' : `${from}${money(lowest, language)}`,
+            compareAt,
             sku: single,
             description: data.description ?? null
           },

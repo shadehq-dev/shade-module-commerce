@@ -2,7 +2,7 @@
 /**
  * The order page customers return to from Mollie (`?order=<id>`). The page is static, so the status is fetched in
  * the browser; while the payment is still being processed it asks again for a little while. Once paid, the cart
- * is emptied.
+ * is emptied. A refunded or cancelled order says so; a failed or expired payment shows the block's failed text.
  */
 import type { BlockComponentProps } from '../../../blocks'
 import type { orderStatusBlock } from '../shared/blocks'
@@ -11,9 +11,11 @@ type Props = BlockComponentProps<typeof orderStatusBlock>
 
 const { props, context } = Astro.props
 const dutch = (context.locale ?? 'nl').startsWith('nl')
+const refunded = dutch ? 'Deze bestelling is terugbetaald.' : 'This order has been refunded.'
+const cancelled = dutch ? 'Deze bestelling is geannuleerd.' : 'This order has been cancelled.'
 ---
 
-<section class="order-status container" data-order-status data-paid={props.paidText} data-pending={props.pendingText} data-failed={props.failedText}>
+<section class="order-status container" data-order-status data-paid={props.paidText} data-pending={props.pendingText} data-failed={props.failedText} data-refunded={refunded} data-cancelled={cancelled}>
   <p class="order-status__number" data-number hidden>{dutch ? 'Bestelling' : 'Order'} <strong></strong></p>
   <p class="order-status__text" role="status" aria-live="polite">{props.pendingText}</p>
 </section>
@@ -39,6 +41,9 @@ const dutch = (context.locale ?? 'nl').startsWith('nl')
         clearCart()
       } else if (order.status === 'pending' && tries++ < 20) {
         setTimeout(() => void check(), 1500)
+      } else if (order.status === 'refunded' || order.status === 'cancelled') {
+        text.textContent = root.dataset[order.status] ?? ''
+        root.dataset.state = order.status
       } else if (order.status !== 'pending') {
         text.textContent = root.dataset.failed ?? ''
         root.dataset.state = 'failed'
