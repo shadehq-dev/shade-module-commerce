@@ -26,8 +26,14 @@ export interface VatLine {
 }
 
 /** Shipping for an order: free from `freeFromCents` (0 = never free). */
-export function shippingFor(subtotalCents: number, settings: { shippingCents: number, freeShippingFromCents: number }): number {
-  return settings.freeShippingFromCents > 0 && subtotalCents >= settings.freeShippingFromCents ? 0 : settings.shippingCents
+export function shippingFor(
+  subtotalCents: number,
+  settings: { shippingCents: number, freeShippingFromCents: number, byCountry?: Record<string, number> },
+  country?: string
+): number {
+  if (settings.freeShippingFromCents > 0 && subtotalCents >= settings.freeShippingFromCents) return 0
+  // A country of its own (the shop's *Shipping per country*), else the shop's one amount.
+  return (country ? settings.byCountry?.[country] : undefined) ?? settings.shippingCents
 }
 
 /**

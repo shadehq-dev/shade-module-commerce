@@ -81,7 +81,12 @@
       "notify": "Nieuwe bestellingen e-mailen naar",
       "notifyHelp": "E-mailadressen, gescheiden door komma's.",
       "requireTerms": "Akkoord met de voorwaarden verplicht",
-      "requireTermsHelp": "Klanten moeten aanvinken dat ze akkoord gaan met de voorwaarden voor ze betalen; bestellingen zonder worden geweigerd. Het Winkelwagen-blok toont zijn eigen tekst, of \"Ik ga akkoord met de algemene voorwaarden.\""
+      "requireTermsHelp": "Klanten moeten aanvinken dat ze akkoord gaan met de voorwaarden voor ze betalen; bestellingen zonder worden geweigerd. Het Winkelwagen-blok toont zijn eigen tekst, of \"Ik ga akkoord met de algemene voorwaarden.\"",
+      "shippingCountries": "Verzending per land",
+      "shippingCountriesHelp": "Landen met een eigen verzendbedrag (in centen, bijv. 995 voor € 9,95). Andere landen betalen de verzending hierboven; gratis verzending vanaf het bedrag hieronder geldt overal.",
+      "addShippingCountry": "Land toevoegen",
+      "country": "Land",
+      "countryCents": "Verzending (centen)"
     },
     "retention": {
       "orders": "Bestellingen",
@@ -92,6 +97,22 @@
     "privacy": {
       "orders": "Bestellingen",
       "ordersKept": "Bewaard: bestellingen horen bij de administratie, die de wet zeven jaar laat bewaren. Daarna worden ze verwijderd."
+    },
+    "countries": {
+      "NL": "Nederland",
+      "BE": "België",
+      "DE": "Duitsland",
+      "FR": "Frankrijk",
+      "LU": "Luxemburg",
+      "AT": "Oostenrijk",
+      "ES": "Spanje",
+      "IT": "Italië",
+      "DK": "Denemarken",
+      "SE": "Zweden",
+      "FI": "Finland",
+      "IE": "Ierland",
+      "PT": "Portugal",
+      "PL": "Polen"
     }
   }
 }

@@ -81,7 +81,12 @@
       "notify": "Email new orders to",
       "notifyHelp": "Email addresses, separated by commas.",
       "requireTerms": "Require accepting the terms",
-      "requireTermsHelp": "Customers must tick that they accept the terms before paying; orders without it are refused. The Cart block shows its own terms text, or \"I accept the terms and conditions.\""
+      "requireTermsHelp": "Customers must tick that they accept the terms before paying; orders without it are refused. The Cart block shows its own terms text, or \"I accept the terms and conditions.\"",
+      "shippingCountries": "Shipping per country",
+      "shippingCountriesHelp": "Countries with a shipping amount of their own (in cents, e.g. 995 for € 9.95). Other countries pay the shipping above; free shipping from the amount below applies everywhere.",
+      "addShippingCountry": "Add a country",
+      "country": "Country",
+      "countryCents": "Shipping (cents)"
     },
     "retention": {
       "orders": "Orders",
@@ -92,6 +97,22 @@
     "privacy": {
       "orders": "Orders",
       "ordersKept": "Kept: orders are bookkeeping records, which the law requires keeping for seven years. They are deleted after that."
+    },
+    "countries": {
+      "NL": "Netherlands",
+      "BE": "Belgium",
+      "DE": "Germany",
+      "FR": "France",
+      "LU": "Luxembourg",
+      "AT": "Austria",
+      "ES": "Spain",
+      "IT": "Italy",
+      "DK": "Denmark",
+      "SE": "Sweden",
+      "FI": "Finland",
+      "IE": "Ireland",
+      "PT": "Portugal",
+      "PL": "Poland"
     }
   }
 }

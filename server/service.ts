@@ -33,6 +33,9 @@ export async function shopSettings(ctx: ServiceContext) {
   const address = z.email().max(254)
   return {
     shippingCents: number(values.shippingCents, 0),
+    /** Shipping to a country of its own, in cents, by country code (*Shipping per country*). */
+    byCountry: Object.fromEntries((Array.isArray(values.shippingCountries) ? values.shippingCountries as { country?: unknown, cents?: unknown }[] : [])
+      .flatMap(row => (typeof row.country === 'string' && typeof row.cents === 'number' ? [[row.country, row.cents]] : []))) as Record<string, number>,
     freeShippingFromCents: number(values.freeShippingFromCents, 0),
     reservationMinutes: number(values.reservationMinutes, 30),
     /** Slug of the page with the Order status block, where Mollie sends the customer back. */
@@ -174,7 +177,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
 
   const lines = [...quantities].map(([sku, quantity]) => ({ variant: variants.get(sku)!, quantity }))
   const subtotalCents = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
-  const shippingCents = shippingFor(subtotalCents, settings)
+  const shippingCents = shippingFor(subtotalCents, settings, parsed.shippingAddress.country)
   const vat = vatBreakdown(lines.map(line => ({ totalCents: line.variant.priceCents * line.quantity, vatRate: line.variant.vatRate })), shippingCents)
   const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)
 
@@ -265,9 +268,9 @@ export async function cartLines(ctx: ServiceContext, skus: readonly string[]): P
 }
 
 /** The shop's shipping, from which amount it is free, and whether the terms must be accepted, for the cart. **Public.** */
-export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number, requireTerms: boolean }> {
+export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number, shippingByCountry: Record<string, number>, requireTerms: boolean }> {
   const settings = await shopSettings(ctx)
-  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents, requireTerms: settings.requireTerms }
+  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents, shippingByCountry: settings.byCountry, requireTerms: settings.requireTerms }
 }
 
 /** Number and status of an order, for the confirmation page. **Public**: the order id is an unguessable uuid. */

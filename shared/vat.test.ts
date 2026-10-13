@@ -30,6 +30,11 @@ describe('VAT', () => {
   it('gives free shipping from the threshold, never when it is 0', () => {
     expect(shippingFor(4999, { shippingCents: 495, freeShippingFromCents: 5000 })).toBe(495)
     expect(shippingFor(5000, { shippingCents: 495, freeShippingFromCents: 5000 })).toBe(0)
+    // A country of its own pays its own amount, others the shop's; free shipping applies everywhere.
+    const byCountry = { shippingCents: 495, freeShippingFromCents: 5000, byCountry: { BE: 995 } }
+    expect(shippingFor(1000, byCountry, 'BE')).toBe(995)
+    expect(shippingFor(1000, byCountry, 'NL')).toBe(495)
+    expect(shippingFor(6000, byCountry, 'BE')).toBe(0)
     expect(shippingFor(99999, { shippingCents: 495, freeShippingFromCents: 0 })).toBe(495)
   })
 

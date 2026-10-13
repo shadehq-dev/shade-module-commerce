@@ -74,7 +74,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         list.textContent = words.offline ?? ''
         return
       }
-      const shop = await response.json() as { lines: { sku: string, title: string, priceCents: number, vatRate: VatRate }[], shippingCents: number, freeShippingFromCents?: number, requireTerms?: boolean }
+      const shop = await response.json() as { lines: { sku: string, title: string, priceCents: number, vatRate: VatRate }[], shippingCents: number, freeShippingFromCents?: number, shippingByCountry?: Record<string, number>, requireTerms?: boolean }
       // The shop requires the terms: the checkbox shows even when the block has no label of its own.
       if (shop.requireTerms) {
         const terms = form.querySelector<HTMLElement>('[data-terms]')!
@@ -106,7 +106,9 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         row.insertCell().append(remove)
       }
       // The same numbers the checkout will store (shared/vat.ts): prices include VAT, shipping may be free.
-      const shippingCents = shippingFor(subtotal, { shippingCents: shop.shippingCents, freeShippingFromCents: shop.freeShippingFromCents ?? 0 })
+      // Shipping to the country chosen in the form (it may have an amount of its own).
+      const country = form.querySelector<HTMLSelectElement>('select[name="country"]')?.value
+      const shippingCents = shippingFor(subtotal, { shippingCents: shop.shippingCents, freeShippingFromCents: shop.freeShippingFromCents ?? 0, byCountry: shop.shippingByCountry ?? {} }, country)
       const vat = vatBreakdown(known.map(item => ({ totalCents: item.priceCents * (lines.find(line => line.sku === item.sku)?.quantity ?? 0), vatRate: item.vatRate })), shippingCents)
       const totals: [string, string][] = [
         [words.subtotal ?? '', money(subtotal, locale)],
@@ -128,6 +130,8 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
     }
 
     window.addEventListener(CART_EVENT, () => void render())
+    // Another country can mean other shipping: the totals follow.
+    form.querySelector('select[name="country"]')?.addEventListener('change', () => void render())
     void render()
 
     form.addEventListener('submit', async (event) => {

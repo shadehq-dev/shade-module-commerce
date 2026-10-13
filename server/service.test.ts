@@ -293,7 +293,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' }
     await test.db.update(tables.plugins).set({ settings: { ...settings, freeShippingFromCents: 5000 } }).where(eq(tables.plugins.name, 'commerce'))
     try {
-      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000, requireTerms: false })
+      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000, shippingByCountry: {}, requireTerms: false })
       await order([{ sku: 'POS-L', quantity: 1 }])
       await order([{ sku: 'POS-L', quantity: 2 }])
       const rows = await test.db.select().from(commerceOrders).orderBy(commerceOrders.subtotalCents)
@@ -427,5 +427,19 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(sold.price).toMatch(/^€\s10,00$/)
     expect(sold.compareAt).toMatch(/^€\s15,00$/)
     expect(items.find(item => item.data.title === 'Aa gewoon')?.data.compareAt).toBe('')
+  })
+
+  it('charges a country its own shipping when the shop sets one', async () => {
+    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test', shippingCountries: [{ country: 'BE', cents: 995 }] } }).where(eq(tables.plugins.name, 'commerce'))
+    try {
+      expect((await shippingCents(ctx(null))).shippingByCountry).toEqual({ BE: 995 })
+      const belgium = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'BE' }, locale: 'nl' }, { idempotencyKey: 'belgium-1' })
+      const netherlands = await order([{ sku: 'POS-S', quantity: 1 }])
+      const rows = await test.db.select().from(commerceOrders)
+      expect(rows.find(row => row.id === belgium.orderId)?.shippingCents).toBe(995)
+      expect(rows.find(row => row.id === netherlands.orderId)?.shippingCents).toBe(495)
+    } finally {
+      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } }).where(eq(tables.plugins.name, 'commerce'))
+    }
   })
 })
