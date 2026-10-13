@@ -13,8 +13,8 @@ type Props = BlockComponentProps<typeof cartBlock>
 const { id, props, context } = Astro.props
 const locale = (context.locale ?? 'nl').slice(0, 2)
 const WORDS = {
-  nl: { loading: 'Winkelwagen laden…', quantity: 'Aantal van {title}', remove: 'Verwijder {title}', subtotal: 'Subtotaal', shipping: 'Verzending', free: 'Gratis', total: 'Totaal', vat: 'Waarvan btw {rate}%', details: 'Bezorggegevens', name: 'Naam', email: 'E-mail', line1: 'Straat en huisnummer', line2: 'Toevoeging (optioneel)', postalCode: 'Postcode', city: 'Plaats', country: 'Land', sending: 'Even geduld…', short: 'Niet alles is nog op voorraad:', failed: 'Afrekenen is niet gelukt. Controleer de gegevens en probeer het opnieuw.', terms: 'Ik ga akkoord met de algemene voorwaarden.', tooMany: 'Te veel pogingen. Probeer het over een minuut opnieuw.', offline: 'Afrekenen is niet gelukt. Probeer het later opnieuw.' },
-  en: { loading: 'Loading your cart…', quantity: 'Quantity of {title}', remove: 'Remove {title}', subtotal: 'Subtotal', shipping: 'Shipping', free: 'Free', total: 'Total', vat: 'Including VAT {rate}%', details: 'Delivery details', name: 'Name', email: 'Email', line1: 'Street and number', line2: 'Apartment, suite (optional)', postalCode: 'Postal code', city: 'City', country: 'Country', sending: 'One moment…', short: 'Not everything is in stock any more:', failed: 'Checkout did not work. Check your details and try again.', terms: 'I accept the terms and conditions.', tooMany: 'Too many attempts. Try again in a minute.', offline: 'Checkout did not work. Please try again later.' }
+  nl: { loading: 'Winkelwagen laden…', quantity: 'Aantal van {title}', remove: 'Verwijder {title}', subtotal: 'Subtotaal', shipping: 'Verzending', free: 'Gratis', total: 'Totaal', vat: 'Waarvan btw {rate}%', details: 'Bezorggegevens', name: 'Naam', email: 'E-mail', line1: 'Straat en huisnummer', line2: 'Toevoeging (optioneel)', postalCode: 'Postcode', city: 'Plaats', country: 'Land', sending: 'Even geduld…', short: 'Niet alles is nog op voorraad:', failed: 'Afrekenen is niet gelukt. Controleer de gegevens en probeer het opnieuw.', forBusiness: 'Ik bestel voor een bedrijf', company: 'Bedrijfsnaam', vatNumber: 'Btw-nummer', vatNumberHelp: 'Een bedrijf in een ander EU-land betaalt zonder btw (verlegd).', reverseCharge: 'Btw verlegd', vatNumberWrong: 'Dit is geen btw-nummer van het gekozen land.', terms: 'Ik ga akkoord met de algemene voorwaarden.', tooMany: 'Te veel pogingen. Probeer het over een minuut opnieuw.', offline: 'Afrekenen is niet gelukt. Probeer het later opnieuw.' },
+  en: { loading: 'Loading your cart…', quantity: 'Quantity of {title}', remove: 'Remove {title}', subtotal: 'Subtotal', shipping: 'Shipping', free: 'Free', total: 'Total', vat: 'Including VAT {rate}%', details: 'Delivery details', name: 'Name', email: 'Email', line1: 'Street and number', line2: 'Apartment, suite (optional)', postalCode: 'Postal code', city: 'City', country: 'Country', sending: 'One moment…', short: 'Not everything is in stock any more:', failed: 'Checkout did not work. Check your details and try again.', forBusiness: 'I am ordering for a business', company: 'Company name', vatNumber: 'VAT number', vatNumberHelp: 'A business in another EU country pays without VAT (reverse charge).', reverseCharge: 'VAT reverse-charged', vatNumberWrong: 'This is not a VAT number of the chosen country.', terms: 'I accept the terms and conditions.', tooMany: 'Too many attempts. Try again in a minute.', offline: 'Checkout did not work. Please try again later.' }
 }
 const words = WORDS[locale as keyof typeof WORDS] ?? WORDS.en
 const field = (name: string) => `cart-${id}-${name}`
@@ -40,6 +40,14 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         {COUNTRIES.map(code => <option value={code}>{countryName.of(code)}</option>)}
       </select>
     </div>
+    {/* Ordering for a business (decision 0029): shown when the shop sells to businesses. */}
+    <div class="cart__business" data-business hidden>
+      <div class="cart__check"><input id={field('isBusiness')} type="checkbox" name="isBusiness" /><label for={field('isBusiness')}>{words.forBusiness}</label></div>
+      <div data-business-fields hidden>
+        <div class="cart__field"><label for={field('company')}>{words.company}</label><input id={field('company')} name="company" maxlength="200" autocomplete="organization" /></div>
+        <div class="cart__field"><label for={field('vatNumber')}>{words.vatNumber}</label><input id={field('vatNumber')} name="vatNumber" maxlength="20" aria-describedby={field('vatNumberHelp')} /><small id={field('vatNumberHelp')}>{words.vatNumberHelp}</small></div>
+      </div>
+    </div>
     {/* Shown when the block has a label, or when the shop requires the terms (decision 11; then with a default text). */}
     <div class="cart__check" data-terms hidden={!props.termsLabel}><input id={field('terms')} type="checkbox" name="terms" required={!!props.termsLabel} /><label for={field('terms')}>{props.termsLabel || words.terms}</label></div>
     <button type="submit" class="cart__pay">{props.checkoutLabel}</button>
@@ -49,7 +57,8 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
 
 <script>
   import { CART_EVENT, money, readCart, setQuantity, visitorApi } from './cart'
-  import { shippingFor, vatBreakdown, type VatRate } from '../shared/vat'
+  import { shippingFor, type VatRate } from '../shared/vat'
+  import { chargeOrder, isReverseCharge } from '../shared/eu-vat'
 
   const ATTEMPT_KEY = 'shade-checkout-attempt'
 
@@ -74,7 +83,8 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         list.textContent = words.offline ?? ''
         return
       }
-      const shop = await response.json() as { lines: { sku: string, title: string, priceCents: number, vatRate: VatRate }[], shippingCents: number, freeShippingFromCents?: number, shippingByCountry?: Record<string, number>, requireTerms?: boolean }
+      const shop = await response.json() as { lines: { sku: string, title: string, priceCents: number, vatRate: VatRate }[], shippingCents: number, freeShippingFromCents?: number, shippingByCountry?: Record<string, number>, requireTerms?: boolean, oss?: boolean, businessCustomers?: boolean }
+      form.querySelector<HTMLElement>('[data-business]')!.hidden = !shop.businessCustomers
       // The shop requires the terms: the checkbox shows even when the block has no label of its own.
       if (shop.requireTerms) {
         const terms = form.querySelector<HTMLElement>('[data-terms]')!
@@ -105,16 +115,27 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         remove.addEventListener('click', () => setQuantity(item.sku, 0))
         row.insertCell().append(remove)
       }
-      // The same numbers the checkout will store (shared/vat.ts): prices include VAT, shipping may be free.
-      // Shipping to the country chosen in the form (it may have an amount of its own).
-      const country = form.querySelector<HTMLSelectElement>('select[name="country"]')?.value
+      // The same numbers the checkout will store (shared/eu-vat.ts): prices include VAT, shipping may be free, VAT
+      // follows the delivery country with One-Stop-Shop, and a business abroad pays without VAT (decision 0029).
+      const country = form.querySelector<HTMLSelectElement>('select[name="country"]')?.value ?? 'NL'
+      const forBusiness = form.querySelector<HTMLInputElement>('input[name="isBusiness"]')?.checked
+      const vatNumber = forBusiness ? form.querySelector<HTMLInputElement>('input[name="vatNumber"]')?.value : undefined
+      const reverseCharge = isReverseCharge({ businessCustomers: !!shop.businessCustomers }, country, vatNumber)
       const shippingCents = shippingFor(subtotal, { shippingCents: shop.shippingCents, freeShippingFromCents: shop.freeShippingFromCents ?? 0, byCountry: shop.shippingByCountry ?? {} }, country)
-      const vat = vatBreakdown(known.map(item => ({ totalCents: item.priceCents * (lines.find(line => line.sku === item.sku)?.quantity ?? 0), vatRate: item.vatRate })), shippingCents)
+      const inCart = known.filter(item => (lines.find(line => line.sku === item.sku)?.quantity ?? 0) > 0)
+      const charged = chargeOrder(inCart.map(item => ({ unitCents: item.priceCents, quantity: lines.find(line => line.sku === item.sku)!.quantity, vatRate: item.vatRate })), shippingCents, { country, oss: !!shop.oss, reverseCharge })
+      // Each row shows what it is charged at (without VAT for a business abroad).
+      for (const [index, item] of inCart.entries()) {
+        const row = [...table.rows].find(candidate => candidate.dataset.sku === item.sku)
+        if (row?.cells[2]) row.cells[2].textContent = money(charged.lines[index]!.totalCents, locale)
+      }
       const totals: [string, string][] = [
-        [words.subtotal ?? '', money(subtotal, locale)],
-        [words.shipping ?? '', shippingCents ? money(shippingCents, locale) : words.free ?? ''],
-        [words.total ?? '', money(subtotal + shippingCents, locale)],
-        ...vat.map(line => [(words.vat ?? '').replace('{rate}', String(line.rate)), money(line.vatCents, locale)] as [string, string])
+        [words.subtotal ?? '', money(charged.subtotalCents, locale)],
+        [words.shipping ?? '', charged.shippingCents ? money(charged.shippingCents, locale) : words.free ?? ''],
+        [words.total ?? '', money(charged.totalCents, locale)],
+        ...(charged.reverseCharge
+          ? [[words.reverseCharge ?? '', ''] as [string, string]]
+          : charged.vat.map(line => [(words.vat ?? '').replace('{rate}', String(line.rate).replace('.', locale === 'en' ? '.' : ',')), money(line.vatCents, locale)] as [string, string]))
       ]
       for (const [label, amount] of totals) {
         const row = table.insertRow()
@@ -130,8 +151,16 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
     }
 
     window.addEventListener(CART_EVENT, () => void render())
-    // Another country can mean other shipping: the totals follow.
+    // Another country can mean other shipping and VAT, a business other VAT: the totals follow.
     form.querySelector('select[name="country"]')?.addEventListener('change', () => void render())
+    form.querySelector('input[name="vatNumber"]')?.addEventListener('change', () => void render())
+    form.querySelector<HTMLInputElement>('input[name="isBusiness"]')?.addEventListener('change', (event) => {
+      const on = (event.target as HTMLInputElement).checked
+      const fields = form.querySelector<HTMLElement>('[data-business-fields]')!
+      fields.hidden = !on
+      for (const input of fields.querySelectorAll('input')) input.required = on
+      void render()
+    })
     void render()
 
     form.addEventListener('submit', async (event) => {
@@ -144,6 +173,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         email: data.email,
         shippingAddress: { line1: data.line1, ...(data.line2 ? { line2: data.line2 } : {}), postalCode: data.postalCode, city: data.city, country: data.country },
         locale,
+        ...(data.isBusiness ? { business: { company: data.company, vatNumber: data.vatNumber } } : {}),
         // The terms the customer ticked, as the text they saw: kept with the order (known issue 2.8).
         ...(() => {
           const box = form.querySelector<HTMLInputElement>('input[name="terms"]')
@@ -172,9 +202,10 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
           return
         }
         status.dataset.state = 'error'
+        const wrongNumber = response.status === 422 && (result.error?.issues as { path?: string }[] | undefined)?.some(issue => issue.path === 'business.vatNumber')
         status.textContent = response.status === 409 && result.error?.issues?.length
           ? `${words.short} ${result.error.issues.map(issue => issue.message).join('; ')}`
-          : (response.status === 429 ? words.tooMany : words.failed) ?? ''
+          : (wrongNumber ? words.vatNumberWrong : response.status === 429 ? words.tooMany : words.failed) ?? ''
         if (response.status === 409) sessionStorage.removeItem(ATTEMPT_KEY)
       } catch {
         status.dataset.state = 'error'

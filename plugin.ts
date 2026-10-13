@@ -52,6 +52,8 @@ export default definePlugin({
       { kind: 'number', name: 'reservationMinutes', label: 'commerce.settings.reservationMinutes', help: 'commerce.settings.reservationMinutesHelp', min: 5, max: 1440, defaultValue: 30 },
       { kind: 'text', name: 'confirmationPath', label: 'commerce.settings.confirmationPath', help: 'commerce.settings.confirmationPathHelp', maxLength: 200 },
       { kind: 'textarea', name: 'notify', label: 'commerce.settings.notify', help: 'commerce.settings.notifyHelp', maxLength: 1000 },
+      { kind: 'toggle', name: 'oss', label: 'commerce.settings.oss', help: 'commerce.settings.ossHelp', defaultValue: false },
+      { kind: 'toggle', name: 'businessCustomers', label: 'commerce.settings.businessCustomers', help: 'commerce.settings.businessCustomersHelp', defaultValue: false },
       { kind: 'toggle', name: 'requireTerms', label: 'commerce.settings.requireTerms', help: 'commerce.settings.requireTermsHelp', defaultValue: false }
     ]
   },

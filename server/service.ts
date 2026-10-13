@@ -15,7 +15,8 @@ import { getPluginSettings } from '../../../features/plugins/server/plugins'
 import { readSiteSettings } from '../../../features/settings/server/settings'
 import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus, type StockLevel } from '../shared/schema'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
-import { shippingFor, toVatRate, totalVat, vatBreakdown, type VatRate } from '../shared/vat'
+import { shippingFor, toVatRate, totalVat, type VatRate } from '../shared/vat'
+import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from '../shared/eu-vat'
 
 /*
  * The shop (decisions 0006, 0012): checkout with stock reservations, payment through the payments service,
@@ -42,7 +43,11 @@ export async function shopSettings(ctx: ServiceContext) {
     confirmationPath: typeof values.confirmationPath === 'string' && values.confirmationPath ? values.confirmationPath : 'bestelling',
     notify: (typeof values.notify === 'string' ? values.notify : '').split(/[\s,;]+/).filter(entry => address.safeParse(entry).success),
     /** Checkout needs the customer to accept the terms (decision 11). */
-    requireTerms: values.requireTerms === true
+    requireTerms: values.requireTerms === true,
+    /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0029). */
+    oss: values.oss === true,
+    /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0029). */
+    businessCustomers: values.businessCustomers === true
   }
 }
 
@@ -120,6 +125,10 @@ async function toOrder(db: DbOrTx, row: OrderRow): Promise<Order> {
     totalCents: row.totalCents,
     vatCents: row.vatCents,
     vat: row.vat,
+    vatCountry: row.vatCountry,
+    reverseCharge: row.reverseCharge,
+    company: row.company,
+    vatNumber: row.vatNumber,
     terms: row.terms ?? null,
     refundedCents: row.refundedCents,
     oversold: row.oversold,
@@ -176,9 +185,21 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   if (tooMany.length) throw validation('Invalid input', tooMany.map(([sku]) => ({ path: 'lines', message: `At most 99 of "${sku}"` })))
 
   const lines = [...quantities].map(([sku, quantity]) => ({ variant: variants.get(sku)!, quantity }))
-  const subtotalCents = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
-  const shippingCents = shippingFor(subtotalCents, settings, parsed.shippingAddress.country)
-  const vat = vatBreakdown(lines.map(line => ({ totalCents: line.variant.priceCents * line.quantity, vatRate: line.variant.vatRate })), shippingCents)
+  const country = parsed.shippingAddress.country
+  const grossSubtotal = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
+  // Decision 0029: the VAT of the delivery country with One-Stop-Shop, none for a business abroad (reverse charge).
+  // A VAT number that does not fit the country is refused rather than charged silently with VAT.
+  const vatNumber = parsed.business ? normalizeVatNumber(parsed.business.vatNumber) : undefined
+  if (parsed.business && settings.businessCustomers && country !== HOME_COUNTRY && !isVatNumberOf(country, vatNumber!)) {
+    throw validation('Invalid input', [{ path: 'business.vatNumber', message: 'This is not a VAT number of the delivery country' }])
+  }
+  const reverseCharge = isReverseCharge(settings, country, vatNumber)
+  const charged = chargeOrder(
+    lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatRate: line.variant.vatRate })),
+    shippingFor(grossSubtotal, settings, country),
+    { country, oss: settings.oss, reverseCharge }
+  )
+  const { subtotalCents, shippingCents, vat } = charged
   const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)
 
   const order = await ctx.db.transaction(async (tx) => {
@@ -208,6 +229,10 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       totalCents: subtotalCents + shippingCents,
       vatCents: totalVat(vat),
       vat,
+      vatCountry: settings.oss && !reverseCharge ? country : HOME_COUNTRY,
+      reverseCharge,
+      company: parsed.business?.company ?? null,
+      vatNumber: vatNumber ?? null,
       // The terms the customer ticked, and when (known issue 2.8).
       terms: parsed.terms ? { text: parsed.terms, at: now.toISOString() } : null,
       idempotencyKey: meta.idempotencyKey,
@@ -219,10 +244,10 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       sku: line.variant.sku,
       productId: line.variant.productId,
       title: line.variant.title,
-      unitCents: line.variant.priceCents,
+      unitCents: charged.lines[position]!.unitCents,
       quantity: line.quantity,
-      totalCents: line.variant.priceCents * line.quantity,
-      vatRate: line.variant.vatRate
+      totalCents: charged.lines[position]!.totalCents,
+      vatRate: charged.lines[position]!.vatRate
     })))
     for (const line of tracked) {
       await tx.update(commerceStock).set({ reserved: sql`${commerceStock.reserved} + ${line.quantity}` }).where(eq(commerceStock.sku, line.variant.sku))
@@ -268,9 +293,9 @@ export async function cartLines(ctx: ServiceContext, skus: readonly string[]): P
 }
 
 /** The shop's shipping, from which amount it is free, and whether the terms must be accepted, for the cart. **Public.** */
-export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number, shippingByCountry: Record<string, number>, requireTerms: boolean }> {
+export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number, shippingByCountry: Record<string, number>, requireTerms: boolean, oss: boolean, businessCustomers: boolean }> {
   const settings = await shopSettings(ctx)
-  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents, shippingByCountry: settings.byCountry, requireTerms: settings.requireTerms }
+  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents, shippingByCountry: settings.byCountry, requireTerms: settings.requireTerms, oss: settings.oss, businessCustomers: settings.businessCustomers }
 }
 
 /** Number and status of an order, for the confirmation page. **Public**: the order id is an unguessable uuid. */
@@ -352,7 +377,13 @@ function totalsText(order: Order, dutch: boolean, locale: string): string[] {
   return [
     `${dutch ? 'Verzending' : 'Shipping'}: ${order.shippingCents ? money(order.shippingCents, locale) : (dutch ? 'gratis' : 'free')}`,
     `${dutch ? 'Totaal' : 'Total'}: ${money(order.totalCents, locale)}`,
-    ...order.vat.map(line => `${dutch ? 'waarvan btw' : 'including VAT'} ${line.rate}%: ${money(line.vatCents, locale)}`)
+    ...order.vat.map(line => `${dutch ? 'waarvan btw' : 'including VAT'} ${new Intl.NumberFormat(locale).format(line.rate)}%: ${money(line.vatCents, locale)}`),
+    // Decision 0029: a business abroad pays without VAT; the bookkeeping needs the number and the reason.
+    ...(order.reverseCharge
+      ? [dutch
+          ? `Btw verlegd (artikel 196 Btw-richtlijn): ${order.company ?? ''}, btw-nummer ${order.vatNumber ?? ''}`
+          : `VAT reverse-charged (Article 196 VAT Directive): ${order.company ?? ''}, VAT number ${order.vatNumber ?? ''}`]
+      : order.company ? [`${order.company}${order.vatNumber ? `, ${dutch ? 'btw-nummer' : 'VAT number'} ${order.vatNumber}` : ''}`] : [])
   ]
 }
 

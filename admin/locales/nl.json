@@ -40,7 +40,9 @@
       "terms": "Voorwaarden geaccepteerd: “{text}”, {date}",
       "paidAt": "Betaald",
       "payment": "Mollie-betaling",
-      "refundReason": "Reden (optioneel, de klant ziet die)"
+      "refundReason": "Reden (optioneel, de klant ziet die)",
+      "reverseCharge": "Btw verlegd: {company}, btw-nummer {vatNumber}",
+      "vatCountry": "Btw van {country} (One-Stop-Shop)"
     },
     "stock": {
       "intro": "Hoeveel er van elk product op voorraad is. Alleen producten met „Voorraad bijhouden” bij een variant staan hier; gereserveerde stuks zijn voor bestellingen die worden betaald.",
@@ -86,7 +88,11 @@
       "shippingCountriesHelp": "Landen met een eigen verzendbedrag (in centen, bijv. 995 voor € 9,95). Andere landen betalen de verzending hierboven; gratis verzending vanaf het bedrag hieronder geldt overal.",
       "addShippingCountry": "Land toevoegen",
       "country": "Land",
-      "countryCents": "Verzending (centen)"
+      "countryCents": "Verzending (centen)",
+      "oss": "Btw van het land van de klant rekenen (One-Stop-Shop)",
+      "ossHelp": "Voor winkels boven € 10.000 per jaar aan verkopen aan consumenten in andere EU-landen, aangemeld voor de OSS: de btw in de prijs volgt het tarief van het land van levering. De prijs blijft gelijk.",
+      "businessCustomers": "Aan bedrijven verkopen (btw verlegd)",
+      "businessCustomersHelp": "Klanten kunnen voor een bedrijf bestellen met het btw-nummer. Een bedrijf in een ander EU-land betaalt de prijs zonder btw; de btw is verlegd. Controleer de nummers in VIES."
     },
     "retention": {
       "orders": "Bestellingen",

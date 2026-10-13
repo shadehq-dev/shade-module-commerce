@@ -293,7 +293,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' }
     await test.db.update(tables.plugins).set({ settings: { ...settings, freeShippingFromCents: 5000 } }).where(eq(tables.plugins.name, 'commerce'))
     try {
-      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000, shippingByCountry: {}, requireTerms: false })
+      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000, shippingByCountry: {}, requireTerms: false, oss: false, businessCustomers: false })
       await order([{ sku: 'POS-L', quantity: 1 }])
       await order([{ sku: 'POS-L', quantity: 2 }])
       const rows = await test.db.select().from(commerceOrders).orderBy(commerceOrders.subtotalCents)
@@ -440,6 +440,33 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       expect(rows.find(row => row.id === netherlands.orderId)?.shippingCents).toBe(495)
     } finally {
       await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } }).where(eq(tables.plugins.name, 'commerce'))
+    }
+  })
+
+  it('charges the VAT of the delivery country with One-Stop-Shop, and none to a business abroad (decision 0029)', async () => {
+    const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' }
+    await test.db.update(tables.plugins).set({ settings: { ...settings, oss: true, businessCustomers: true } }).where(eq(tables.plugins.name, 'commerce'))
+    try {
+      const germany = { ...address, country: 'DE' as const }
+      // A consumer in Germany: the same price, German VAT in it (the poster's 9% becomes 7%).
+      const consumer = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: germany, locale: 'en' }, { idempotencyKey: 'oss-1' })
+      // A German business: the price without Dutch VAT, and no VAT (reverse charge).
+      const business = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'inkoop@firma.de', name: 'Bert', shippingAddress: germany, locale: 'en', business: { company: 'Firma GmbH', vatNumber: 'de 123 456 789' } }, { idempotencyKey: 'rc-1' })
+      const { items } = await listOrders(ctx(), {})
+      const oss = items.find(order => order.id === consumer.orderId)!
+      expect(oss).toMatchObject({ totalCents: 1500 + 495, vatCountry: 'DE', reverseCharge: false, lines: [{ vatRate: 7 }] })
+      expect(oss.vat.map(line => line.rate)).toEqual([7])
+      const rc = items.find(order => order.id === business.orderId)!
+      expect(rc).toMatchObject({ reverseCharge: true, vatCountry: 'NL', company: 'Firma GmbH', vatNumber: 'DE123456789', vatCents: 0, vat: [], lines: [{ unitCents: 1376, vatRate: 0 }] })
+      // The confirmation says so, for the bookkeeping.
+      sent = []
+      await report(business.orderId, 'paid')
+      expect(sent[0]!.text).toContain('VAT reverse-charged (Article 196 VAT Directive): Firma GmbH, VAT number DE123456789')
+      // A number that is not the delivery country's is refused, not silently charged VAT.
+      await expect(checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'x@firma.de', name: 'X', shippingAddress: germany, business: { company: 'X', vatNumber: 'BE0123456789' } }, { idempotencyKey: 'rc-2' }))
+        .rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'business.vatNumber' }] })
+    } finally {
+      await test.db.update(tables.plugins).set({ settings }).where(eq(tables.plugins.name, 'commerce'))
     }
   })
 })

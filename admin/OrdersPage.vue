@@ -225,6 +225,17 @@ async function saveStock(sku: string, onHand: number) {
               <li class="flex justify-between font-medium">
                 <span>{{ t('commerce.orders.columns.total') }}</span><span>{{ money(selected.totalCents) }}</span>
               </li>
+              <li v-if="selected.reverseCharge" class="text-muted" data-testid="commerce-reverse-charge">
+                {{ t('commerce.orders.reverseCharge', { company: selected.company ?? '', vatNumber: selected.vatNumber ?? '' }) }}
+              </li>
+              <li v-else-if="selected.company" class="text-muted">
+                {{ selected.company }}<template v-if="selected.vatNumber">
+                  · {{ selected.vatNumber }}
+                </template>
+              </li>
+              <li v-if="selected.vatCountry !== 'NL'" class="text-muted">
+                {{ t('commerce.orders.vatCountry', { country: selected.vatCountry }) }}
+              </li>
               <li v-for="line in selected.vat" :key="line.rate" class="flex justify-between text-muted">
                 <span>{{ t('commerce.orders.includingVat', { rate: line.rate }) }}</span><span>{{ money(line.vatCents) }}</span>
               </li>

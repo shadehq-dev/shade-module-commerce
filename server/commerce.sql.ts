@@ -1,7 +1,7 @@
 import type { GivenConsent } from '../../../features/consent/shared/consent'
 import { tables } from '../../../platform/db'
 import { sql } from 'drizzle-orm'
-import { boolean, check, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema'
 import type { VatLine } from '../shared/vat'
 
@@ -28,6 +28,12 @@ export const commerceOrders = pgTable('commerce_orders', {
   /** VAT included in the total (decision 0028), and per rate; worked out at checkout and kept as charged. */
   vatCents: integer('vat_cents').notNull().default(0),
   vat: jsonb('vat').$type<VatLine[]>().notNull().default([]),
+  /** Whose VAT applies (decision 0029): NL, or the delivery country with One-Stop-Shop. */
+  vatCountry: text('vat_country').notNull().default('NL'),
+  /** An EU business outside the Netherlands with a VAT number: no VAT charged (reverse charge). */
+  reverseCharge: boolean('reverse_charge').notNull().default(false),
+  company: text('company'),
+  vatNumber: text('vat_number'),
   /** The terms the customer accepted at checkout (the checkbox's text and when), if the cart asked (known issue 2.8). */
   terms: jsonb('terms').$type<GivenConsent>(),
   refundedCents: integer('refunded_cents').notNull().default(0),
@@ -61,8 +67,8 @@ export const commerceOrderLines = pgTable('commerce_order_lines', {
   unitCents: integer('unit_cents').notNull(),
   quantity: integer('quantity').notNull(),
   totalCents: integer('total_cents').notNull(),
-  /** The product's VAT rate at checkout (21, 9 or 0); prices include it. */
-  vatRate: integer('vat_rate').notNull().default(21)
+  /** The VAT rate charged (21, 9, 0, or another country's with One-Stop-Shop such as 5.5); prices include it. */
+  vatRate: numeric('vat_rate', { precision: 4, scale: 1, mode: 'number' }).notNull().default(21)
 }, t => [
   index('commerce_order_lines_order_idx').on(t.orderId, t.position),
   check('commerce_order_lines_check', sql`${t.quantity} > 0 and ${t.totalCents} = ${t.unitCents} * ${t.quantity}`)
