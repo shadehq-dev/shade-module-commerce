@@ -377,6 +377,7 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
       if (order?.status !== 'pending') return
       await releaseReservations(tx, id, now)
       await tx.update(commerceOrders).set({ status: 'expired' }).where(eq(commerceOrders.id, id))
+      await recordAudit(tx, ctx, { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: `Order ${order.number} expired unpaid; its stock was released` })
       released++
     })
   }

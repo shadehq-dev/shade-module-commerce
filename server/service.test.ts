@@ -13,7 +13,7 @@ import { noopHooks } from '../../../platform/hooks'
 import { registerCollectionActions, resetPermissions } from '../../../platform/permissions'
 import { loadPlugins, setPluginSwitch } from '../../../platform/plugins'
 import { createVault } from '../../../platform/vault'
-import { SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
+import { listAudit, SYSTEM_ACTOR_ID } from '../../../features/audit/server/audit'
 import type { EmailDriver } from '../../../features/email/server/drivers/types'
 import { updateEmailSettings } from '../../../features/email/server/email'
 import { builtinCollections, clearCollections, registerCollections } from '../../../features/entries/shared'
@@ -178,6 +178,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const lapsed = await order([{ sku: 'MOK', quantity: 2 }])
     expect((await releaseExpiredReservations(ctx(), new Date(Date.now() + 31 * 60_000))).released).toBe(1)
     expect((await orderStatus(ctx(null), lapsed.orderId)).status).toBe('expired')
+    // The job's change is in the audit log, like any other.
+    expect((await listAudit(ctx(), { action: 'commerce.orders.expire', targetId: lapsed.orderId })).total).toBe(1)
     expect(await stock()).toMatchObject({ onHand: 3, reserved: 0 })
 
     // Paid after all: the stock is still there, so it is taken.
