@@ -7,7 +7,8 @@
 import type { BlockComponentProps } from '../../../blocks'
 import { displayValue, itemContext } from '../../../blocks'
 import type { ItemField } from '../../../features/data/shared/sources'
-import type { ImageValue } from '../../../features/entries/shared/values'
+import type { ImageValue, RichTextValue } from '../../../features/entries/shared/values'
+import RichTextContent from '../../../blocks/astro/parts/RichTextContent.astro'
 import Image from '../../../features/media/site/Image.astro'
 import type { productGridBlock } from '../shared/blocks'
 
@@ -34,6 +35,8 @@ const sizes = `(min-width: 1024px) ${Math.round(100 / Number(props.columns))}vw,
                 {shown.map(({ field, label, kind }) => {
                   const value = item.data[field]
                   if (kind === 'image') return value ? <Image image={value as ImageValue} context={local} fit="cover" sizes={sizes} class="product-grid__image" /> : null
+                  // The products' description is rich text: rendered like the Cards block does.
+                  if (kind === 'richtext') return value ? <div class="product-grid__field" data-field={field}>{label && <span class="product-grid__label">{label} </span>}<RichTextContent content={value as RichTextValue} /></div> : null
                   const text = displayValue(value, byName.get(field), context.locale)
                   if (text === null) return null
                   if (field === heading) return <h3 class="product-grid__title">{item.path ? <a href={item.path}>{text}</a> : text}</h3>
@@ -47,9 +50,7 @@ const sizes = `(min-width: 1024px) ${Math.round(100 / Number(props.columns))}vw,
           })}
         </ul>
       )
-    : context.preview && !props.source
-      ? <p class="product-grid__empty">Choose the products in the editor.</p>
-      : props.empty && <p class="product-grid__empty">{props.empty}</p>}
+    : props.empty && <p class="product-grid__empty">{props.empty}</p>}
 </div>
 
 <script>

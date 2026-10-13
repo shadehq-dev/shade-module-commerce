@@ -53,20 +53,31 @@ export const productsSource: DataSource = {
     // Products are public content: read them as the system, whoever renders the site.
     const system = Object.create(ctx, { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
     const sort = String(parameters.sort ?? 'newest')
-    const page = await listPublicEntries(system, 'commerce-products', {
-      sort: sort === 'title' ? 'title' : '-publishedAt',
-      perPage: 100,
-      page: 1,
-      ...(typeof parameters.category === 'string' && parameters.category ? { where: { category: { eq: parameters.category } } } : {}),
-      ...(locale ? { locale } : {})
-    })
+    const limit = Number(parameters.limit ?? 12)
+    const byPrice = sort === 'price' || sort === '-price'
+    // Sorted by price, every product is read first (the price is the lowest of its variants, not a column); else
+    // the first page holds them.
+    const entries: Awaited<ReturnType<typeof listPublicEntries>>['items'] = []
+    for (let page = 1; ; page++) {
+      const result = await listPublicEntries(system, 'commerce-products', {
+        sort: sort === 'title' ? 'title' : '-publishedAt',
+        perPage: 100,
+        page,
+        ...(typeof parameters.category === 'string' && parameters.category ? { where: { category: { eq: parameters.category } } } : {}),
+        ...(locale ? { locale } : {})
+      })
+      entries.push(...result.items)
+      if (!byPrice || entries.length >= result.total || !result.items.length) break
+    }
     const pathOf = await itemPathsOf(ctx.db, 'commerce-products', locale)
-    const language = locale?.startsWith('en') ? 'en-GB' : 'nl-NL'
-    const items = page.items.map((entry) => {
+    // Prices in the page's language (Dutch for Dutch, English otherwise for the word "from"); euros (decision 0019).
+    const dutch = !locale || locale.startsWith('nl')
+    const language = dutch ? 'nl-NL' : locale === 'en' ? 'en-GB' : locale
+    const items = entries.map((entry) => {
       const data = entry.data as Product
       const prices = (data.variants ?? []).flatMap(variant => typeof variant.priceCents === 'number' ? [variant.priceCents] : [])
       const lowest = prices.length ? Math.min(...prices) : null
-      const from = new Set(prices).size > 1 ? (language === 'nl-NL' ? 'vanaf ' : 'from ') : ''
+      const from = new Set(prices).size > 1 ? (dutch ? 'vanaf ' : 'from ') : ''
       const single = data.variants?.length === 1 ? data.variants[0]!.sku ?? '' : ''
       return {
         lowest,
@@ -85,7 +96,7 @@ export const productsSource: DataSource = {
         }
       }
     })
-    if (sort === 'price' || sort === '-price') items.sort((a, b) => ((a.lowest ?? Infinity) - (b.lowest ?? Infinity)) * (sort === 'price' ? 1 : -1))
-    return items.slice(0, Number(parameters.limit ?? 12)).map(entry => entry.item)
+    if (byPrice) items.sort((a, b) => ((a.lowest ?? Infinity) - (b.lowest ?? Infinity)) * (sort === 'price' ? 1 : -1))
+    return items.slice(0, limit).map(entry => entry.item)
   }
 }

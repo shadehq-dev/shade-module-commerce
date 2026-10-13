@@ -14,9 +14,10 @@ export const productGridBlock = defineBlock({
   category: 'content',
   description: 'Products of the shop as cards, with the fields you choose and a button to buy.',
   props: z.strictObject({
-    source: z.union([z.literal(''), z.string().max(100).regex(/^(collection:[a-z][a-z0-9-]*|[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*)$/)]),
+    /** Always the shop's products (decision 20): the Cards block shows other sources. */
+    source: z.literal('commerce.products'),
     parameters: z.record(z.string(), z.unknown()),
-    show: z.array(z.strictObject({ field: z.string().regex(/^[a-zA-Z]\w*$/).max(64), label: text(80) })).max(12),
+    show: z.array(z.strictObject({ id: z.string().max(40).optional(), field: z.string().regex(/^[a-zA-Z]\w*$/).max(64), label: text(80) })).max(12),
     columns: z.enum(['2', '3', '4']),
     buttonLabel: text(40),
     viewLabel: text(40),
@@ -39,7 +40,8 @@ export const productGridBlock = defineBlock({
     viewLabel: 'View',
     empty: ''
   },
-  showsFields: true
+  showsFields: true,
+  dataSource: 'commerce.products'
 })
 
 /** One variant as the product template binds it (`{ bind: 'variants' }`). */

@@ -305,6 +305,18 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     ])
   })
 
+  it('sorts every product by price, also beyond the first hundred', async () => {
+    // The cheapest is the oldest of 102: it is not among the hundred newest.
+    const cheap = await createEntry(ctx(), 'commerce-products', { data: { title: 'Sticker', slug: 'sticker', variants: [{ sku: 'STK', label: '', priceCents: 50, trackStock: false }] } })
+    await publishEntry(ctx(), 'commerce-products', cheap.id, {})
+    for (let index = 0; index < 100; index++) {
+      const entry = await createEntry(ctx(), 'commerce-products', { data: { title: `Ding ${index}`, slug: `ding-${index}`, variants: [{ sku: `D${index}`, label: '', priceCents: 5000 + index, trackStock: false }] } })
+      await publishEntry(ctx(), 'commerce-products', entry.id, {})
+    }
+    const items = await resolveDataSource(ctx(), 'commerce.products', { sort: 'price', limit: 2 })
+    expect(items.map(item => item.data.title)).toEqual(['Sticker', 'Mok'])
+  }, 60_000)
+
   it('keeps orders seven years (bookkeeping), then deletes them with their lines', async () => {
     const { kinds } = await getRetention(ctx())
     expect(kinds.find(kind => kind.key === 'commerce.orders')).toMatchObject({ days: 2557, minDays: 2557 })
