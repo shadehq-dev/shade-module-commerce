@@ -80,7 +80,9 @@
     },
     "retention": {
       "orders": "Bestellingen",
-      "ordersHelp": "Bestellingen horen bij de administratie: de wet vraagt ze zeven jaar te bewaren."
+      "ordersHelp": "Bestellingen horen bij de administratie: de wet vraagt ze zeven jaar te bewaren.",
+      "unpaidOrders": "Nooit betaalde bestellingen",
+      "unpaidOrdersHelp": "Mislukt, verlopen of geannuleerd voor de betaling. Bestellingen die nog op hun betaling wachten blijven bewaard."
     },
     "privacy": {
       "orders": "Bestellingen",

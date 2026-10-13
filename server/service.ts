@@ -461,7 +461,7 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
       ...(amountCents === left ? { status: 'refunded' as const } : {}),
       updatedBy: userIdOf(ctx)
     }).where(eq(commerceOrders.id, order.id)).returning()
-    await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order.id, summary: `Refunded ${amountCents} cents of order ${order.number}${parsed.reason ? `: ${parsed.reason}` : ''}` })
+    await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order.id, summary: `Refunded ${amountCents} cents of order ${order.number}`, ...(parsed.reason ? { meta: { reason: parsed.reason } } : {}) })
     return result
   })
   return toOrder(ctx.db, row!)

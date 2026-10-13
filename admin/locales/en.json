@@ -80,7 +80,9 @@
     },
     "retention": {
       "orders": "Orders",
-      "ordersHelp": "Orders are bookkeeping records: the law requires keeping them for seven years."
+      "ordersHelp": "Orders are bookkeeping records: the law requires keeping them for seven years.",
+      "unpaidOrders": "Orders never paid",
+      "unpaidOrdersHelp": "Failed, expired or cancelled before payment. Orders still waiting for their payment are kept."
     },
     "privacy": {
       "orders": "Orders",

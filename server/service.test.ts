@@ -332,6 +332,23 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(await test.db.$count(commerceOrderLines)).toBe(0)
   })
 
+  it('deletes orders never paid after 90 days, never a paid or pending one (decision 27)', async () => {
+    const { kinds } = await getRetention(ctx())
+    expect(kinds.find(kind => kind.key === 'commerce.unpaid-orders')).toMatchObject({ days: 90, minDays: 30 })
+    const now = new Date()
+    const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
+    const order = (number: string, status: 'paid' | 'pending' | 'expired' | 'failed', createdAt: Date) => ({ number, status, email: 'ann@example.org', name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, createdAt, expiresAt: createdAt, paidAt: status === 'paid' ? createdAt : null })
+    await test.db.insert(commerceOrders).values([
+      order('2026-000001', 'expired', at(100)),
+      order('2026-000002', 'failed', at(100)),
+      order('2026-000003', 'paid', at(100)),
+      order('2026-000004', 'pending', at(100)),
+      order('2026-000005', 'expired', at(10))
+    ])
+    expect(await purgeExpired(ctx(), now)).toMatchObject({ 'commerce.unpaid-orders': 2 })
+    expect((await test.db.select().from(commerceOrders)).map(row => row.number).sort()).toEqual(['2026-000003', '2026-000004', '2026-000005'])
+  })
+
   it('hands over the orders of a customer, and keeps them when asked to delete (bookkeeping law)', async () => {
     await order([{ sku: 'POS-S', quantity: 1 }])
     const found = await findPersonalData(ctx(), { email: 'ANN@example.org' })

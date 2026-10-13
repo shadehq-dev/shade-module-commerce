@@ -1,4 +1,4 @@
-import { count, eq, lt, sql } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { definePlugin } from '../../platform/plugins'
 import { COMMERCE_ACTIONS } from './shared/actions'
 import { commerceBlocks } from './shared/blocks'
@@ -98,6 +98,18 @@ export default definePlugin({
       defaultDays: 2557,
       minDays: 2557,
       purge: async (db, before) => (await db.delete(commerceOrders).where(lt(commerceOrders.createdAt, before)).returning({ id: commerceOrders.id })).length
+    },
+    // An order never paid (failed, expired, cancelled before payment) is no bookkeeping record: it goes much sooner
+    // (decision 27). A pending order is still waiting for its payment, and anything paid stays seven years.
+    {
+      key: 'unpaid-orders',
+      label: 'commerce.retention.unpaidOrders',
+      help: 'commerce.retention.unpaidOrdersHelp',
+      defaultDays: 90,
+      minDays: 30,
+      purge: async (db, before) => (await db.delete(commerceOrders)
+        .where(and(isNull(commerceOrders.paidAt), inArray(commerceOrders.status, ['failed', 'expired', 'cancelled']), lt(commerceOrders.createdAt, before)))
+        .returning({ id: commerceOrders.id })).length
     }
   ],
 
