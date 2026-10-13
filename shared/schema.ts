@@ -112,7 +112,8 @@ export type UpdateOrderStatusInput = z.infer<typeof UpdateOrderStatusInput>
 export const RefundInput = z.object({
   /** Partial refunds allowed; default the remaining amount. */
   amountCents: z.number().int().min(1).optional(),
-  reason: z.string().trim().max(500).optional()
+  /** Passed on to the payments service, which keeps at most 255 characters. */
+  reason: z.string().trim().max(255).optional()
 })
 export type RefundInput = z.infer<typeof RefundInput>
 
