@@ -38,6 +38,17 @@ describe('VAT', () => {
     expect(shippingFor(99999, { shippingCents: 495, freeShippingFromCents: 0 })).toBe(495)
   })
 
+  it('adds the surcharge of the heaviest weight band the parcel reaches (decision 0030)', () => {
+    const shop = { shippingCents: 495, freeShippingFromCents: 10000, byCountry: { BE: 995 }, byWeight: [{ fromGrams: 10000, cents: 1000 }, { fromGrams: 2000, cents: 300 }] }
+    expect(shippingFor(1000, shop, 'NL', 1999)).toBe(495)
+    expect(shippingFor(1000, shop, 'NL', 2000)).toBe(795)
+    expect(shippingFor(1000, shop, 'BE', 12000)).toBe(1995)
+    // Free shipping still wins; no weight (or no bands) changes nothing.
+    expect(shippingFor(10000, shop, 'BE', 12000)).toBe(0)
+    expect(shippingFor(1000, shop, 'NL')).toBe(495)
+    expect(shippingFor(1000, { shippingCents: 495, freeShippingFromCents: 0 }, 'NL', 50000)).toBe(495)
+  })
+
   it('reads stored rates safely', () => {
     expect(toVatRate('9')).toBe(9)
     expect(toVatRate(0)).toBe(0)

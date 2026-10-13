@@ -15,7 +15,7 @@ import { getPluginSettings } from '../../../features/plugins/server/plugins'
 import { readSiteSettings } from '../../../features/settings/server/settings'
 import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus, type StockLevel } from '../shared/schema'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
-import { shippingFor, toVatRate, totalVat, type VatRate } from '../shared/vat'
+import { shippingFor, toVatRate, totalVat, type VatRate, type WeightBand } from '../shared/vat'
 import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from '../shared/eu-vat'
 
 /*
@@ -37,6 +37,10 @@ export async function shopSettings(ctx: ServiceContext) {
     /** Shipping to a country of its own, in cents, by country code (*Shipping per country*). */
     byCountry: Object.fromEntries((Array.isArray(values.shippingCountries) ? values.shippingCountries as { country?: unknown, cents?: unknown }[] : [])
       .flatMap(row => (typeof row.country === 'string' && typeof row.cents === 'number' ? [[row.country, row.cents]] : []))) as Record<string, number>,
+    /** Surcharges from a parcel weight (*Shipping by weight*, decision 0030). */
+    byWeight: (Array.isArray(values.shippingWeights) ? values.shippingWeights as { fromGrams?: unknown, cents?: unknown }[] : [])
+      .flatMap(row => (typeof row.fromGrams === 'number' && typeof row.cents === 'number' ? [{ fromGrams: row.fromGrams, cents: row.cents }] : []))
+      .sort((a, b) => a.fromGrams - b.fromGrams),
     freeShippingFromCents: number(values.freeShippingFromCents, 0),
     reservationMinutes: number(values.reservationMinutes, 30),
     /** Slug of the page with the Order status block, where Mollie sends the customer back. */
@@ -65,6 +69,8 @@ export interface Variant {
   priceCents: number
   trackStock: boolean
   vatRate: VatRate
+  /** With packaging; 0 when not filled in (decision 0030). */
+  weightGrams: number
 }
 
 /** The published variants with these SKUs (products' published versions only). */
@@ -77,6 +83,7 @@ export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Pr
     label: tables.commerceProductsVersionsVariants.label,
     priceCents: tables.commerceProductsVersionsVariants.priceCents,
     trackStock: tables.commerceProductsVersionsVariants.trackStock,
+    weightGrams: tables.commerceProductsVersionsVariants.weightGrams,
     vatRate: tables.commerceProductsVersions.vatRate
   })
     .from(tables.commerceProducts)
@@ -89,7 +96,8 @@ export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Pr
     title: row.label ? `${row.title ?? ''} — ${row.label}` : row.title ?? '',
     priceCents: row.priceCents!,
     trackStock: row.trackStock,
-    vatRate: toVatRate(row.vatRate)
+    vatRate: toVatRate(row.vatRate),
+    weightGrams: row.weightGrams ?? 0
   }]))
 }
 
@@ -196,7 +204,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   const reverseCharge = isReverseCharge(settings, country, vatNumber)
   const charged = chargeOrder(
     lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatRate: line.variant.vatRate })),
-    shippingFor(grossSubtotal, settings, country),
+    shippingFor(grossSubtotal, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)),
     { country, oss: settings.oss, reverseCharge }
   )
   const { subtotalCents, shippingCents, vat } = charged
@@ -284,18 +292,18 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
  * What is in a cart, as the shop sells it now: title and price per SKU (published variants only; others are
  * left out, so the cart can drop them). **Public.**
  */
-export async function cartLines(ctx: ServiceContext, skus: readonly string[]): Promise<{ sku: string, title: string, priceCents: number, vatRate: VatRate }[]> {
+export async function cartLines(ctx: ServiceContext, skus: readonly string[]): Promise<{ sku: string, title: string, priceCents: number, vatRate: VatRate, weightGrams: number }[]> {
   const variants = await publishedVariants(ctx.db, skus)
   return skus.flatMap((sku) => {
     const variant = variants.get(sku)
-    return variant ? [{ sku, title: variant.title, priceCents: variant.priceCents, vatRate: variant.vatRate }] : []
+    return variant ? [{ sku, title: variant.title, priceCents: variant.priceCents, vatRate: variant.vatRate, weightGrams: variant.weightGrams }] : []
   })
 }
 
 /** The shop's shipping, from which amount it is free, and whether the terms must be accepted, for the cart. **Public.** */
-export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number, shippingByCountry: Record<string, number>, requireTerms: boolean, oss: boolean, businessCustomers: boolean }> {
+export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number, shippingByCountry: Record<string, number>, shippingByWeight: WeightBand[], requireTerms: boolean, oss: boolean, businessCustomers: boolean }> {
   const settings = await shopSettings(ctx)
-  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents, shippingByCountry: settings.byCountry, requireTerms: settings.requireTerms, oss: settings.oss, businessCustomers: settings.businessCustomers }
+  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents, shippingByCountry: settings.byCountry, shippingByWeight: settings.byWeight, requireTerms: settings.requireTerms, oss: settings.oss, businessCustomers: settings.businessCustomers }
 }
 
 /** Number and status of an order, for the confirmation page. **Public**: the order id is an unguessable uuid. */

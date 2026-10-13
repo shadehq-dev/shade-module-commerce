@@ -57,7 +57,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
 
 <script>
   import { CART_EVENT, money, readCart, setQuantity, visitorApi } from './cart'
-  import { shippingFor, type VatRate } from '../shared/vat'
+  import { shippingFor, type VatRate, type WeightBand } from '../shared/vat'
   import { chargeOrder, isReverseCharge } from '../shared/eu-vat'
 
   const ATTEMPT_KEY = 'shade-checkout-attempt'
@@ -83,7 +83,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         list.textContent = words.offline ?? ''
         return
       }
-      const shop = await response.json() as { lines: { sku: string, title: string, priceCents: number, vatRate: VatRate }[], shippingCents: number, freeShippingFromCents?: number, shippingByCountry?: Record<string, number>, requireTerms?: boolean, oss?: boolean, businessCustomers?: boolean }
+      const shop = await response.json() as { lines: { sku: string, title: string, priceCents: number, vatRate: VatRate, weightGrams?: number }[], shippingCents: number, freeShippingFromCents?: number, shippingByCountry?: Record<string, number>, shippingByWeight?: WeightBand[], requireTerms?: boolean, oss?: boolean, businessCustomers?: boolean }
       form.querySelector<HTMLElement>('[data-business]')!.hidden = !shop.businessCustomers
       // The shop requires the terms: the checkbox shows even when the block has no label of its own.
       if (shop.requireTerms) {
@@ -121,8 +121,10 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
       const forBusiness = form.querySelector<HTMLInputElement>('input[name="isBusiness"]')?.checked
       const vatNumber = forBusiness ? form.querySelector<HTMLInputElement>('input[name="vatNumber"]')?.value : undefined
       const reverseCharge = isReverseCharge({ businessCustomers: !!shop.businessCustomers }, country, vatNumber)
-      const shippingCents = shippingFor(subtotal, { shippingCents: shop.shippingCents, freeShippingFromCents: shop.freeShippingFromCents ?? 0, byCountry: shop.shippingByCountry ?? {} }, country)
       const inCart = known.filter(item => (lines.find(line => line.sku === item.sku)?.quantity ?? 0) > 0)
+      // The parcel's weight, for the shop's weight surcharges (decision 0030).
+      const weightGrams = inCart.reduce((sum, item) => sum + (item.weightGrams ?? 0) * lines.find(line => line.sku === item.sku)!.quantity, 0)
+      const shippingCents = shippingFor(subtotal, { shippingCents: shop.shippingCents, freeShippingFromCents: shop.freeShippingFromCents ?? 0, byCountry: shop.shippingByCountry ?? {}, byWeight: shop.shippingByWeight ?? [] }, country, weightGrams)
       const charged = chargeOrder(inCart.map(item => ({ unitCents: item.priceCents, quantity: lines.find(line => line.sku === item.sku)!.quantity, vatRate: item.vatRate })), shippingCents, { country, oss: !!shop.oss, reverseCharge })
       // Each row shows what it is charged at (without VAT for a business abroad).
       for (const [index, item] of inCart.entries()) {

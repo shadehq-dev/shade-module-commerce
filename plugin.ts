@@ -48,6 +48,20 @@ export default definePlugin({
           { kind: 'number', name: 'cents', label: 'commerce.settings.countryCents', required: true, min: 0, max: 100_000 }
         ]
       },
+      {
+        // Decision 0030: a surcharge on top of the shipping above, from a parcel weight.
+        kind: 'repeater',
+        name: 'shippingWeights',
+        label: 'commerce.settings.shippingWeights',
+        help: 'commerce.settings.shippingWeightsHelp',
+        max: 10,
+        itemLabel: 'fromGrams',
+        addLabel: 'commerce.settings.addShippingWeight',
+        fields: [
+          { kind: 'number', name: 'fromGrams', label: 'commerce.settings.fromGrams', required: true, min: 1, max: 1_000_000 },
+          { kind: 'number', name: 'cents', label: 'commerce.settings.weightCents', required: true, min: 0, max: 100_000 }
+        ]
+      },
       { kind: 'number', name: 'freeShippingFromCents', label: 'commerce.settings.freeShippingFromCents', help: 'commerce.settings.freeShippingFromCentsHelp', min: 0, max: 10_000_000, defaultValue: 0 },
       { kind: 'number', name: 'reservationMinutes', label: 'commerce.settings.reservationMinutes', help: 'commerce.settings.reservationMinutesHelp', min: 5, max: 1440, defaultValue: 30 },
       { kind: 'text', name: 'confirmationPath', label: 'commerce.settings.confirmationPath', help: 'commerce.settings.confirmationPathHelp', maxLength: 200 },

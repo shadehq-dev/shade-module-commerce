@@ -92,7 +92,12 @@
       "oss": "Charge the customer's country VAT (One-Stop-Shop)",
       "ossHelp": "For shops above €10,000 a year in sales to consumers in other EU countries, registered for OSS: the VAT in the price follows the delivery country's rate. The price stays the same.",
       "businessCustomers": "Sell to businesses (reverse charge)",
-      "businessCustomersHelp": "Customers can order for a business with its VAT number. A business in another EU country pays the price without VAT, with VAT reverse-charged. Check the numbers in VIES."
+      "businessCustomersHelp": "Customers can order for a business with its VAT number. A business in another EU country pays the price without VAT, with VAT reverse-charged. Check the numbers in VIES.",
+      "shippingWeights": "Shipping by weight",
+      "shippingWeightsHelp": "Extra shipping for heavier parcels: from this weight (in grams, e.g. 5000 for 5 kg) this much is added (in cents). The heaviest band the parcel reaches counts. Weights are set per product variant. Free shipping still applies.",
+      "addShippingWeight": "Add a weight band",
+      "fromGrams": "From (grams)",
+      "weightCents": "Extra (cents)"
     },
     "retention": {
       "orders": "Orders",

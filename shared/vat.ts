@@ -27,15 +27,27 @@ export interface VatLine {
   vatCents: number
 }
 
-/** Shipping for an order: free from `freeFromCents` (0 = never free). */
+/** A weight band (the shop's *Shipping by weight*): from this parcel weight, this much on top of the shipping. */
+export interface WeightBand {
+  fromGrams: number
+  cents: number
+}
+
+/**
+ * Shipping for an order (decision 0030): free from `freeShippingFromCents` (0 = never free); otherwise the country's
+ * own amount (*Shipping per country*) or the shop's one amount, plus the surcharge of the heaviest weight band the
+ * parcel reaches (*Shipping by weight*; none below the lightest band).
+ */
 export function shippingFor(
   subtotalCents: number,
-  settings: { shippingCents: number, freeShippingFromCents: number, byCountry?: Record<string, number> },
-  country?: string
+  settings: { shippingCents: number, freeShippingFromCents: number, byCountry?: Record<string, number>, byWeight?: readonly WeightBand[] },
+  country?: string,
+  weightGrams = 0
 ): number {
   if (settings.freeShippingFromCents > 0 && subtotalCents >= settings.freeShippingFromCents) return 0
-  // A country of its own (the shop's *Shipping per country*), else the shop's one amount.
-  return (country ? settings.byCountry?.[country] : undefined) ?? settings.shippingCents
+  const base = (country ? settings.byCountry?.[country] : undefined) ?? settings.shippingCents
+  const band = (settings.byWeight ?? []).filter(entry => weightGrams >= entry.fromGrams).sort((a, b) => b.fromGrams - a.fromGrams)[0]
+  return base + (band?.cents ?? 0)
 }
 
 /**

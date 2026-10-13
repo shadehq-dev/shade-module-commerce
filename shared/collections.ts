@@ -62,7 +62,8 @@ export const products = defineCollection({
         { kind: 'text', name: 'label', label: 'Label', help: 'e.g. "Large / Blue". Empty for single-variant products.' },
         { kind: 'number', name: 'priceCents', label: 'Price (cents)', required: true, min: 0 },
         { kind: 'number', name: 'compareAtCents', label: 'Compare-at price (cents)', min: 0 },
-        { kind: 'toggle', name: 'trackStock', label: 'Track stock' }
+        { kind: 'toggle', name: 'trackStock', label: 'Track stock' },
+        { kind: 'number', name: 'weightGrams', label: 'Weight (grams)', min: 0, max: 1_000_000, help: 'With the packaging, for shipping by weight. Empty: weighs nothing.' }
       ]
     },
     {

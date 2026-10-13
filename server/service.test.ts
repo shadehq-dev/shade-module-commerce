@@ -278,8 +278,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
 
   it('prices a cart at the current prices, leaving out what is no longer sold', async () => {
     expect(await cartLines(ctx(null), ['POS-L', 'SECRET', 'MOK'])).toEqual([
-      { sku: 'POS-L', title: 'Poster — Groot', priceCents: 2500, vatRate: 9 },
-      { sku: 'MOK', title: 'Mok', priceCents: 1250, vatRate: 21 }
+      { sku: 'POS-L', title: 'Poster — Groot', priceCents: 2500, vatRate: 9, weightGrams: 0 },
+      { sku: 'MOK', title: 'Mok', priceCents: 1250, vatRate: 21, weightGrams: 0 }
     ])
   })
 
@@ -293,7 +293,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' }
     await test.db.update(tables.plugins).set({ settings: { ...settings, freeShippingFromCents: 5000 } }).where(eq(tables.plugins.name, 'commerce'))
     try {
-      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000, shippingByCountry: {}, requireTerms: false, oss: false, businessCustomers: false })
+      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000, shippingByCountry: {}, shippingByWeight: [], requireTerms: false, oss: false, businessCustomers: false })
       await order([{ sku: 'POS-L', quantity: 1 }])
       await order([{ sku: 'POS-L', quantity: 2 }])
       const rows = await test.db.select().from(commerceOrders).orderBy(commerceOrders.subtotalCents)
@@ -438,6 +438,24 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       const rows = await test.db.select().from(commerceOrders)
       expect(rows.find(row => row.id === belgium.orderId)?.shippingCents).toBe(995)
       expect(rows.find(row => row.id === netherlands.orderId)?.shippingCents).toBe(495)
+    } finally {
+      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } }).where(eq(tables.plugins.name, 'commerce'))
+    }
+  })
+
+  it('adds the weight surcharge of the parcel to the shipping (decision 0030)', async () => {
+    const heavy = await createEntry(ctx(), 'commerce-products', { data: { title: 'Bank', slug: 'bank', variants: [{ sku: 'BANK', label: '', priceCents: 2000, trackStock: false, weightGrams: 3000 }] } })
+    await publishEntry(ctx(), 'commerce-products', heavy.id, {})
+    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test', shippingWeights: [{ fromGrams: 5000, cents: 700 }] } }).where(eq(tables.plugins.name, 'commerce'))
+    try {
+      expect((await shippingCents(ctx(null))).shippingByWeight).toEqual([{ fromGrams: 5000, cents: 700 }])
+      expect((await cartLines(ctx(null), ['BANK'])).map(line => line.weightGrams)).toEqual([3000])
+      // One bench weighs 3 kg (under the band), two weigh 6 kg; the poster weighs nothing.
+      const one = await order([{ sku: 'BANK', quantity: 1 }, { sku: 'POS-S', quantity: 1 }])
+      const two = await order([{ sku: 'BANK', quantity: 2 }])
+      const rows = await test.db.select().from(commerceOrders)
+      expect(rows.find(row => row.id === one.orderId)?.shippingCents).toBe(495)
+      expect(rows.find(row => row.id === two.orderId)?.shippingCents).toBe(495 + 700)
     } finally {
       await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } }).where(eq(tables.plugins.name, 'commerce'))
     }
