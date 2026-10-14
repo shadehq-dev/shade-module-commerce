@@ -30,7 +30,7 @@ const cancelled = dutch ? 'Deze bestelling is geannuleerd.' : 'This order has be
     let tries = 0
     const check = async () => {
       if (!id) return
-      const response = await fetch(`${visitorApi()}/api/visitor/commerce/orders/${encodeURIComponent(id)}/status`).catch(() => null)
+      const response = await fetch(`${visitorApi()}/api/v1/visitor/commerce/orders/${encodeURIComponent(id)}/status`).catch(() => null)
       const order = response?.ok ? await response.json() as { number: string, status: string } : null
       if (!order) return
       number.hidden = false

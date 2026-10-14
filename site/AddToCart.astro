@@ -62,7 +62,7 @@ const field = (name: string) => `add-${id}-${name}`
       status.textContent = state === 'out_of_stock' ? words.soldOut ?? '' : state === 'low' ? words.low ?? '' : ''
     }
     select?.addEventListener('change', update)
-    fetch(`${visitorApi()}/api/visitor/commerce/stock?skus=${encodeURIComponent(skus.join(','))}`)
+    fetch(`${visitorApi()}/api/v1/visitor/commerce/stock?skus=${encodeURIComponent(skus.join(','))}`)
       .then(response => response.ok ? response.json() as Promise<{ sku: string, availability: string }[]> : [])
       .then((levels) => {
         for (const level of levels) availability.set(level.sku, level.availability)

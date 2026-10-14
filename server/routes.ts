@@ -4,7 +4,7 @@ import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, o
 
 /**
  * Thin: parse, call the service, return. Visitor routes (`auth: 'public'`) are served at
- * /api/visitor/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service.
+ * /api/v1/visitor/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service.
  */
 export const routes: PluginRoute[] = [
   // ─── visitors ───

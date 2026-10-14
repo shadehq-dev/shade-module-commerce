@@ -78,7 +78,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         form.hidden = true
         return
       }
-      const response = await fetch(`${visitorApi()}/api/visitor/commerce/cart?skus=${encodeURIComponent(lines.map(line => line.sku).join(','))}`).catch(() => null)
+      const response = await fetch(`${visitorApi()}/api/v1/visitor/commerce/cart?skus=${encodeURIComponent(lines.map(line => line.sku).join(','))}`).catch(() => null)
       if (!response?.ok) {
         list.textContent = words.offline ?? ''
         return
@@ -192,7 +192,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
       status.dataset.state = ''
       status.textContent = words.sending ?? ''
       try {
-        const response = await fetch(`${visitorApi()}/api/visitor/commerce/checkout`, {
+        const response = await fetch(`${visitorApi()}/api/v1/visitor/commerce/checkout`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'idempotency-key': attempt.key },
           body: fingerprint
