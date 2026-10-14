@@ -94,7 +94,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await publishEntry(ctx(), 'commerce-products', poster.id, {})
     const draft = await createEntry(ctx(), 'commerce-products', { data: { title: 'Geheim', slug: 'geheim', variants: [{ sku: 'SECRET', priceCents: 100 }] } })
     void draft
-  })
+    // A fresh database, migrations and products: more than the default 10 seconds on a busy machine.
+  }, 60_000)
   afterAll(async () => {
     setPluginSwitch([], [])
     clearCollections()
