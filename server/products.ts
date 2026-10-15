@@ -1,4 +1,4 @@
-import { SYSTEM_ACTOR_ID, itemPathsOf, listPublicEntries, type DataSource, type ServiceContext } from '../../../plugin-sdk/server'
+import { SYSTEM_ACTOR_ID, itemPathsOf, listPublicEntries, type DataSource, type ServiceContext } from '@shadecms/plugin-sdk/server'
 
 /*
  * The products as a data source (decision 0013): what the product grid shows. A product's price lives in its

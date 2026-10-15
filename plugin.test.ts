@@ -1,4 +1,4 @@
-import { validatePlugin } from '../../plugin-sdk/testing'
+import { validatePlugin } from '@shadecms/plugin-sdk/testing'
 import { describe, expect, it } from 'vitest'
 import commerce from './plugin'
 

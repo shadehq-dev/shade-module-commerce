@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Paginated } from '../../../plugin-sdk/shared'
+import type { Paginated } from '@shadecms/plugin-sdk/shared'
 import type { Order, OrderStatus } from '../shared/schema'
 
 /**

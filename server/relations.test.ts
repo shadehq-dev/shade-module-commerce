@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import commerce from '../plugin'
-import { createEntry, getEntry, listEntries, listPublicEntries, publishEntry } from '../../../exports/core'
-import { SYSTEM_ACTOR_ID, type ServiceContext } from '../../../plugin-sdk/server'
+import { createEntry, getEntry, listEntries, listPublicEntries, publishEntry } from '@shadecms/plugin-sdk/testing'
+import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadecms/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   builtinCollections,
@@ -15,7 +15,7 @@ import {
   resetPermissions,
   setPluginSwitch,
   type TestDatabase
-} from '../../../plugin-sdk/testing'
+} from '@shadecms/plugin-sdk/testing'
 import { categories, products } from '../shared/collections'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))

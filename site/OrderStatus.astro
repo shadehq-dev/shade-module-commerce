@@ -4,7 +4,7 @@
  * the browser; while the payment is still being processed it asks again for a little while. Once paid, the cart
  * is emptied. A refunded or cancelled order says so; a failed or expired payment shows the block's failed text.
  */
-import type { BlockComponentProps } from '../../../plugin-sdk/site'
+import type { BlockComponentProps } from '@shadecms/plugin-sdk/site'
 import type { orderStatusBlock } from '../shared/blocks'
 
 type Props = BlockComponentProps<typeof orderStatusBlock>

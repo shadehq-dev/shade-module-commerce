@@ -1,4 +1,4 @@
-import { parseInput, validation, type PluginRoute } from '../../../plugin-sdk/server'
+import { parseInput, validation, type PluginRoute } from '@shadecms/plugin-sdk/server'
 import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, StockQuery, UpdateOrderStatusInput } from '../shared/schema'
 import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, orderStatus, refundOrder, setStock, shippingCents, toShipCount, updateOrderStatus } from './service'
 

@@ -27,7 +27,7 @@ import {
   type Payment,
   type PublishCheck,
   type ServiceContext
-} from '../../../plugin-sdk/server'
+} from '@shadecms/plugin-sdk/server'
 import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus, type StockLevel } from '../shared/schema'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
 import { shippingFor, toVatRate, totalVat, type VatRate, type WeightBand } from '../shared/vat'

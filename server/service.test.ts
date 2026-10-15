@@ -16,8 +16,8 @@ import {
   purgeExpired,
   resolveDataSource,
   updateEmailSettings
-} from '../../../exports/core'
-import { SYSTEM_ACTOR_ID, tables, type PaymentStatus, type ServiceContext } from '../../../plugin-sdk/server'
+} from '@shadecms/plugin-sdk/testing'
+import { SYSTEM_ACTOR_ID, tables, type PaymentStatus, type ServiceContext } from '@shadecms/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   builtinCollections,
@@ -33,7 +33,7 @@ import {
   type EmailDriver,
   type PaymentProvider,
   type TestDatabase
-} from '../../../plugin-sdk/testing'
+} from '@shadecms/plugin-sdk/testing'
 import { categories, products } from '../shared/collections'
 import { cartLines, checkout, getStockLevels, shippingCents, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, toShipCount, updateOrderStatus } from './service'
 

@@ -5,7 +5,7 @@ export const COMMERCE_ACTIONS = [
   'commerce.stock.manage'
 ] as const
 
-declare module '../../../platform/actions' {
+declare module '@shadecms/plugin-sdk/shared' {
   interface ActionRegistry {
     'commerce.orders.read': true
     'commerce.orders.manage': true

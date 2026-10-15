@@ -1,5 +1,5 @@
 import { and, count, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
-import { definePlugin } from '../../plugin-sdk/server'
+import { definePlugin } from '@shadecms/plugin-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions'
 import { commerceBlocks } from './shared/blocks'
 import { categories, products } from './shared/collections'
@@ -27,6 +27,7 @@ export * from './shared/schema'
 export default definePlugin({
   name: 'commerce',
   version: '0.2.0',
+  shade: '^0.1.0',
   description: 'Products, orders, stock and hosted checkout.',
 
   // Payment through the payments service; order confirmations by email.

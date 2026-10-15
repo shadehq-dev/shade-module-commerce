@@ -1,4 +1,4 @@
-import { tables, type GivenConsent } from '../../../plugin-sdk/server'
+import { tables, type GivenConsent } from '@shadecms/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema'
