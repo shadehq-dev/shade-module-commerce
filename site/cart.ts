@@ -55,9 +55,6 @@ export function clearCart(): void {
   save([])
 }
 
-/** The number of items, for a cart badge. */
-export const cartCount = (): number => readCart().reduce((sum, line) => sum + line.quantity, 0)
-
 /** The visitor API's address, from the page's meta tag. */
 export const visitorApi = (): string => document.querySelector<HTMLMetaElement>('meta[name="shade-visitor-api"]')?.content ?? ''
 
