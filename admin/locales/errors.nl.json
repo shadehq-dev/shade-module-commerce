@@ -1,0 +1,12 @@
+{
+  "Accept the terms to order": "Ga akkoord met de voorwaarden om te bestellen",
+  "Idempotency-Key header is required": "De Idempotency-Key-header is nodig",
+  "Not a SKU": "Geen geldige SKU",
+  "Only paid orders can be refunded": "Alleen betaalde bestellingen kunnen worden terugbetaald",
+  "Order not found": "Bestelling niet gevonden",
+  "Some items are no longer available in that quantity": "Niet alles is nog in die hoeveelheid beschikbaar",
+  "The shop does not ship to this country": "De winkel verzendt niet naar dit land",
+  "This SKU is used twice in this product": "Deze SKU staat twee keer in dit product",
+  "This checkout did not go through. Please start again.": "Dit afrekenen is niet gelukt. Begin opnieuw.",
+  "This is not a VAT number of the delivery country": "Dit is geen btw-nummer van het land van levering"
+}

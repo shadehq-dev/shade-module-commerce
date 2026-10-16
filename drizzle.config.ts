@@ -1,16 +1,18 @@
 import { defineConfig } from 'drizzle-kit'
 
-// Run from shade/ by scripts/plugins-db.mjs. The plugin's migrations live next to it, tracked in their own table.
+// `pnpm db:generate` after changing server/commerce.sql.ts or its collections (`pnpm collections` first). The
+// migrations ship in the package and run when the plugin is loaded, tracked in their own table. The database is the
+// workspace's SHADE `.env` (DATABASE_URL).
 try {
-  process.loadEnvFile('../.env')
+  process.loadEnvFile('../../shade/.env')
 } catch {
   // No .env file: use the environment as it is.
 }
 
 export default defineConfig({
   dialect: 'postgresql',
-  schema: './plugins/commerce/server/commerce.sql.ts',
-  out: './plugins/commerce/migrations',
+  schema: ['./server/commerce.sql.ts', './server/collections.generated.sql.ts'],
+  out: './migrations',
   dbCredentials: { url: process.env.DATABASE_URL ?? '' },
   migrations: { table: '__drizzle_migrations_commerce' },
   strict: true

@@ -1,0 +1,30 @@
+{
+  "name": "shade-plugin-commerce",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "license": "FSL-1.1-ALv2",
+  "description": "Commerce: a SHADE plugin (products, orders, stock and hosted checkout).",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "test:site": "playwright test --config e2e/site.config.ts",
+    "collections": "shade-plugin collections",
+    "package": "shade-plugin build --out dist",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@shadecms/plugin-sdk": "workspace:^",
+    "drizzle-orm": "^0.45.3",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@shadecms/e2e": "workspace:*",
+    "@types/node": "^22.20.4",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.2"
+  }
+}
