@@ -36,6 +36,7 @@ import {
 } from '@shadecms/plugin-sdk/testing'
 import { categories, products } from '../shared/collections'
 import { cartLines, checkout, getStockLevels, shippingCents, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, toShipCount, updateOrderStatus } from './service'
+import { commerceProducts } from './collections.generated.sql'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
@@ -408,7 +409,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const twice = await createEntry(ctx(), 'commerce-products', { data: { title: 'Dubbel', slug: 'dubbel', variants: [{ sku: 'DUO', label: 'A', priceCents: 900 }, { sku: 'DUO', label: 'B', priceCents: 900 }] } })
     await expect(publishEntry(ctx(), 'commerce-products', twice.id, {})).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'data.variants.1.sku' }] })
     // Publishing the mug again with its own SKU is fine.
-    const mug = (await test.db.select().from(tables.commerceProducts)).find(row => row.slug === 'mok')!
+    const mug = (await test.db.select().from(commerceProducts)).find(row => row.slug === 'mok')!
     await expect(publishEntry(ctx(), 'commerce-products', mug.id, {})).resolves.toBeTruthy()
   })
 

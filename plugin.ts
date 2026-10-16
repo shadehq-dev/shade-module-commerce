@@ -11,6 +11,7 @@ import {
   commerceReservations,
   commerceStock
 } from './server/commerce.sql'
+import { collectionTables } from './server/collections.generated.sql'
 import { productsSource } from './server/products'
 import { routes } from './server/routes'
 import { onPaymentStatus, releaseExpiredReservations, uniqueSkus } from './server/service'
@@ -80,7 +81,9 @@ export default definePlugin({
 
   db: {
     tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers },
-    migrationsFolder: 'migrations'
+    migrationsFolder: 'migrations',
+    // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
+    collectionTables
   },
 
   server: { routes },

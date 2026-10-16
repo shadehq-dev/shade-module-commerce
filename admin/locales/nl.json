@@ -124,6 +124,9 @@
       "IE": "Ierland",
       "PT": "Portugal",
       "PL": "Polen"
+    },
+    "email": {
+      "source": "Winkel"
     }
   }
 }

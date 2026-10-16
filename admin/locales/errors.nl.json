@@ -1,6 +1,7 @@
 {
   "Accept the terms to order": "Ga akkoord met de voorwaarden om te bestellen",
   "Idempotency-Key header is required": "De Idempotency-Key-header is nodig",
+  "Invalid input": "Controleer de invoer",
   "Not a SKU": "Geen geldige SKU",
   "Only paid orders can be refunded": "Alleen betaalde bestellingen kunnen worden terugbetaald",
   "Order not found": "Bestelling niet gevonden",

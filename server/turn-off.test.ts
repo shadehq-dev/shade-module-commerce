@@ -33,6 +33,7 @@ import {
   type TestDatabase
 } from '@shadecms/plugin-sdk/testing'
 import { categories, products } from '../shared/collections'
+import { commerceProducts } from './collections.generated.sql'
 
 const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -129,7 +130,7 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     await turnOffPlugin(admin(), 'commerce', { confirm: 'commerce' })
     expect(await redirects()).toEqual([])
     const backup = await uninstallPlugin(admin(), 'commerce', { confirm: 'commerce' })
-    expect(await test.db.select().from(tables.commerceProducts)).toEqual([])
+    expect(await test.db.select().from(commerceProducts)).toEqual([])
     const data = await getPluginBackup(admin(), backup.id) as { collections: Record<string, { data: { title: string } }[]> }
     expect(data.collections['commerce-products']!.map(entry => entry.data.title)).toEqual(['Mok'])
   })

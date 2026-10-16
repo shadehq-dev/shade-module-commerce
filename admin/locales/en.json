@@ -124,6 +124,9 @@
       "IE": "Ireland",
       "PT": "Portugal",
       "PL": "Poland"
+    },
+    "email": {
+      "source": "Shop"
     }
   }
 }

@@ -32,6 +32,7 @@ import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, UpdateOrderS
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
 import { shippingFor, toVatRate, totalVat, type VatRate, type WeightBand } from '../shared/vat'
 import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from '../shared/eu-vat'
+import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql'
 
 /*
  * The shop (decisions 0006, 0012): checkout with stock reservations, payment through the payments service,
@@ -92,19 +93,19 @@ export interface Variant {
 export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Promise<Map<string, Variant>> {
   if (!skus.length) return new Map()
   const rows = await db.select({
-    productId: tables.commerceProducts.id,
-    title: tables.commerceProductsVersions.title,
-    sku: tables.commerceProductsVersionsVariants.sku,
-    label: tables.commerceProductsVersionsVariants.label,
-    priceCents: tables.commerceProductsVersionsVariants.priceCents,
-    trackStock: tables.commerceProductsVersionsVariants.trackStock,
-    weightGrams: tables.commerceProductsVersionsVariants.weightGrams,
-    vatRate: tables.commerceProductsVersions.vatRate
+    productId: commerceProducts.id,
+    title: commerceProductsVersions.title,
+    sku: commerceProductsVersionsVariants.sku,
+    label: commerceProductsVersionsVariants.label,
+    priceCents: commerceProductsVersionsVariants.priceCents,
+    trackStock: commerceProductsVersionsVariants.trackStock,
+    weightGrams: commerceProductsVersionsVariants.weightGrams,
+    vatRate: commerceProductsVersions.vatRate
   })
-    .from(tables.commerceProducts)
-    .innerJoin(tables.commerceProductsVersions, eq(tables.commerceProducts.publishedVersionId, tables.commerceProductsVersions.id))
-    .innerJoin(tables.commerceProductsVersionsVariants, eq(tables.commerceProductsVersionsVariants.parentId, tables.commerceProductsVersions.id))
-    .where(and(isNotNull(tables.commerceProducts.publishedVersionId), inArray(tables.commerceProductsVersionsVariants.sku, [...skus])))
+    .from(commerceProducts)
+    .innerJoin(commerceProductsVersions, eq(commerceProducts.publishedVersionId, commerceProductsVersions.id))
+    .innerJoin(commerceProductsVersionsVariants, eq(commerceProductsVersionsVariants.parentId, commerceProductsVersions.id))
+    .where(and(isNotNull(commerceProducts.publishedVersionId), inArray(commerceProductsVersionsVariants.sku, [...skus])))
   return new Map(rows.filter(row => row.sku && row.priceCents !== null).map(row => [row.sku!, {
     productId: row.productId,
     sku: row.sku!,
@@ -599,11 +600,11 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
 /** Every tracked SKU of the published products with its stock. Permission `commerce.orders.read`. */
 export async function listStock(ctx: ServiceContext): Promise<{ sku: string, title: string, onHand: number, reserved: number }[]> {
   assertCan(ctx.actor, 'commerce.orders.read')
-  const rows = await ctx.db.select({ sku: tables.commerceProductsVersionsVariants.sku })
-    .from(tables.commerceProducts)
-    .innerJoin(tables.commerceProductsVersions, eq(tables.commerceProducts.publishedVersionId, tables.commerceProductsVersions.id))
-    .innerJoin(tables.commerceProductsVersionsVariants, eq(tables.commerceProductsVersionsVariants.parentId, tables.commerceProductsVersions.id))
-    .where(eq(tables.commerceProductsVersionsVariants.trackStock, true))
+  const rows = await ctx.db.select({ sku: commerceProductsVersionsVariants.sku })
+    .from(commerceProducts)
+    .innerJoin(commerceProductsVersions, eq(commerceProducts.publishedVersionId, commerceProductsVersions.id))
+    .innerJoin(commerceProductsVersionsVariants, eq(commerceProductsVersionsVariants.parentId, commerceProductsVersions.id))
+    .where(eq(commerceProductsVersionsVariants.trackStock, true))
   const variants = await publishedVariants(ctx.db, rows.flatMap(row => row.sku ? [row.sku] : []))
   const stock = variants.size ? await ctx.db.select().from(commerceStock).where(inArray(commerceStock.sku, [...variants.keys()])) : []
   return [...variants.values()].sort((a, b) => a.title.localeCompare(b.title)).map((variant) => {
