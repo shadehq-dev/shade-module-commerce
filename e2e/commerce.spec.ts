@@ -5,7 +5,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   // The shop needs payments and email; a made-up Mollie test key (nothing calls Mollie here).
   await setUpEmail(page.request)
   expect((await page.request.put('/api/payments/settings', { data: { provider: 'mollie', mollieApiKey: `test_${'x'.repeat(30)}` } })).ok()).toBe(true)
-  expect((await page.request.put('/api/plugin-catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
   // A product with tracked stock, published.
   const sku = `MUG-${Date.now()}`
@@ -53,7 +53,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
 test('switching the shop off can send its product pages elsewhere', async ({ page }) => {
   await setUpEmail(page.request)
   expect((await page.request.put('/api/payments/settings', { data: { provider: 'mollie', mollieApiKey: `test_${'x'.repeat(30)}` } })).ok()).toBe(true)
-  expect((await page.request.put('/api/plugin-catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
   // A published product and the products' template, so the product has a page.
   const slug = `poster-${Date.now()}`
@@ -79,7 +79,7 @@ test('switching the shop off can send its product pages elsewhere', async ({ pag
   expect(redirects.items.find(item => item.from.endsWith(`/${slug}`))).toMatchObject({ to: '/', status: 302, source: 'plugin' })
 
   // On again: the product page is back, the redirects are gone.
-  expect((await page.request.put('/api/plugin-catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
   const after = await (await page.request.get('/api/redirects?perPage=100')).json() as { items: { from: string }[] }
   expect(after.items.some(item => item.from.endsWith(`/${slug}`))).toBe(false)
 })
