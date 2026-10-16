@@ -3,3 +3,6 @@ dist
 .data
 *.pem
 e2e/test-results
+.env
+.env.*
+!.env.example
