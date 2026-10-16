@@ -83,3 +83,10 @@ test('switching the shop off can send its product pages elsewhere', async ({ pag
   const after = await (await page.request.get('/api/redirects?perPage=100')).json() as { items: { from: string }[] }
   expect(after.items.some(item => item.from.endsWith(`/${slug}`))).toBe(false)
 })
+
+test('its retention kinds are on the Settings screen, with their default periods', async ({ page }) => {
+  await page.goto('/settings')
+  await expect(page.getByText('Data retention', { exact: true })).toBeVisible()
+  await expect(page.getByRole('spinbutton', { name: 'Orders', exact: true })).toHaveValue('2557')
+  await expect(page.getByRole('spinbutton', { name: 'Orders never paid' })).toHaveValue('90')
+})
