@@ -5,36 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1791593087662,
-      "tag": "0000_tough_gideon",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1791808113918,
-      "tag": "0001_vat",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1791809084621,
-      "tag": "0002_consent",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1791892348709,
-      "tag": "0003_eu_vat",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
       "when": 1792114287095,
-      "tag": "0004_collections",
+      "tag": "0000_commerce",
       "breakpoints": true
     }
   ]

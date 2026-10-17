@@ -1,1 +1,0 @@
-ALTER TABLE "commerce_orders" ADD COLUMN "terms" jsonb;
