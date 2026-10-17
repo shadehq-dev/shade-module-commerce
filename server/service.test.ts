@@ -15,9 +15,10 @@ import {
   publishEntry,
   purgeExpired,
   resolveDataSource,
+  tables,
   updateEmailSettings
 } from '@shadecms/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, tables, type PaymentStatus, type ServiceContext } from '@shadecms/plugin-sdk/server'
+import { SYSTEM_ACTOR_ID, type PaymentStatus, type ServiceContext } from '@shadecms/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   builtinCollections,

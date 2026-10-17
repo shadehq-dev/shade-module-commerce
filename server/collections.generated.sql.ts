@@ -8,15 +8,15 @@ import { boolean, check, foreignKey, index, integer, jsonb, pgTable, text, uniqu
 import {
   auditColumns,
   childColumns,
+  collectionReferences,
   entryId,
   localeColumns,
   publishingColumns,
-  tables,
   versionColumns,
   versionUuidParent
 } from '@shadecms/plugin-sdk/server'
 
-const { media } = tables
+const { media } = collectionReferences
 
 // ─── commerce-categories ──────────────────────────────────────────────────────────────────────────
 

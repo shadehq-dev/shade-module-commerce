@@ -1,4 +1,4 @@
-import { tables, type GivenConsent } from '@shadecms/plugin-sdk/server'
+import { userReference, type GivenConsent } from '@shadecms/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema'
@@ -47,7 +47,7 @@ export const commerceOrders = pgTable('commerce_orders', {
   /** When the stock reservation lapses if unpaid. */
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-  updatedBy: uuid('updated_by').references(() => tables.users.id, { onDelete: 'set null' })
+  updatedBy: userReference('updated_by')
 }, t => [
   index('commerce_orders_status_idx').on(t.status),
   index('commerce_orders_created_at_idx').on(t.createdAt),
