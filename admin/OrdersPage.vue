@@ -46,6 +46,8 @@ const statusColor: Record<OrderStatus, 'neutral' | 'success' | 'error' | 'warnin
 }
 const statusItems = computed(() => (['all', 'pending', 'paid', 'fulfilled', 'failed', 'expired', 'cancelled', 'refunded'] as const)
   .map(value => ({ label: t(`commerce.status.${value}`), value })))
+// The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
+const dateTime = (value: string) => formatDate(value)
 const money = (cents: number) => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'EUR' }).format(cents / 100)
 
 interface Cell { row: { original: Order } }
@@ -194,12 +196,12 @@ async function saveStock(sku: string, onHand: number) {
               <dt class="text-muted">
                 {{ t('commerce.orders.columns.placed') }}
               </dt>
-              <dd>{{ formatDate(selected.createdAt) }}</dd>
+              <dd>{{ dateTime(selected.createdAt) }}</dd>
               <template v-if="selected.paidAt">
                 <dt class="text-muted">
                   {{ t('commerce.orders.paidAt') }}
                 </dt>
-                <dd>{{ formatDate(selected.paidAt) }}</dd>
+                <dd>{{ dateTime(selected.paidAt) }}</dd>
               </template>
               <template v-if="selected.providerPaymentId">
                 <dt class="text-muted">
@@ -248,7 +250,7 @@ async function saveStock(sku: string, onHand: number) {
                 <span>{{ t('commerce.orders.includingVat', { rate: line.rate }) }}</span><span>{{ money(line.vatCents) }}</span>
               </li>
               <li v-if="selected.terms" class="text-xs text-muted">
-                {{ t('commerce.orders.terms', { text: selected.terms.text, date: formatDate(selected.terms.at) }) }}
+                {{ t('commerce.orders.terms', { text: selected.terms.text, date: dateTime(selected.terms.at) }) }}
               </li>
               <li v-if="selected.refundedCents" class="flex justify-between text-muted">
                 <span>{{ t('commerce.orders.refunded') }}</span><span>{{ money(selected.refundedCents) }}</span>
