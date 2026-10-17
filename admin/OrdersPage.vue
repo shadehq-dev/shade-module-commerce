@@ -7,7 +7,9 @@ import type { Order, OrderStatus } from '../shared/schema'
  * (mark shipped, cancel an unpaid one, refund), and a Stock tab to set how many of each tracked SKU are in stock.
  */
 const UBadge = resolveComponent('UBadge')
+const UButton = resolveComponent('UButton')
 const { t, locale } = useI18n()
+useSeoMeta({ title: () => t('commerce.orders.title') })
 const can = useCan()
 const toast = useToast()
 const confirm = useConfirm()
@@ -15,13 +17,15 @@ const confirm = useConfirm()
 const tab = ref<'orders' | 'stock'>('orders')
 const status = ref<OrderStatus | 'all'>('all')
 const search = ref('')
+/** Searched once typing pauses, not on every key. */
+const debouncedSearch = refDebounced(search, 300)
 const page = ref(1)
-watch([status, search], () => {
+watch([status, debouncedSearch], () => {
   page.value = 1
 })
-const { data, refresh } = await useFetch<Paginated<Order>>('/api/plugins/commerce/orders', {
-  query: computed(() => ({ page: page.value, perPage: 25, ...(status.value !== 'all' ? { status: status.value } : {}), ...(search.value ? { search: search.value } : {}) })),
-  default: () => ({ items: [], total: 0, page: 1, perPage: 25 })
+const { data, error, refresh } = await useFetch<Paginated<Order>>('/api/plugins/commerce/orders', {
+  query: computed(() => ({ page: page.value, perPage: 20, ...(status.value !== 'all' ? { status: status.value } : {}), ...(debouncedSearch.value ? { search: debouncedSearch.value } : {}) })),
+  default: () => ({ items: [], total: 0, page: 1, perPage: 20 })
 })
 const { data: stock, refresh: refreshStock } = await useFetch<{ sku: string, title: string, onHand: number, reserved: number }[]>('/api/plugins/commerce/stock-levels', { default: () => [] })
 
@@ -46,11 +50,11 @@ const money = (cents: number) => new Intl.NumberFormat(locale.value, { style: 'c
 
 interface Cell { row: { original: Order } }
 const columns = computed(() => [
-  { accessorKey: 'number', header: t('commerce.orders.columns.number') },
+  { accessorKey: 'number', header: t('commerce.orders.columns.number'), cell: ({ row }: Cell) => h(UButton, { variant: 'link', color: 'neutral', class: 'p-0 font-medium', label: row.original.number, onClick: (event: Event) => { event.stopPropagation(); selectedId.value = row.original.id } }) },
   { accessorKey: 'name', header: t('commerce.orders.columns.customer') },
   { accessorKey: 'status', header: t('commerce.orders.columns.status'), cell: ({ row }: Cell) => h(UBadge, { variant: 'subtle', color: statusColor[row.original.status] }, () => t(`commerce.status.${row.original.status}`)) },
   { accessorKey: 'totalCents', header: t('commerce.orders.columns.total'), cell: ({ row }: Cell) => money(row.original.totalCents) },
-  { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => new Date(row.original.createdAt).toLocaleString(locale.value) }
+  { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => formatDate(row.original.createdAt) }
 ])
 
 async function act(run: () => Promise<unknown>, done: string) {
@@ -84,6 +88,8 @@ async function refund(order: Order) {
 
 /** Stock typed but not saved yet, by SKU. */
 const edits = ref<Record<string, number>>({})
+// Asks before leaving stock that was typed and not saved.
+useUnsavedGuard(computed(() => Object.entries(edits.value).some(([sku, onHand]) => stock.value.find(row => row.sku === sku)?.onHand !== onHand)))
 
 async function saveStock(sku: string, onHand: number) {
   await act(() => $fetch<unknown>(`/api/plugins/commerce/stock/${encodeURIComponent(sku)}` as string, { method: 'PUT', body: { onHand } }), t('commerce.stock.saved'))
@@ -113,6 +119,7 @@ async function saveStock(sku: string, onHand: number) {
             v-model="search"
             icon="i-lucide-search"
             :placeholder="t('commerce.orders.search')"
+            :aria-label="t('commerce.orders.search')"
             class="w-56"
           />
           <USelect
@@ -127,24 +134,25 @@ async function saveStock(sku: string, onHand: number) {
     </template>
     <template #body>
       <template v-if="tab === 'orders'">
+        <ListError v-if="error" :error="error" @retry="refresh()" />
         <UTable
+          v-else
           :data="data.items"
           :columns="columns"
-          :empty="t('commerce.orders.empty')"
+          class="cursor-pointer"
           @select="(_e: Event, row: { original: Order }) => selectedId = row.original.id"
-        />
-        <UPagination
-          v-if="data.total > data.perPage"
-          v-model:page="page"
-          :items-per-page="data.perPage"
-          :total="data.total"
-        />
+        >
+          <template #empty>
+            <ListEmpty icon="i-lucide-shopping-bag" :title="t('commerce.orders.empty')" />
+          </template>
+        </UTable>
+        <ListPager v-model:page="page" :total="data.total" :per-page="data.perPage" />
       </template>
       <section v-else class="flex max-w-3xl flex-col gap-2" data-testid="commerce-stock">
         <p class="text-sm text-muted">
           {{ t('commerce.stock.intro') }}
         </p>
-        <UEmpty v-if="!stock.length" icon="i-lucide-package" :description="t('commerce.stock.empty')" />
+        <ListEmpty v-if="!stock.length" icon="i-lucide-package" :description="t('commerce.stock.empty')" />
         <div v-for="row in stock" :key="row.sku" class="flex items-center gap-3 border-t border-default py-2 text-sm">
           <span class="flex-1">{{ row.title }} <span class="font-mono text-muted">{{ row.sku }}</span></span>
           <span class="text-muted">{{ t('commerce.stock.reserved', { count: row.reserved }) }}</span>
@@ -186,12 +194,12 @@ async function saveStock(sku: string, onHand: number) {
               <dt class="text-muted">
                 {{ t('commerce.orders.columns.placed') }}
               </dt>
-              <dd>{{ new Date(selected.createdAt).toLocaleString(locale) }}</dd>
+              <dd>{{ formatDate(selected.createdAt) }}</dd>
               <template v-if="selected.paidAt">
                 <dt class="text-muted">
                   {{ t('commerce.orders.paidAt') }}
                 </dt>
-                <dd>{{ new Date(selected.paidAt).toLocaleString(locale) }}</dd>
+                <dd>{{ formatDate(selected.paidAt) }}</dd>
               </template>
               <template v-if="selected.providerPaymentId">
                 <dt class="text-muted">
@@ -240,7 +248,7 @@ async function saveStock(sku: string, onHand: number) {
                 <span>{{ t('commerce.orders.includingVat', { rate: line.rate }) }}</span><span>{{ money(line.vatCents) }}</span>
               </li>
               <li v-if="selected.terms" class="text-xs text-muted">
-                {{ t('commerce.orders.terms', { text: selected.terms.text, date: new Date(selected.terms.at).toLocaleString() }) }}
+                {{ t('commerce.orders.terms', { text: selected.terms.text, date: formatDate(selected.terms.at) }) }}
               </li>
               <li v-if="selected.refundedCents" class="flex justify-between text-muted">
                 <span>{{ t('commerce.orders.refunded') }}</span><span>{{ money(selected.refundedCents) }}</span>
