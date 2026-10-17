@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { expectAccessible } from '@shadecms/e2e/a11y'
 import { PREVIEW_FILE } from '@shadecms/e2e/site-paths'
 
 /*
@@ -38,6 +39,8 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   await expect(cart).toContainText('€ 42,45')
   // Prices include VAT: everything here is at 21%, shipping too (decision 0028): 4245 × 21 / 121 = 737.
   await expect(cart.getByRole('row', { name: /Waarvan btw 21%/ })).toContainText('€ 7,37')
+  // The filled cart meets WCAG 2.1 AA (decision 0019), like SHADE's own pages.
+  await expectAccessible(page)
   await cart.getByLabel('Naam', { exact: true }).fill('Ann de Vries')
   await cart.getByLabel('E-mail').fill('ann@example.test')
   await cart.getByLabel('Straat en huisnummer').fill('Voorbeeldstraat 1')
