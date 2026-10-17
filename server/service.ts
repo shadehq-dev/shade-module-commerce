@@ -18,7 +18,6 @@ import {
   recordAudit,
   refundPayment,
   sendEmail,
-  tables,
   toIso,
   toIsoOrNull,
   validation,
@@ -135,7 +134,7 @@ export const uniqueSkus: PublishCheck = async (tx, entry) => {
 
 async function toOrder(db: DbOrTx, row: OrderRow): Promise<Order> {
   const lines = await db.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
-  const [payment] = row.paymentId ? await db.select({ providerPaymentId: tables.payments.providerPaymentId }).from(tables.payments).where(eq(tables.payments.id, row.paymentId)) : []
+  const payment = row.paymentId ? await getPaymentById({ db }, row.paymentId).catch(() => null) : null
   return {
     id: row.id,
     number: row.number,
