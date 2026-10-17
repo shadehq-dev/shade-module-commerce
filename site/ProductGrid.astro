@@ -25,9 +25,12 @@ const byName = new Map<string, ItemField>((result?.fields ?? []).map(field => [f
 const shown = props.show.flatMap(entry => byName.has(entry.field) ? [{ ...entry, kind: byName.get(entry.field)!.kind }] : [])
 const heading = shown.find(entry => entry.kind !== 'image' && entry.kind !== 'richtext')?.field
 const sizes = `(min-width: 1024px) ${Math.round(100 / Number(props.columns))}vw, (min-width: 640px) 50vw, 100vw`
+const added = (context.locale ?? 'nl').startsWith('nl') ? 'In de winkelwagen: {title}' : 'Added to the cart: {title}'
+/** The product's name, for its button's accessible name: the title, else its heading. */
+const nameOf = (item: (typeof items)[number]) => String(item.data.title ?? (heading ? displayValue(item.data[heading], byName.get(heading), context.locale) ?? '' : ''))
 ---
 
-<div class="product-grid container" data-columns={props.columns}>
+<div class="product-grid shade-container" data-columns={props.columns} data-added={added}>
   {items.length
     ? (
         <ul class="product-grid__items" role="list">
@@ -50,7 +53,7 @@ const sizes = `(min-width: 1024px) ${Math.round(100 / Number(props.columns))}vw,
                   return <p class="product-grid__field" data-field={field}>{label && <span class="product-grid__label">{label} </span>}{text}</p>
                 })}
                 {sku && props.buttonLabel
-                  ? <button type="button" class="product-grid__button" data-add-to-cart={sku}>{props.buttonLabel}</button>
+                  ? <button type="button" class="product-grid__button" data-add-to-cart={sku} data-title={nameOf(item)} aria-label={`${props.buttonLabel}: ${nameOf(item)}`}>{props.buttonLabel}</button>
                   : item.path && props.viewLabel && <a class="product-grid__button" href={item.path}>{props.viewLabel}</a>}
               </li>
             )
@@ -58,6 +61,7 @@ const sizes = `(min-width: 1024px) ${Math.round(100 / Number(props.columns))}vw,
         </ul>
       )
     : props.empty && <p class="product-grid__empty">{props.empty}</p>}
+  <p class="shade-visually-hidden" role="status" aria-live="polite" data-grid-status></p>
 </div>
 
 <script>
@@ -67,6 +71,10 @@ const sizes = `(min-width: 1024px) ${Math.round(100 / Number(props.columns))}vw,
     button.addEventListener('click', () => {
       addToCart(button.dataset.addToCart!)
       button.dataset.added = ''
+      // Said aloud too: the tick after the label is only visible.
+      const grid = button.closest<HTMLElement>('.product-grid')
+      const status = grid?.querySelector<HTMLElement>('[data-grid-status]')
+      if (grid && status) status.textContent = (grid.dataset.added ?? '').replace('{title}', button.dataset.title ?? '')
       setTimeout(() => delete button.dataset.added, 1500)
     })
   }

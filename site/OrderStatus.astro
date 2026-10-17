@@ -13,9 +13,11 @@ const { props, context } = Astro.props
 const dutch = (context.locale ?? 'nl').startsWith('nl')
 const refunded = dutch ? 'Deze bestelling is terugbetaald.' : 'This order has been refunded.'
 const cancelled = dutch ? 'Deze bestelling is geannuleerd.' : 'This order has been cancelled.'
+const still = dutch ? 'De betaling wordt nog verwerkt. Ververs deze pagina over een minuut, of kijk in je e-mail.' : 'The payment is still being processed. Reload this page in a minute, or check your email.'
+const unknown = dutch ? 'Er is geen bestelling bij dit adres. Kijk in je e-mail voor de link naar je bestelling.' : 'There is no order at this address. Check your email for the link to your order.'
 ---
 
-<section class="order-status container" data-order-status data-paid={props.paidText} data-pending={props.pendingText} data-failed={props.failedText} data-refunded={refunded} data-cancelled={cancelled}>
+<section class="order-status shade-container" data-order-status data-paid={props.paidText} data-pending={props.pendingText} data-failed={props.failedText} data-refunded={refunded} data-cancelled={cancelled} data-still={still} data-unknown={unknown}>
   <p class="order-status__number" data-number hidden>{dutch ? 'Bestelling' : 'Order'} <strong></strong></p>
   <p class="order-status__text" role="status" aria-live="polite">{props.pendingText}</p>
 </section>
@@ -29,10 +31,17 @@ const cancelled = dutch ? 'Deze bestelling is geannuleerd.' : 'This order has be
     const id = new URLSearchParams(location.search).get('order')
     let tries = 0
     const check = async () => {
-      if (!id) return
+      // No order in the address: say so instead of waiting forever.
+      if (!id) {
+        text.textContent = root.dataset.unknown ?? ''
+        return
+      }
       const response = await fetch(`${visitorApi()}/api/v1/visitor/commerce/orders/${encodeURIComponent(id)}/status`).catch(() => null)
       const order = response?.ok ? await response.json() as { number: string, status: string } : null
-      if (!order) return
+      if (!order) {
+        text.textContent = response?.status === 404 ? root.dataset.unknown ?? '' : root.dataset.still ?? ''
+        return
+      }
       number.hidden = false
       number.querySelector('strong')!.textContent = order.number
       if (order.status === 'paid' || order.status === 'fulfilled') {
@@ -41,6 +50,9 @@ const cancelled = dutch ? 'Deze bestelling is geannuleerd.' : 'This order has be
         clearCart()
       } else if (order.status === 'pending' && tries++ < 20) {
         setTimeout(() => void check(), 1500)
+      } else if (order.status === 'pending') {
+        // Given up asking: say what to do instead of showing "processing" forever.
+        text.textContent = root.dataset.still ?? ''
       } else if (order.status === 'refunded' || order.status === 'cancelled') {
         text.textContent = root.dataset[order.status] ?? ''
         root.dataset.state = order.status
