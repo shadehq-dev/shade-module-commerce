@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Typecheck, test and browser tests in the SHADE workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # The tests start SHADE's test database themselves (docker compose, shade/scripts/test-database.mjs).
+    steps:
+      # This repository installs only inside the SHADE workspace (decision 0044, point 10). The workspace and its
+      # submodules are private: SHADE_WORKSPACE_TOKEN is a token that may read the shadecms repositories.
+      - uses: actions/checkout@v4
+        with:
+          repository: shadecms/shade-workspace
+          submodules: recursive
+          token: ${{ secrets.SHADE_WORKSPACE_TOKEN }}
+
+      - name: This plugin at the commit under test
+        working-directory: plugins/commerce
+        run: |
+          git fetch --depth 1 origin ${{ github.sha }}
+          git checkout --quiet ${{ github.sha }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The workspace's lockfile locks every repository in it (their SHADE packages are `workspace:*` until they are
+      # published, decision 0046). Also runs `nuxt prepare` for the admin.
+      - run: pnpm install --frozen-lockfile
+
+      # The workspace's checks: every plugin, the site and the plugins' admin screens, so a change here that breaks
+      # a sibling fails too.
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+      - run: pnpm --dir shade build
+
+      - run: pnpm --filter @shadecms/e2e exec playwright install --with-deps chromium
+
+      - run: pnpm --dir plugins/commerce test:e2e
+
+      - run: pnpm --dir plugins/commerce test:site
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            plugins/commerce/e2e/test-results
+          retention-days: 7
