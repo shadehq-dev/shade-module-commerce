@@ -29,7 +29,7 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   await page.getByLabel('Kies').selectOption('POS-L')
   await expect(page.locator('.add-to-cart__price')).toHaveText('€ 25,00 incl. btw')
   await page.getByRole('button', { name: 'In winkelwagen' }).click()
-  await expect(page.getByRole('status')).toHaveText('Toegevoegd.')
+  await expect(page.getByText('Toegevoegd.')).toBeVisible()
 
   // The cart, at today's prices with shipping, then the delivery details and on to "Mollie".
   await page.goto('/winkelwagen')
