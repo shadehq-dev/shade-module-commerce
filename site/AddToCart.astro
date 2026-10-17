@@ -39,6 +39,8 @@ const field = (name: string) => `add-${id}-${name}`
     </div>
     <button type="submit" class="add-to-cart__button">{props.buttonLabel}</button>
     <p class="add-to-cart__status" role="status" aria-live="polite"></p>
+    <!-- Apart from the stock message, so the one does not wipe the other. -->
+    <p class="add-to-cart__added" role="status" aria-live="polite"></p>
   </form>
 )}
 
@@ -74,7 +76,7 @@ const field = (name: string) => `add-${id}-${name}`
       event.preventDefault()
       const data = new FormData(form)
       addToCart(String(data.get('sku')), Math.max(1, Math.min(99, Number(data.get('quantity')) || 1)))
-      status.textContent = form.dataset.added ?? ''
+      form.querySelector<HTMLElement>('.add-to-cart__added')!.textContent = form.dataset.added ?? ''
     })
   }
 </script>
