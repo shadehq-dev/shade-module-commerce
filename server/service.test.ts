@@ -29,6 +29,7 @@ import {
   noopHooks,
   registerCollectionActions,
   registerCollections,
+  pluginContext,
   resetPermissions,
   setPluginSwitch,
   type EmailDriver,
@@ -115,8 +116,9 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3, reserved: 0 })
   })
 
+  // As core calls the plugin: its code reads its own settings only on such a context (decision 0055).
   function ctx(role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext {
-    return {
+    return pluginContext({
       db: test.db,
       actor: role ? { id: SYSTEM_ACTOR_ID, role, name: 'CLI' } : null,
       via: role ? 'admin' : 'api',
@@ -129,7 +131,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       publicUrl: 'https://cms.example.org',
       mail: { send: async message => void sent.push(message) },
       ...(provider ? { payments: provider.value } : {})
-    }
+    }, 'commerce')
   }
 
   const order = (lines: { sku: string, quantity: number }[], key = `key-${Math.random()}`) =>
