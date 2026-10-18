@@ -30,6 +30,8 @@ export default definePlugin({
   version: '0.2.0',
   shade: '^0.1.0',
   description: 'Products, orders, stock and hosted checkout.',
+  // What the plugin's own actor reads (decision 0055): its products and categories, for the products data source.
+  uses: ['collections.commerce-products.read', 'collections.commerce-categories.read'],
 
   // Payment through the payments service; order confirmations by email.
   services: ['payments', 'email'],
