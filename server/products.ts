@@ -1,4 +1,4 @@
-import { SYSTEM_ACTOR_ID, itemPathsOf, listPublicEntries, type DataSource, type ServiceContext } from '@shadecms/plugin-sdk/server'
+import { actAsPlugin, itemPathsOf, listPublicEntries, type DataSource } from '@shadecms/plugin-sdk/server'
 
 /*
  * The products as a data source (decision 0013): what the product grid shows. A product's price lives in its
@@ -47,8 +47,9 @@ export const productsSource: DataSource = {
     { kind: 'richtext', name: 'description', label: 'Description' }
   ],
   resolve: async (ctx, parameters, { locale }) => {
-    // Products are public content: read them as the system, whoever renders the site.
-    const system = Object.create(ctx, { actor: { value: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'System' } } }) as ServiceContext
+    // Products are public content: read them as the plugin itself, with the grants it declares (`uses`, decision
+    // 0055), whoever renders the site.
+    const system = actAsPlugin(ctx)
     const sort = String(parameters.sort ?? 'newest')
     const limit = Number(parameters.limit ?? 12)
     const byPrice = sort === 'price' || sort === '-price'
