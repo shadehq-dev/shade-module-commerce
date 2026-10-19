@@ -1,4 +1,4 @@
-// The site part, compiled with the site (SHADE's @shadecms/astro fetches it from the CMS before every build): the
+// The site part, compiled with the site (SHADE's @shadecms/astro fetches it from SHADE before every build): the
 // blocks' components, and their definitions so the site knows the product grid is a data block.
 import AddToCart from './AddToCart.astro'
 import Cart from './Cart.astro'
