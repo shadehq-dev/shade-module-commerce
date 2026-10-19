@@ -5,6 +5,9 @@ import { defineConfig } from 'vitest/config'
 // SHADE_TEST_DATABASE_URL), where they only make throwaway databases.
 export default defineConfig({
   test: {
+    // Its own module cache: Vitest's default sits at the workspace root, shared with the site and the plugins, and
+    // every run clears it when the lockfile changes, so runs in parallel removed it under each other.
+    fsModuleCachePath: 'node_modules/.vitest-cache',
     include: ['**/*.test.ts'],
     exclude: ['node_modules/**', 'dist/**'],
     hookTimeout: 30_000,
