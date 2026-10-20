@@ -116,7 +116,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3, reserved: 0 })
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0055).
+  // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
   function ctx(role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext {
     return pluginContext({
       db: test.db,
@@ -189,7 +189,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     expect(sent[0]!.subject).toMatch(/^Je bestelling \d{4}-\d{6} bij Voorbeeld$/)
     expect(sent[0]!.text).toContain('2 × Mok')
-    // 2500 for the mugs plus 495 shipping, all at 21%: VAT 520 (decision 0028).
+    // 2500 for the mugs plus 495 shipping, all at 21%: VAT 520 (decision 0018).
     expect(sent[0]!.text).toMatch(/waarvan btw 21%: €\s5,20/)
   })
 
@@ -228,7 +228,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await report(cancelled.orderId, 'paid')
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === cancelled.orderId)).toMatchObject({ status: 'paid' })
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
-    // The site is Dutch, so the shop hears it in Dutch (decision 0019).
+    // The site is Dutch, so the shop hears it in Dutch (decision 0018).
     expect(sent[1]!.text).toContain('BETAALD NA ANNULERING')
   })
 
@@ -460,7 +460,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     }
   })
 
-  it('adds the weight surcharge of the parcel to the shipping (decision 0030)', async () => {
+  it('adds the weight surcharge of the parcel to the shipping (decision 0018)', async () => {
     const heavy = await createEntry(ctx(), 'commerce-products', { data: { title: 'Bank', slug: 'bank', variants: [{ sku: 'BANK', label: '', priceCents: 2000, trackStock: false, weightGrams: 3000 }] } })
     await publishEntry(ctx(), 'commerce-products', heavy.id, {})
     await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test', shippingWeights: [{ fromGrams: 5000, cents: 700 }] } }).where(eq(tables.plugins.name, 'commerce'))
@@ -478,7 +478,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     }
   })
 
-  it('charges the VAT of the delivery country with One-Stop-Shop, and none to a business abroad (decision 0029)', async () => {
+  it('charges the VAT of the delivery country with One-Stop-Shop, and none to a business abroad (decision 0018)', async () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' }
     await test.db.update(tables.plugins).set({ settings: { ...settings, oss: true, businessCustomers: true } }).where(eq(tables.plugins.name, 'commerce'))
     try {

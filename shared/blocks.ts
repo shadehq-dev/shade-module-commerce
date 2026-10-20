@@ -4,7 +4,7 @@ import { defineBlock } from '@shadestack/plugin-sdk/shared'
 const text = (max: number) => z.string().trim().max(max)
 
 /**
- * The shop's products as cards (decision 0013: the first plugin data block, with "what to show"). Each card gets
+ * The shop's products as cards (decision 0005: the first plugin data block, with "what to show"). Each card gets
  * an "Add to cart" button when the product has one variant, otherwise a link to its page.
  */
 export const productGridBlock = defineBlock({

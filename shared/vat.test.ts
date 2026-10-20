@@ -38,7 +38,7 @@ describe('VAT', () => {
     expect(shippingFor(99999, { shippingCents: 495, freeShippingFromCents: 0 })).toBe(495)
   })
 
-  it('adds the surcharge of the heaviest weight band the parcel reaches (decision 0030)', () => {
+  it('adds the surcharge of the heaviest weight band the parcel reaches (decision 0018)', () => {
     const shop = { shippingCents: 495, freeShippingFromCents: 10000, byCountry: { BE: 995 }, byWeight: [{ fromGrams: 10000, cents: 1000 }, { fromGrams: 2000, cents: 300 }] }
     expect(shippingFor(1000, shop, 'NL', 1999)).toBe(495)
     expect(shippingFor(1000, shop, 'NL', 2000)).toBe(795)

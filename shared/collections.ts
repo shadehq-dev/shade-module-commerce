@@ -31,7 +31,7 @@ export const products = defineCollection({
     { kind: 'slug', name: 'slug', label: 'Slug', required: true, unique: true, from: 'title' },
     { kind: 'richtext', name: 'description', label: 'Description' },
     { kind: 'relation', name: 'category', label: 'Category', to: 'commerce-categories' },
-    // Prices include VAT; the rate says how much of it is VAT (decision 0028).
+    // Prices include VAT; the rate says how much of it is VAT (decision 0018).
     {
       kind: 'select',
       name: 'vatRate',
@@ -78,7 +78,7 @@ export const products = defineCollection({
   ],
   admin: { group: 'Shop', icon: 'i-lucide-package', listColumns: ['title', 'category', 'status', 'updatedAt'] },
   publicApi: {},
-  // Every product gets its own page, built from the page marked as the products' template (decision 0021).
+  // Every product gets its own page, built from the page marked as the products' template (decision 0013).
   itemPages: true,
   // Product copy is a good AI task; prices are reviewed by a human before publishing anyway.
   ai: { read: true, write: true },

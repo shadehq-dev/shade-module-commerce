@@ -1,9 +1,9 @@
 /*
- * VAT for a Dutch shop selling to consumers (decision 0028). Prices are entered including VAT, with a rate per
+ * VAT for a Dutch shop selling to consumers (decision 0018). Prices are entered including VAT, with a rate per
  * product: 21% (standard), 9% (reduced: food, books…) or 0%. Browser-safe: the cart shows the same numbers the
  * checkout stores.
  * - VAT per rate is worked out from the amount including VAT: vat = round(gross × rate / (100 + rate)).
- * - Other EU countries (One-Stop-Shop) and businesses (reverse charge): `eu-vat.ts`, decision 0029.
+ * - Other EU countries (One-Stop-Shop) and businesses (reverse charge): `eu-vat.ts`, decision 0018.
  * - Shipping follows the goods: on an order with several rates, its VAT is split in proportion to the goods at each
  *   rate (the Dutch tax office's rule for mixed orders). Without goods, shipping counts at the standard rate.
  */
@@ -20,7 +20,7 @@ export function toVatRate(value: unknown): VatRate {
 }
 
 export interface VatLine {
-  /** The rate charged: a product rate, or the delivery country's with One-Stop-Shop (5.5, 25.5…; decision 0029). */
+  /** The rate charged: a product rate, or the delivery country's with One-Stop-Shop (5.5, 25.5…; decision 0018). */
   rate: number
   /** Goods and shipping at this rate, including VAT. */
   grossCents: number
@@ -34,7 +34,7 @@ export interface WeightBand {
 }
 
 /**
- * Shipping for an order (decision 0030): free from `freeShippingFromCents` (0 = never free); otherwise the country's
+ * Shipping for an order (decision 0018): free from `freeShippingFromCents` (0 = never free); otherwise the country's
  * own amount (*Shipping per country*) or the shop's one amount, plus the surcharge of the heaviest weight band the
  * parcel reaches (*Shipping by weight*; none below the lightest band).
  */

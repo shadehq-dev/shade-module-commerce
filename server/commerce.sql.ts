@@ -24,10 +24,10 @@ export const commerceOrders = pgTable('commerce_orders', {
   subtotalCents: integer('subtotal_cents').notNull(),
   shippingCents: integer('shipping_cents').notNull().default(0),
   totalCents: integer('total_cents').notNull(),
-  /** VAT included in the total (decision 0028), and per rate; worked out at checkout and kept as charged. */
+  /** VAT included in the total (decision 0018), and per rate; worked out at checkout and kept as charged. */
   vatCents: integer('vat_cents').notNull().default(0),
   vat: jsonb('vat').$type<VatLine[]>().notNull().default([]),
-  /** Whose VAT applies (decision 0029): NL, or the delivery country with One-Stop-Shop. */
+  /** Whose VAT applies (decision 0018): NL, or the delivery country with One-Stop-Shop. */
   vatCountry: text('vat_country').notNull().default('NL'),
   /** An EU business outside the Netherlands with a VAT number: no VAT charged (reverse charge). */
   reverseCharge: boolean('reverse_charge').notNull().default(false),
@@ -36,7 +36,7 @@ export const commerceOrders = pgTable('commerce_orders', {
   /** The terms the customer accepted at checkout (the checkbox's text and when), if the cart asked (known issue 2.8). */
   terms: jsonb('terms').$type<GivenConsent>(),
   refundedCents: integer('refunded_cents').notNull().default(0),
-  /** The payment in the payments service (decision 0012); null until the checkout reached the provider. */
+  /** The payment in the payments service (decision 0010); null until the checkout reached the provider. */
   paymentId: uuid('payment_id').unique(),
   /** Paid after the reservation had lapsed and stock ran out: someone must decide (never refunded silently). */
   oversold: boolean('oversold').notNull().default(false),

@@ -34,7 +34,7 @@ import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVat
 import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql'
 
 /*
- * The shop (decisions 0006, 0012): checkout with stock reservations, payment through the payments service,
+ * The shop (decision 0010): checkout with stock reservations, payment through the payments service,
  * orders and stock for the business. Prices and stock come from the server, never from the browser.
  */
 
@@ -52,7 +52,7 @@ export async function shopSettings(ctx: ServiceContext) {
     /** Shipping to a country of its own, in cents, by country code (*Shipping per country*). */
     byCountry: Object.fromEntries((Array.isArray(values.shippingCountries) ? values.shippingCountries as { country?: unknown, cents?: unknown }[] : [])
       .flatMap(row => (typeof row.country === 'string' && typeof row.cents === 'number' ? [[row.country, row.cents]] : []))) as Record<string, number>,
-    /** Surcharges from a parcel weight (*Shipping by weight*, decision 0030). */
+    /** Surcharges from a parcel weight (*Shipping by weight*, decision 0018). */
     byWeight: (Array.isArray(values.shippingWeights) ? values.shippingWeights as { fromGrams?: unknown, cents?: unknown }[] : [])
       .flatMap(row => (typeof row.fromGrams === 'number' && typeof row.cents === 'number' ? [{ fromGrams: row.fromGrams, cents: row.cents }] : []))
       .sort((a, b) => a.fromGrams - b.fromGrams),
@@ -63,9 +63,9 @@ export async function shopSettings(ctx: ServiceContext) {
     notify: (typeof values.notify === 'string' ? values.notify : '').split(/[\s,;]+/).filter(entry => address.safeParse(entry).success),
     /** Checkout needs the customer to accept the terms (decision 11). */
     requireTerms: values.requireTerms === true,
-    /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0029). */
+    /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0018). */
     oss: values.oss === true,
-    /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0029). */
+    /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0018). */
     businessCustomers: values.businessCustomers === true
   }
 }
@@ -84,7 +84,7 @@ export interface Variant {
   priceCents: number
   trackStock: boolean
   vatRate: VatRate
-  /** With packaging; 0 when not filled in (decision 0030). */
+  /** With packaging; 0 when not filled in (decision 0018). */
   weightGrams: number
 }
 
@@ -210,7 +210,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   const lines = [...quantities].map(([sku, quantity]) => ({ variant: variants.get(sku)!, quantity }))
   const country = parsed.shippingAddress.country
   const grossSubtotal = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
-  // Decision 0029: the VAT of the delivery country with One-Stop-Shop, none for a business abroad (reverse charge).
+  // Decision 0018: the VAT of the delivery country with One-Stop-Shop, none for a business abroad (reverse charge).
   // A VAT number that does not fit the country is refused rather than charged silently with VAT.
   const vatNumber = parsed.business ? normalizeVatNumber(parsed.business.vatNumber) : undefined
   if (parsed.business && settings.businessCustomers && country !== HOME_COUNTRY && !isVatNumberOf(country, vatNumber!)) {
@@ -395,13 +395,13 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
 
 const money = (cents: number, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cents / 100)
 
-/** Shipping, total and the VAT in it per rate (decision 0028), for the order emails. */
+/** Shipping, total and the VAT in it per rate (decision 0018), for the order emails. */
 function totalsText(order: Order, dutch: boolean, locale: string): string[] {
   return [
     `${dutch ? 'Verzending' : 'Shipping'}: ${order.shippingCents ? money(order.shippingCents, locale) : (dutch ? 'gratis' : 'free')}`,
     `${dutch ? 'Totaal' : 'Total'}: ${money(order.totalCents, locale)}`,
     ...order.vat.map(line => `${dutch ? 'waarvan btw' : 'including VAT'} ${new Intl.NumberFormat(locale).format(line.rate)}%: ${money(line.vatCents, locale)}`),
-    // Decision 0029: a business abroad pays without VAT; the bookkeeping needs the number and the reason.
+    // Decision 0018: a business abroad pays without VAT; the bookkeeping needs the number and the reason.
     ...(order.reverseCharge
       ? [dutch
           ? `Btw verlegd (artikel 196 Btw-richtlijn): ${order.company ?? ''}, btw-nummer ${order.vatNumber ?? ''}`
@@ -428,7 +428,7 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
       text: [dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '', dutch ? 'Bedankt voor je bestelling. We hebben je betaling ontvangen.' : 'Thank you for your order. We received your payment.', '', ...lines, '', ...totals].join('\n'),
       ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
     }, 'commerce')
-    // The shop's notification, in each recipient's own language (decision 0019).
+    // The shop's notification, in each recipient's own language (decision 0018).
     for (const { language, to } of await languageGroups(ctx.db, settings.notify)) {
       const nl = language === 'nl'
       const shopLocale = nl ? 'nl-NL' : 'en-GB'

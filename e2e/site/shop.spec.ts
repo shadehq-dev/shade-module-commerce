@@ -37,9 +37,9 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   const cart = page.locator('[data-cart]')
   await expect(cart.locator('tr[data-sku]')).toHaveCount(2)
   await expect(cart).toContainText('€ 42,45')
-  // Prices include VAT: everything here is at 21%, shipping too (decision 0028): 4245 × 21 / 121 = 737.
+  // Prices include VAT: everything here is at 21%, shipping too (decision 0018): 4245 × 21 / 121 = 737.
   await expect(cart.getByRole('row', { name: /Waarvan btw 21%/ })).toContainText('€ 7,37')
-  // The filled cart meets WCAG 2.1 AA (decision 0019), like SHADE's own pages.
+  // The filled cart meets WCAG 2.1 AA (decision 0016), like SHADE's own pages.
   await expectAccessible(page)
   await cart.getByLabel('Naam', { exact: true }).fill('Ann de Vries')
   await cart.getByLabel('E-mail').fill('ann@example.test')
@@ -68,7 +68,7 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   expect(stock.find(row => row.sku === 'MOK')?.onHand).toBe(4)
 })
 
-test('the cart adds the weight surcharge once the parcel is heavy enough (decision 0030)', async ({ page }) => {
+test('the cart adds the weight surcharge once the parcel is heavy enough (decision 0018)', async ({ page }) => {
   // A large poster weighs 2 kg; from 5 kg the shop adds € 3,00 to the € 4,95 shipping.
   await page.goto('/winkelwagen')
   await page.evaluate(() => localStorage.setItem('shade-cart', JSON.stringify([{ sku: 'POS-L', quantity: 2 }])))

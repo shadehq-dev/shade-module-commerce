@@ -1,7 +1,7 @@
 import { actAsPlugin, itemPathsOf, listPublicEntries, type DataSource } from '@shadestack/plugin-sdk/server'
 
 /*
- * The products as a data source (decision 0013): what the product grid shows. A product's price lives in its
+ * The products as a data source (decision 0005): what the product grid shows. A product's price lives in its
  * variants, so this source hands blocks a ready price (the lowest, "from" when variants differ) and the first
  * image, next to the title and description.
  */
@@ -48,7 +48,7 @@ export const productsSource: DataSource = {
   ],
   resolve: async (ctx, parameters, { locale }) => {
     // Products are public content: read them as the plugin itself, with the grants it declares (`uses`, decision
-    // 0055), whoever renders the site.
+    // 0008), whoever renders the site.
     const system = actAsPlugin(ctx)
     const sort = String(parameters.sort ?? 'newest')
     const limit = Number(parameters.limit ?? 12)
@@ -68,7 +68,7 @@ export const productsSource: DataSource = {
       if (!byPrice || entries.length >= result.total || !result.items.length) break
     }
     const pathOf = await itemPathsOf(ctx.db, 'commerce-products', locale)
-    // Prices in the page's language (Dutch for Dutch, English otherwise for the word "from"); euros (decision 0019).
+    // Prices in the page's language (Dutch for Dutch, English otherwise for the word "from"); euros (decision 0018).
     const dutch = !locale || locale.startsWith('nl')
     const language = dutch ? 'nl-NL' : locale === 'en' ? 'en-GB' : locale
     const items = entries.map((entry) => {

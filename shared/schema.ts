@@ -48,7 +48,7 @@ export const CheckoutInput = z.object({
   locale: z.string().regex(/^[a-z]{2}$/).optional(),
   /** The terms checkbox's text, when the customer ticked it (kept with the order). */
   terms: ConsentText.optional(),
-  /** Ordering for a business (decision 0029): its name and VAT number. Reverse charge when the shop allows it. */
+  /** Ordering for a business (decision 0018): its name and VAT number. Reverse charge when the shop allows it. */
   business: z.object({
     company: z.string().trim().min(1).max(200),
     vatNumber: z.string().trim().min(4).max(20)
@@ -88,10 +88,10 @@ export const Order = z.object({
   subtotalCents: z.number().int(),
   shippingCents: z.number().int(),
   totalCents: z.number().int(),
-  /** VAT included in the total, and per rate (decision 0028). Orders from before VAT was recorded have none. */
+  /** VAT included in the total, and per rate (decision 0018). Orders from before VAT was recorded have none. */
   vatCents: z.number().int(),
   vat: z.array(z.object({ rate: z.number(), grossCents: z.number().int(), vatCents: z.number().int() })),
-  /** The country whose VAT applies (the delivery country with One-Stop-Shop; else NL), decision 0029. */
+  /** The country whose VAT applies (the delivery country with One-Stop-Shop; else NL), decision 0018. */
   vatCountry: z.string(),
   /** No VAT charged: an EU business outside the Netherlands with a VAT number (reverse charge). */
   reverseCharge: z.boolean(),
