@@ -13,6 +13,23 @@ permissions:
   contents: read
 
 jobs:
+  security:
+    name: Secrets in this repository's history
+    # Decision 0071, point 4: gitleaks over every commit of this repository (the image pinned by digest, as SHADE's
+    # scripts/security-scan.mjs pins it). The runner's own user, so git inside the container trusts the checkout.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -w /repo
+          zricethezav/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46
+          git --redact --no-banner --exit-code 1 /repo
+
   check:
     name: Typecheck, test and browser tests in the SHADE workspace
     runs-on: ubuntu-latest
@@ -43,6 +60,10 @@ jobs:
       # The workspace's lockfile locks every repository in it (their SHADE packages are `workspace:*` until they are
       # published, decision 0046). Also runs `nuxt prepare` for the admin.
       - run: pnpm install --frozen-lockfile
+
+      # Known vulnerabilities in the workspace's lockfile, which holds this repository's dependencies (decision 0071,
+      # point 4): a high or critical advisory fails unless the workspace's dependency-audit.json records why.
+      - run: pnpm security:audit
 
       # The workspace's checks: every plugin, the site and the plugins' admin screens, so a change here that breaks
       # a sibling fails too.
