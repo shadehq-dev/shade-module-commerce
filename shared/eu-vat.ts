@@ -65,7 +65,7 @@ const VAT_NUMBER_FORMATS: Readonly<Record<ShippingCountry, RegExp>> = {
   PL: /^PL\d{10}$/
 }
 
-/** `nl 0010.34.567 b01` → `NL001234567B01`. */
+/** `nl 0012.34.567 b01` → `NL001234567B01`. */
 export const normalizeVatNumber = (value: string): string => value.toUpperCase().replace(/[\s.-]/g, '')
 
 /** Whether a VAT number has the format of the delivery country's numbers (format only; VIES is not asked). */
