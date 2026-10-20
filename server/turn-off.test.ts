@@ -17,8 +17,8 @@ import {
   uninstallPlugin,
   updateEmailSettings,
   updatePaymentSettings
-} from '@shadecms/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadecms/plugin-sdk/server'
+} from '@shadestack/plugin-sdk/testing'
+import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   builtinCollections,
@@ -32,7 +32,7 @@ import {
   resetPermissions,
   setPluginSwitch,
   type TestDatabase
-} from '@shadecms/plugin-sdk/testing'
+} from '@shadestack/plugin-sdk/testing'
 import { categories, products } from '../shared/collections'
 import { commerceProducts } from './collections.generated.sql'
 

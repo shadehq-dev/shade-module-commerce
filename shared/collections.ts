@@ -1,4 +1,4 @@
-import { defineCollection, type CollectionAction } from '@shadecms/plugin-sdk/shared'
+import { defineCollection, type CollectionAction } from '@shadestack/plugin-sdk/shared'
 
 /*
  * The catalogue is editable, versioned content: collections (tables generated like any collection).
@@ -88,7 +88,7 @@ export const products = defineCollection({
   }
 })
 
-declare module '@shadecms/plugin-sdk/shared' {
+declare module '@shadestack/plugin-sdk/shared' {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   interface ActionRegistry extends Record<CollectionAction<'commerce-categories' | 'commerce-products'>, true> {}
 }

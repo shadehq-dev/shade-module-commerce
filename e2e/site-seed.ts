@@ -1,11 +1,11 @@
 import { eq } from 'drizzle-orm'
-import { type ServiceContext } from '@shadecms/plugin-sdk/server'
+import { type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   createEntry,
   publishEntry,
   tables,
   updatePaymentSettings
-} from '@shadecms/plugin-sdk/testing'
+} from '@shadestack/plugin-sdk/testing'
 import { commerceStock } from '../server/commerce.sql'
 
 const text = (value: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }] })

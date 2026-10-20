@@ -1,4 +1,4 @@
-import { actAsPlugin, itemPathsOf, listPublicEntries, type DataSource } from '@shadecms/plugin-sdk/server'
+import { actAsPlugin, itemPathsOf, listPublicEntries, type DataSource } from '@shadestack/plugin-sdk/server'
 
 /*
  * The products as a data source (decision 0013): what the product grid shows. A product's price lives in its

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { expectAccessible } from '@shadecms/e2e/a11y'
-import { PREVIEW_FILE } from '@shadecms/e2e/site-paths'
+import { expectAccessible } from '@shadestack/e2e/a11y'
+import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
 
 /*
  * The shop on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's content (SHADE's

@@ -1,4 +1,4 @@
-import { testDatabase } from '@shadecms/plugin-sdk/test-database'
+import { testDatabase } from '@shadestack/plugin-sdk/test-database'
 import { defineConfig } from 'vitest/config'
 
 // The service tests run on SHADE's test Postgres server (its postgres-test container, started for them, or
