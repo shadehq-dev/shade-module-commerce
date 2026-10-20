@@ -1,5 +1,5 @@
 import { and, count, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
-import { definePlugin } from '@shadecms/plugin-sdk/server'
+import { definePlugin } from '@shadestack/plugin-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions'
 import { commerceBlocks } from './shared/blocks'
 import { categories, products } from './shared/collections'

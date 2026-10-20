@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { setUpEmail } from '@shadecms/e2e/helpers'
+import { setUpEmail } from '@shadestack/e2e/helpers'
 
 test('switches the shop on and keeps stock', async ({ page }) => {
   // The shop needs payments and email; a made-up Mollie test key (nothing calls Mollie here).

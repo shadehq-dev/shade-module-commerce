@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { checkPluginTexts, validatePlugin } from '@shadecms/plugin-sdk/testing'
+import { checkPluginTexts, validatePlugin } from '@shadestack/plugin-sdk/testing'
 import { describe, expect, it } from 'vitest'
 import commerce from './plugin'
 

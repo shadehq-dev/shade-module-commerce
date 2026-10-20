@@ -2,7 +2,7 @@
 
 A SHADE plugin (`commerce`): products and categories as content, a product grid, cart and order status on the
 website, checkout with stock reservations and payment through SHADE's payments service (Mollie's hosted checkout),
-orders and stock in the admin, order confirmations by email. It uses SHADE only through `@shadecms/plugin-sdk`, and
+orders and stock in the admin, order confirmations by email. It uses SHADE only through `@shadestack/plugin-sdk`, and
 works with SHADE `^0.1.0`.
 
 ## Working on it

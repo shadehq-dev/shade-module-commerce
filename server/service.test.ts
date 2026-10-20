@@ -17,8 +17,8 @@ import {
   resolveDataSource,
   tables,
   updateEmailSettings
-} from '@shadecms/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type PaymentStatus, type ServiceContext } from '@shadecms/plugin-sdk/server'
+} from '@shadestack/plugin-sdk/testing'
+import { SYSTEM_ACTOR_ID, type PaymentStatus, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   builtinCollections,
@@ -35,7 +35,7 @@ import {
   type EmailDriver,
   type PaymentProvider,
   type TestDatabase
-} from '@shadecms/plugin-sdk/testing'
+} from '@shadestack/plugin-sdk/testing'
 import { categories, products } from '../shared/collections'
 import { cartLines, checkout, getStockLevels, shippingCents, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, toShipCount, updateOrderStatus } from './service'
 import { commerceProducts } from './collections.generated.sql'
@@ -128,7 +128,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       deploy: { request: () => {}, flush: async () => {} },
       hooks: noopHooks,
       vault: createVault('a-test-secret-that-is-long-enough-to-use'),
-      publicUrl: 'https://cms.example.org',
+      publicUrl: 'https://admin.example.org',
       mail: { send: async message => void sent.push(message) },
       ...(provider ? { payments: provider.value } : {})
     }, 'commerce')

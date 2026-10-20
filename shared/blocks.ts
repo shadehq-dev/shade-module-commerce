@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { defineBlock } from '@shadecms/plugin-sdk/shared'
+import { defineBlock } from '@shadestack/plugin-sdk/shared'
 
 const text = (max: number) => z.string().trim().max(max)
 

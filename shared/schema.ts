@@ -1,4 +1,4 @@
-import { ConsentText, GivenConsent, Id, ListQuery, Timestamp } from '@shadecms/plugin-sdk/shared'
+import { ConsentText, GivenConsent, Id, ListQuery, Timestamp } from '@shadestack/plugin-sdk/shared'
 import * as z from 'zod'
 
 export const Currency = z.enum(['EUR'])
