@@ -32,6 +32,7 @@
     "@shadestack/e2e": "workspace:*",
     "@types/node": "^22.20.4",
     "drizzle-kit": "^0.31.11",
+    "shade-plugin-website": "workspace:*",
     "typescript": "^6.0.3",
     "vitest": "^5.0.5"
   }

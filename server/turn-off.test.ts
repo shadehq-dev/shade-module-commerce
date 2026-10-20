@@ -2,6 +2,10 @@ import { eq } from 'drizzle-orm'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import commerce from '../plugin'
+// Item pages and redirects are the website plugin's (decision 0059): loaded beside this one.
+import website from 'shade-plugin-website'
+import { PAGES, websiteCollections } from 'shade-plugin-website/collections'
+import { websiteRedirects } from 'shade-plugin-website/tables'
 import {
   createEntry,
   createRedirect,
@@ -40,12 +44,16 @@ const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
 
 describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin with item pages', () => {
   let test: TestDatabase
+  let hooks: ServiceContext['hooks'] = noopHooks
 
   beforeAll(async () => {
-    registerCollections([...builtinCollections, categories, products])
-    registerCollectionActions([...builtinCollections, categories, products])
+    registerCollections([...builtinCollections, ...websiteCollections, categories, products])
+    registerCollectionActions([...builtinCollections, ...websiteCollections, categories, products])
     test = await createTestDatabase()
-    await loadPlugins([commerce], { db: test.db, migrate: true, pluginsDir })
+    // The plugins' hooks, as the API runs them: the website plugin hears the switch (onPluginSwitch).
+    hooks = (await loadPlugins([website, commerce], { db: test.db, migrate: true, pluginsDir })).hooks
+    await test.db.insert(tables.plugins).values({ name: 'website', enabled: true, settings: {} })
+    await refreshPluginSwitch(test.db)
     await test.db.insert(tables.settings).values({
       id: 1,
       values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [{ code: 'en', visible: true }] }, defaultSeo: { titleTemplate: '%s' } } as never
@@ -55,8 +63,8 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     const mug = await createEntry(admin(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', priceCents: 1250 }] } })
     await publishEntry(admin(), 'commerce-products', mug.id, {})
-    const template = await createEntry(admin(), 'pages', { data: { title: 'Product', slug: 'sjabloon', templateFor: 'commerce-products', itemPath: 'winkel', content: [] } })
-    await publishEntry(admin(), 'pages', template.id, {})
+    const template = await createEntry(admin(), PAGES, { data: { title: 'Product', slug: 'sjabloon', templateFor: 'commerce-products', itemPath: 'winkel', content: [] } })
+    await publishEntry(admin(), PAGES, template.id, {})
   })
   afterAll(async () => {
     setPluginSwitch([], [])
@@ -74,14 +82,14 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
         throw new Error('unused')
       },
       deploy: { request: () => {}, flush: async () => {} },
-      hooks: noopHooks,
+      hooks,
       vault: createVault('a-test-secret-that-is-long-enough-to-use')
     }
   }
 
-  const deleteRedirectsFrom = (from: string) => test.db.delete(tables.redirects).where(eq(tables.redirects.fromPath, from))
-  const paths = async () => (await listPublicPages(admin())).map(page => page.path)
-  const redirects = async () => (await listPublicRedirects(admin())).map(redirect => `${redirect.from} → ${redirect.to} (${redirect.status})`).sort()
+  const deleteRedirectsFrom = (from: string) => test.db.delete(websiteRedirects).where(eq(websiteRedirects.fromPath, from))
+  const paths = async () => (await listPublicPages(admin()) as { path: string }[]).map(page => page.path)
+  const redirects = async () => (await listPublicRedirects(admin()) as { from: string, to: string, status: number }[]).map(redirect => `${redirect.from} → ${redirect.to} (${redirect.status})`).sort()
 
   it('redirects its item pages while it is off, and takes the redirects away when it is back', async () => {
     expect(await paths()).toEqual(expect.arrayContaining(['/winkel/mok', '/en/winkel/mok']))
@@ -98,7 +106,7 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     expect(await paths()).toContain('/winkel/mok')
     expect(await redirects()).toEqual([])
-    // Removed in the switch's transaction, and audited.
+    // Removed when the website plugin hears the switch, and audited.
     const audit = await test.db.select().from(tables.auditLog)
     expect(audit.map(entry => entry.summary)).toContain('Removed 2 redirect(s) of the commerce plugin\'s item pages')
   })
