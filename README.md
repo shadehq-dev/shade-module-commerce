@@ -1,3 +1,5 @@
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/brand/shade-logo-white.svg"><img src=".github/brand/shade-logo-ink.svg" alt="SHADE" height="40"></picture>
+
 # Commerce
 
 A SHADE plugin (`commerce`): products and categories as content, a product grid, cart and order status on the
