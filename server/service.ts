@@ -484,7 +484,7 @@ async function notifyShipped(ctx: ServiceContext, order: Order, orderLocale: str
   }
 }
 
-/** Job: releases the stock of unpaid orders past their reservation and marks them expired. Idempotent. */
+/** Schedule: releases the stock of unpaid orders past their reservation and marks them expired. Idempotent. */
 export async function releaseExpiredReservations(ctx: ServiceContext, now: Date = new Date()): Promise<{ released: number }> {
   const due = await ctx.db.select({ id: commerceOrders.id }).from(commerceOrders).where(and(eq(commerceOrders.status, 'pending'), lt(commerceOrders.expiresAt, now)))
   let released = 0

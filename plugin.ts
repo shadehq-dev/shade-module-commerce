@@ -121,7 +121,7 @@ export default definePlugin({
 
   blocks: { definitions: commerceBlocks },
 
-  jobs: [
+  schedules: [
     { name: 'release-reservations', intervalMs: 60_000, run: async (ctx) => { await releaseExpiredReservations(ctx) } }
   ],
 

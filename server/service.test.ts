@@ -201,7 +201,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const lapsed = await order([{ sku: 'MOK', quantity: 2 }])
     expect((await releaseExpiredReservations(ctx(), new Date(Date.now() + 31 * 60_000))).released).toBe(1)
     expect((await orderStatus(ctx(null), lapsed.orderId)).status).toBe('expired')
-    // The job's change is in the audit log, like any other.
+    // The schedule's change is in the audit log, like any other.
     expect((await listAudit(ctx(), { action: 'commerce.orders.expire', targetId: lapsed.orderId })).total).toBe(1)
     expect(await stock()).toMatchObject({ onHand: 3, reserved: 0 })
 
