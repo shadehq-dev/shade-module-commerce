@@ -2,7 +2,7 @@ import type { SHIPPING_COUNTRIES } from './schema'
 import { STANDARD_VAT_RATE, vatBreakdown, type VatLine } from './vat'
 
 /*
- * EU VAT for a Dutch shop (decision 0029). Browser-safe: the cart shows what the checkout stores.
+ * EU VAT for a Dutch shop (decision 0018). Browser-safe: the cart shows what the checkout stores.
  * - Prices are entered including Dutch VAT, with a rate per product (21, 9 or 0: its category), and a consumer pays
  *   the same price in every country.
  * - **One-Stop-Shop** (the shop's *Charge the customer's country VAT* setting, for shops above the EU's €10,000 a

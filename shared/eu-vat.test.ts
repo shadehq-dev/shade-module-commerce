@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { chargedRate, chargeOrder, isReverseCharge, isVatNumberOf, normalizeVatNumber, withoutVat } from './eu-vat'
 
-describe('EU VAT (decision 0029)', () => {
+describe('EU VAT (decision 0018)', () => {
   it('charges the Dutch rate, or with One-Stop-Shop the delivery country rate for the same kind of goods', () => {
     expect(chargedRate(21, 'BE', false)).toBe(21)
     expect(chargedRate(21, 'DE', true)).toBe(19)

@@ -16,7 +16,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   } } })).json() as { id: string }
   expect((await page.request.post(`/api/collections/commerce-products/${product.id}/publish`, { data: {} })).ok()).toBe(true)
 
-  // Prices include VAT at the product's rate: 21, 9 or 0 (decision 0028); the editor offers the three.
+  // Prices include VAT at the product's rate: 21, 9 or 0 (decision 0018); the editor offers the three.
   const reduced = await page.request.post('/api/collections/commerce-products', { data: { data: { title: `Boek ${sku}`, slug: `boek-${sku.toLowerCase()}`, vatRate: '9', variants: [{ sku: `B-${sku}`, priceCents: 1999 }] } } })
   expect(reduced.ok()).toBe(true)
   expect((await page.request.post('/api/collections/commerce-products', { data: { data: { title: 'Fout', slug: `fout-${sku.toLowerCase()}`, vatRate: '6', variants: [{ sku: `F-${sku}`, priceCents: 1 }] } } })).status()).toBe(422)
@@ -33,7 +33,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   await page.goto('/plugins')
   await page.getByTestId('plugin-commerce').getByRole('button', { name: /Settings/ }).click()
   await expect(page.getByText('Require accepting the terms', { exact: true })).toBeVisible()
-  // Shipping by weight (decision 0030): bands of a surcharge from a parcel weight.
+  // Shipping by weight (decision 0018): bands of a surcharge from a parcel weight.
   await expect(page.getByText('Shipping by weight', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add a weight band' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -51,7 +51,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
 })
 
 test('switching the shop off can send its product pages elsewhere', async ({ page }) => {
-  // Product pages and redirects are the website plugin's (decision 0059).
+  // Product pages and redirects are the website plugin's (decision 0013).
   expect((await page.request.put('/api/plugins/catalog/website/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await setUpEmail(page.request)
   expect((await page.request.put('/api/payments/settings', { data: { provider: 'mollie', mollieApiKey: `test_${'x'.repeat(30)}` } })).ok()).toBe(true)

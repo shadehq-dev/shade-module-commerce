@@ -40,7 +40,7 @@ describe.skipIf(!TEST_DATABASE_URL)('relations loaded with depth', () => {
     hooks: noopHooks
   })
   const admin = () => ctx({ id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' })
-  /** A data token (decision 0041) granted products only. */
+  /** A data token (decision 0006) granted products only. */
   const productsToken = () => ctx({ id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI', grants: { 'commerce-products': 'read' } })
 
   beforeAll(async () => {
