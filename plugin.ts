@@ -33,8 +33,10 @@ export default definePlugin({
   // What the plugin's own actor reads (decision 0008): its products and categories, for the products data source.
   uses: ['collections.commerce-products.read', 'collections.commerce-categories.read'],
 
-  // Payment through the payments service; order confirmations by email.
-  services: ['payments', 'email'],
+  // What it may do (SHADE decision 0008): its public routes, releasing expired reservations on a schedule, payment
+  // through the payments provider, order confirmations by email and the orders' personal data. Payments and email are
+  // set up before it can be switched on.
+  capabilities: { http: {}, schedule: {}, payments: {}, email: {}, personalData: {} },
 
   settings: {
     fields: [
