@@ -21,7 +21,7 @@ pnpm test:e2e     # its admin in a browser: SHADE's test instance with this plug
 pnpm test:site    # the shop on SHADE's built site (content from e2e/site-seed.ts)
 ```
 
-The browser tests need SHADE built first (`pnpm build` in `shade/apps/admin` and `shade/apps/api`) and Postgres.
+The browser tests need SHADE built first (`pnpm build` in `shade/apps/admin` and `shade/apps/api`), Postgres and Redis (SHADE's test Redis, which starts on its own while Docker runs; or `E2E_REDIS_URL`).
 Its products and categories are collections: their tables are generated from `shared/collections.ts` into
 `server/collections.generated.sql.ts` and created by its own migrations, like its orders and stock. Its Dutch block,
 collection and field labels and error messages are in `admin/locales/labels.nl.json` and `errors.nl.json`.
