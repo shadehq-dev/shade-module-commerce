@@ -1,4 +1,4 @@
-import { userReference, type GivenConsent } from '@shadestack/plugin-sdk/server'
+import { teamMemberReference, type GivenConsent } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema'
@@ -47,7 +47,7 @@ export const commerceOrders = pgTable('commerce_orders', {
   /** When the stock reservation lapses if unpaid. */
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-  updatedBy: userReference('updated_by')
+  updatedBy: teamMemberReference('updated_by')
 }, t => [
   index('commerce_orders_status_idx').on(t.status),
   index('commerce_orders_created_at_idx').on(t.createdAt),
