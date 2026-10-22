@@ -1,7 +1,7 @@
 ---
 /**
  * The cart and checkout. Everything here runs in the browser: the cart is in localStorage, its titles and prices
- * come from the visitor API at today's prices, and checkout posts the lines and the delivery details with an
+ * come from the user API at today's prices, and checkout posts the lines and the delivery details with an
  * Idempotency-Key (kept for retries of this attempt), then goes to Mollie's payment page.
  */
 import type { BlockComponentProps } from '@shadestack/plugin-sdk/site'
@@ -59,7 +59,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
 </section>
 
 <script>
-  import { CART_EVENT, money, readCart, setQuantity, visitorApi } from './cart'
+  import { CART_EVENT, money, readCart, setQuantity, userApi } from './cart'
   import { shippingFor, type VatRate, type WeightBand } from '../shared/vat'
   import { chargeOrder, isReverseCharge } from '../shared/eu-vat'
 
@@ -81,7 +81,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
         form.hidden = true
         return
       }
-      const response = await fetch(`${visitorApi()}/api/v1/visitor/commerce/cart?skus=${encodeURIComponent(lines.map(line => line.sku).join(','))}`).catch(() => null)
+      const response = await fetch(`${userApi()}/api/v1/user/commerce/cart?skus=${encodeURIComponent(lines.map(line => line.sku).join(','))}`).catch(() => null)
       if (!response?.ok) {
         list.textContent = words.offline ?? ''
         return
@@ -207,7 +207,7 @@ const countryName = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : 'nl-NL'],
       status.dataset.state = ''
       status.textContent = words.sending ?? ''
       try {
-        const response = await fetch(`${visitorApi()}/api/v1/visitor/commerce/checkout`, {
+        const response = await fetch(`${userApi()}/api/v1/user/commerce/checkout`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'idempotency-key': attempt.key },
           body: fingerprint

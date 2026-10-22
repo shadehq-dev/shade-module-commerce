@@ -38,7 +38,7 @@ export const Address = z.object({
 })
 export type Address = z.infer<typeof Address>
 
-/** Body of `POST /api/v1/visitor/commerce/checkout` (with an `Idempotency-Key` header). */
+/** Body of `POST /api/v1/user/commerce/checkout` (with an `Idempotency-Key` header). */
 export const CheckoutInput = z.object({
   lines: z.array(CartLine).min(1).max(50),
   email: z.email().max(254),

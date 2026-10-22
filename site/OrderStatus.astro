@@ -23,7 +23,7 @@ const unknown = dutch ? 'Er is geen bestelling bij dit adres. Kijk in je e-mail 
 </section>
 
 <script>
-  import { clearCart, visitorApi } from './cart'
+  import { clearCart, userApi } from './cart'
 
   for (const root of document.querySelectorAll<HTMLElement>('[data-order-status]')) {
     const text = root.querySelector<HTMLElement>('[role="status"]')!
@@ -36,7 +36,7 @@ const unknown = dutch ? 'Er is geen bestelling bij dit adres. Kijk in je e-mail 
         text.textContent = root.dataset.unknown ?? ''
         return
       }
-      const response = await fetch(`${visitorApi()}/api/v1/visitor/commerce/orders/${encodeURIComponent(id)}/status`).catch(() => null)
+      const response = await fetch(`${userApi()}/api/v1/user/commerce/orders/${encodeURIComponent(id)}/status`).catch(() => null)
       const order = response?.ok ? await response.json() as { number: string, status: string } : null
       if (!order) {
         text.textContent = response?.status === 404 ? root.dataset.unknown ?? '' : root.dataset.still ?? ''
