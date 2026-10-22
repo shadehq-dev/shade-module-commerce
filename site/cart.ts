@@ -55,8 +55,8 @@ export function clearCart(): void {
   save([])
 }
 
-/** The visitor API's address, from the page's meta tag. */
-export const visitorApi = (): string => document.querySelector<HTMLMetaElement>('meta[name="shade-visitor-api"]')?.content ?? ''
+/** The user API's address, from the page's meta tag. */
+export const userApi = (): string => document.querySelector<HTMLMetaElement>('meta[name="shade-user-api"]')?.content ?? ''
 
 /** Euros in the page's language. */
 export const money = (cents: number, locale: string): string => new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'nl-NL', { style: 'currency', currency: 'EUR' }).format(cents / 100)

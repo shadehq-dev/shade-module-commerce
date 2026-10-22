@@ -3,8 +3,8 @@ import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, StockQuery, 
 import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, orderStatus, refundOrder, setStock, shippingCents, toShipCount, updateOrderStatus } from './service'
 
 /**
- * Thin: parse, call the service, return. Visitor routes (`auth: 'public'`) are served at
- * /api/v1/visitor/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service.
+ * Thin: parse, call the service, return. Public routes (`auth: 'public'`) are served at
+ * /api/v1/user/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service.
  */
 export const routes: PluginRoute[] = [
   // ─── visitors ───

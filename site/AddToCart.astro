@@ -1,7 +1,7 @@
 ---
 /**
  * Buying on a product page (the products' item template binds `variants`): the price, a choice of variant when
- * there are several, a stock signal from the visitor API (sold out disables the button), and the button.
+ * there are several, a stock signal from the user API (sold out disables the button), and the button.
  */
 import type { BlockComponentProps } from '@shadestack/plugin-sdk/site'
 import type { addToCartBlock } from '../shared/blocks'
@@ -45,7 +45,7 @@ const field = (name: string) => `add-${id}-${name}`
 )}
 
 <script>
-  import { addToCart, visitorApi } from './cart'
+  import { addToCart, userApi } from './cart'
 
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-add-to-cart-form]')) {
     const words = JSON.parse(form.dataset.words ?? '{}') as Record<string, string>
@@ -64,7 +64,7 @@ const field = (name: string) => `add-${id}-${name}`
       status.textContent = state === 'out_of_stock' ? words.soldOut ?? '' : state === 'low' ? words.low ?? '' : ''
     }
     select?.addEventListener('change', update)
-    fetch(`${visitorApi()}/api/v1/visitor/commerce/stock?skus=${encodeURIComponent(skus.join(','))}`)
+    fetch(`${userApi()}/api/v1/user/commerce/stock?skus=${encodeURIComponent(skus.join(','))}`)
       .then(response => response.ok ? response.json() as Promise<{ sku: string, availability: string }[]> : [])
       .then((levels) => {
         for (const level of levels) availability.set(level.sku, level.availability)
