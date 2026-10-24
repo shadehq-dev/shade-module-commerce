@@ -33,7 +33,7 @@ describe.skipIf(!TEST_DATABASE_URL)('relations loaded with depth', () => {
     db: test.db,
     actor,
     via: 'admin',
-    get storage(): never {
+    get files(): never {
       throw new Error('unused')
     },
     rebuild: { request: () => {}, flush: async () => {} },
