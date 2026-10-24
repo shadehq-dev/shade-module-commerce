@@ -128,7 +128,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       rebuild: { request: () => {}, flush: async () => {} },
       hooks: noopHooks,
       vault: createVault('a-test-secret-that-is-long-enough-to-use'),
-      publicUrl: 'https://admin.example.org',
+      apiUrl: 'https://admin.example.org',
       mail: { send: async message => void sent.push(message) },
       ...(provider ? { payments: provider.value } : {})
     }, 'commerce')
