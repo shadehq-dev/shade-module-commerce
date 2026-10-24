@@ -36,7 +36,7 @@ describe.skipIf(!TEST_DATABASE_URL)('relations loaded with depth', () => {
     get storage(): never {
       throw new Error('unused')
     },
-    deploy: { request: () => {}, flush: async () => {} },
+    rebuild: { request: () => {}, flush: async () => {} },
     hooks: noopHooks
   })
   const admin = () => ctx({ id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' })

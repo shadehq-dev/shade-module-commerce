@@ -81,7 +81,7 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
       get storage(): never {
         throw new Error('unused')
       },
-      deploy: { request: () => {}, flush: async () => {} },
+      rebuild: { request: () => {}, flush: async () => {} },
       hooks,
       vault: createVault('a-test-secret-that-is-long-enough-to-use')
     }
