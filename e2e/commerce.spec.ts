@@ -63,7 +63,7 @@ test('switching the shop off can send its product pages elsewhere', async ({ pag
   await page.request.post(`/api/collections/commerce-products/${product.id}/publish`, { data: {} })
   const pages = await (await page.request.get('/api/collections/website-pages?perPage=100')).json() as { items: { id: string, data: { templateFor: string | null } }[] }
   if (!pages.items.some(item => item.data.templateFor === 'commerce-products')) {
-    const template = (await (await page.request.post('/api/collections/website-pages', { data: { data: { title: 'Product', slug: `product-${Date.now()}`, templateFor: 'commerce-products', itemPath: 'shop', content: [] } } })).json() as { id: string }).id
+    const template = (await (await page.request.post('/api/collections/website-pages', { data: { data: { title: 'Product', slug: `product-${Date.now()}`, templateFor: 'commerce-products', itemPath: 'shop', content: { version: 2, nodes: [] } } } })).json() as { id: string }).id
     expect((await page.request.post(`/api/collections/website-pages/${template}/publish`, { data: {} })).ok()).toBe(true)
   }
 
