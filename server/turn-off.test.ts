@@ -63,7 +63,7 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     const mug = await createEntry(admin(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', priceCents: 1250 }] } })
     await publishEntry(admin(), 'commerce-products', mug.id, {})
-    const template = await createEntry(admin(), PAGES, { data: { title: 'Product', slug: 'sjabloon', templateFor: 'commerce-products', itemPath: 'winkel', content: [] } })
+    const template = await createEntry(admin(), PAGES, { data: { title: 'Product', slug: 'sjabloon', templateFor: 'commerce-products', itemPath: 'winkel', content: { version: 2, nodes: [] } } })
     await publishEntry(admin(), PAGES, template.id, {})
   })
   afterAll(async () => {

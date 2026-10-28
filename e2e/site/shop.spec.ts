@@ -14,6 +14,10 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('shade-consent', JSON.stringify({ asked: ['test-consent.embed'], granted: [], at: new Date().toISOString() })))
 })
 
+// Website pages are built from elements since editor plan C3 (Dimitri, 28 October 2026), and a plugin's blocks can't
+// stand on them until C4 and C5 give pages a way to show them. Kept, skipped, for then.
+test.skip(true, 'Plugin blocks are off website pages until editor plan C4 and C5')
+
 test('a customer buys from the shop and pays', async ({ page }) => {
   const { api, admin } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string, admin: { email: string, password: string } }
   // The product grid: prices from the products, a button for the single-variant mug.
