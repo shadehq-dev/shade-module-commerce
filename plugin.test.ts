@@ -8,7 +8,7 @@ describe('commerce manifest', () => {
     expect(() => validatePlugin(commerce)).not.toThrow()
   })
 
-  it('has its texts in English and Dutch: admin texts, labels of its blocks and collections, error messages', () => {
+  it('has its texts in English and Dutch: admin texts, labels of its collections, error messages', () => {
     expect(checkPluginTexts(commerce, fileURLToPath(new URL('.', import.meta.url)))).toEqual([])
   })
 })

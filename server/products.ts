@@ -2,7 +2,7 @@ import { actAsPlugin, itemPathsOf, listPublicEntries, type DataSource } from '@s
 
 /*
  * The products as a data source (decision 0005): what the product grid shows. A product's price lives in its
- * variants, so this source hands blocks a ready price (the lowest, "from" when variants differ) and the first
+ * variants, so this source hands pages a ready price (the lowest, "from" when variants differ) and the first
  * image, next to the title and description.
  */
 

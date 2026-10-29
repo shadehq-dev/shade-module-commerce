@@ -13,8 +13,8 @@ const text = (value: string) => ({ type: 'doc', content: [{ type: 'paragraph', c
 /**
  * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package, so its tables exist;
  * the plugin is on): its settings, payments with a test key (SHADE's tests run a local stand-in for Mollie), two
- * products with stock. Its shop blocks (the products, the cart, the order's state) are off website pages until editor
- * plan C4 and C5 (pages are built from elements).
+ * products with stock. Its shop blocks (the products, the cart, the order's state) were removed with SHADE's blocks
+ * (editor plan C9) and come back as starter components.
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
   await updatePaymentSettings(ctx, { provider: 'mollie', mollieApiKey: `test_${'e2e'.repeat(10)}` })

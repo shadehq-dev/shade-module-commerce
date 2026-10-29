@@ -1,7 +1,6 @@
 import { and, count, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { definePlugin } from '@shadestack/plugin-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions'
-import { commerceBlocks } from './shared/blocks'
 import { categories, products } from './shared/collections'
 import { SHIPPING_COUNTRIES } from './shared/schema'
 import {
@@ -17,7 +16,6 @@ import { routes } from './server/routes'
 import { onPaymentStatus, releaseExpiredReservations, uniqueSkus } from './server/service'
 
 export * from './shared/actions'
-export * from './shared/blocks'
 export * from './shared/collections'
 export * from './shared/schema'
 
@@ -120,8 +118,6 @@ export default definePlugin({
       ...(paid?.value ? [{ level: 'warn' as const, message: `${paid.value} paid order(s) are not marked shipped yet.` }] : [])
     ]
   },
-
-  blocks: { definitions: commerceBlocks },
 
   schedules: [
     { name: 'release-reservations', intervalMs: 60_000, run: async (ctx) => { await releaseExpiredReservations(ctx) } }
