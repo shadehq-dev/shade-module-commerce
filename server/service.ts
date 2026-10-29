@@ -58,7 +58,7 @@ export async function shopSettings(ctx: ServiceContext) {
       .sort((a, b) => a.fromGrams - b.fromGrams),
     freeShippingFromCents: number(values.freeShippingFromCents, 0),
     reservationMinutes: number(values.reservationMinutes, 30),
-    /** Slug of the page with the Order status block, where Mollie sends the customer back. */
+    /** Slug of the page that shows the order's status, where Mollie sends the customer back. */
     confirmationPath: typeof values.confirmationPath === 'string' && values.confirmationPath ? values.confirmationPath : 'bestelling',
     notify: (typeof values.notify === 'string' ? values.notify : '').split(/[\s,;]+/).filter(entry => address.safeParse(entry).success),
     /** Checkout needs the customer to accept the terms (decision 11). */
