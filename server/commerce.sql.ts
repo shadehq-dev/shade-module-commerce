@@ -102,3 +102,15 @@ export const commerceOrderNumbers = pgTable('commerce_order_numbers', {
   year: integer('year').primaryKey(),
   last: integer('last').notNull().default(0)
 })
+
+/**
+ * Visitors' carts (the shop's starter components, Dimitri, 29 October 2026: on the server, its id in the browser): what
+ * is in each, by SKU, never prices (those are read when shown and at checkout). Anonymous: no visitor's details. Removed
+ * when its order is placed, and by retention 30 days after its last change.
+ */
+export const commerceCarts = pgTable('commerce_carts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  lines: jsonb('lines').$type<{ sku: string, quantity: number }[]>().notNull().default([]),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+}, t => [index('commerce_carts_updated_idx').on(t.updatedAt)])
