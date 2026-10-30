@@ -148,3 +148,82 @@ export interface StockLevel {
   sku: string
   availability: 'in_stock' | 'low' | 'out_of_stock' | 'untracked'
 }
+
+// ─── the cart on the server, for the shop's starter components (Dimitri, 29 October 2026) ───────────────────────
+
+/** A cart's id as the browser keeps it; empty when it has none yet. */
+const CartId = z.union([z.literal(''), Id])
+
+/** Adding to a cart (a new one when `cart` is empty, unknown or ordered), or setting a line's quantity (0 removes it). */
+export const CartChangeInput = z.object({
+  cart: CartId.default(''),
+  sku: z.string().trim().min(1).max(64),
+  quantity: z.coerce.number().int().min(0).max(99).default(1)
+})
+export type CartChangeInput = z.infer<typeof CartChangeInput>
+
+/** What a cart is shown with: the page's language, and the delivery country and VAT number its totals depend on. */
+export const CartViewQuery = z.object({
+  cart: CartId.default(''),
+  locale: z.string().max(10).optional(),
+  country: z.enum(SHIPPING_COUNTRIES).default('NL'),
+  vatNumber: z.string().trim().max(20).optional()
+})
+
+/**
+ * The cart's form at checkout, as a page sends it (`callRoute` with a form, SHADE decision 0014): flat fields, the
+ * name as `fullName` (a form's control can't be called `name`), a ticked `consent` box as the terms, the honeypot.
+ */
+export const CartCheckoutInput = z.object({
+  cart: Id,
+  fullName: z.string().trim().min(1).max(120),
+  email: z.email().max(254),
+  line1: z.string().trim().min(1).max(200),
+  line2: z.string().trim().max(200).optional(),
+  postalCode: z.string().trim().min(1).max(20),
+  city: z.string().trim().min(1).max(100),
+  country: z.enum(SHIPPING_COUNTRIES, { message: 'The shop does not ship to this country' }),
+  isBusiness: z.boolean().optional(),
+  company: z.string().trim().max(200).optional(),
+  vatNumber: z.string().trim().max(20).optional(),
+  consent: ConsentText.optional(),
+  locale: z.string().regex(/^[a-z]{2}$/).optional(),
+  website: z.string().max(500).optional()
+})
+export type CartCheckoutInput = z.infer<typeof CartCheckoutInput>
+
+/** What a cart change answers: the cart's id (new or the same) and how many items it holds. */
+export const CartChangeAnswer = z.object({ id: z.string(), count: z.number() })
+
+/** What a page shows of a cart: its lines and totals written in the page's language, and what its form needs. */
+export const CartAnswer = z.object({
+  id: z.string(),
+  count: z.number(),
+  lines: z.array(z.object({ sku: z.string(), title: z.string(), quantity: z.number(), amount: z.string() })),
+  subtotal: z.string(),
+  shipping: z.string(),
+  total: z.string(),
+  vat: z.array(z.object({ rate: z.string(), amount: z.string() })),
+  reverseCharge: z.boolean(),
+  countries: z.array(z.object({ code: z.string(), name: z.string() })),
+  businessCustomers: z.boolean(),
+  requireTerms: z.boolean()
+})
+
+/**
+ * A product for its Add to cart: its variants, each with its price written out and whether it can be bought now;
+ * whether there is a choice to make, and else its one SKU and price.
+ */
+export const ProductAnswer = z.object({
+  title: z.string(),
+  choose: z.boolean(),
+  sku: z.string(),
+  price: z.string(),
+  variants: z.array(z.object({ sku: z.string(), label: z.string(), price: z.string(), available: z.boolean(), low: z.boolean() }))
+})
+
+/** What checking out a cart answers: the order and where to pay. */
+export const CartCheckoutAnswer = z.object({ order: z.string(), number: z.string(), pay: z.url() })
+
+/** An order's number and status, for the order page. */
+export const OrderStatusAnswer = z.object({ number: z.string(), status: z.string() })

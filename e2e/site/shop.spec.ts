@@ -4,9 +4,11 @@ import { expectAccessible } from '@shadestack/e2e/a11y'
 import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
 
 /*
- * The shop on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's content (SHADE's
- * e2e/plugin-config.ts). Payments go to SHADE's local stand-in for Mollie. Run with `pnpm test:site` after building
- * SHADE.
+ * The shop's starter components on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's
+ * content (SHADE's e2e/plugin-config.ts): the website plugin's site seed put each starter on a page of its own
+ * (/commerce-product-grid, /commerce-cart, /commerce-order-status), and this plugin's seed the products' pages at
+ * /winkel/<slug> with Add to cart. The cart is on the server, its id kept in the browser. Payments go to SHADE's local
+ * stand-in for Mollie. Run with `pnpm test:site` after building SHADE.
  */
 
 // SHADE's site tests switch a consent banner on; this visitor has chosen already.
@@ -14,51 +16,54 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('shade-consent', JSON.stringify({ asked: ['test-consent.embed'], granted: [], at: new Date().toISOString() })))
 })
 
-// The plugin's blocks were removed with SHADE's blocks (editor plan C9, 29 October 2026); the step after C9 brings
-// them back as starter components the plugin gives the website editor. Kept, skipped, for then.
-test.skip(true, 'The plugin blocks come back as starter components after editor plan C9')
-
 test('a customer buys from the shop and pays', async ({ page }) => {
   const { api, admin } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { api: string, admin: { email: string, password: string } }
-  // The product grid: prices from the products, a button for the single-variant mug.
-  await page.goto('/winkel')
-  const mug = page.locator('.product-grid__item').filter({ hasText: 'Mok' })
+  // The product grid: prices from the products, each linking to its own page.
+  await page.goto('/commerce-product-grid')
+  const mug = page.getByRole('listitem').filter({ hasText: 'Mok' })
   await expect(mug).toContainText('€ 12,50')
-  await expect(page.locator('.product-grid__item').filter({ hasText: 'Poster' })).toContainText('vanaf € 15,00')
-  await mug.getByRole('button', { name: 'In winkelwagen' }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Poster' })).toContainText('vanaf € 15,00')
+  await expectAccessible(page)
+  await mug.getByRole('link', { name: 'Mok' }).click()
 
-  // The poster's own page (the products' template) lets you choose a size.
-  await page.locator('.product-grid__item').filter({ hasText: 'Poster' }).getByRole('link', { name: 'Bekijken' }).click()
-  await expect(page).toHaveURL(/\/winkel\/poster$/)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Poster')
-  await page.getByLabel('Kies').selectOption('POS-L')
-  await expect(page.locator('.add-to-cart__price')).toHaveText('€ 25,00 incl. btw')
+  // The mug's own page: one variant, its price, and into the cart.
+  await expect(page).toHaveURL(/\/winkel\/mok$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mok')
+  await expect(page.getByText('€ 12,50')).toBeVisible()
   await page.getByRole('button', { name: 'In winkelwagen' }).click()
-  await expect(page.getByText('Toegevoegd.')).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('Toegevoegd.')
+
+  // The poster's page lets you choose a size; the same cart, kept by its id in the browser.
+  await page.goto('/winkel/poster')
+  await page.getByLabel('Kies').selectOption('POS-L')
+  await page.getByRole('button', { name: 'In winkelwagen' }).click()
+  await expect(page.getByRole('status')).toContainText('Toegevoegd.')
+  const cartId = await page.evaluate(() => localStorage.getItem('shade.kept.cart'))
+  expect(cartId).toMatch(/^"[0-9a-f-]{36}"$/)
 
   // The cart, at today's prices with shipping, then the delivery details and on to "Mollie".
-  await page.goto('/winkelwagen')
-  const cart = page.locator('[data-cart]')
-  await expect(cart.locator('tr[data-sku]')).toHaveCount(2)
-  await expect(cart).toContainText('€ 42,45')
+  await page.goto('/commerce-cart')
+  const table = page.getByRole('table', { name: 'Je winkelwagen' })
+  await expect(table.locator('tbody tr')).toHaveCount(2)
+  await expect(table).toContainText('€ 42,45')
   // Prices include VAT: everything here is at 21%, shipping too (decision 0018): 4245 × 21 / 121 = 737.
-  await expect(cart.getByRole('row', { name: /Waarvan btw 21%/ })).toContainText('€ 7,37')
+  await expect(table.getByRole('row', { name: /Waarvan btw 21%/ })).toContainText('€ 7,37')
   // The filled cart meets WCAG 2.1 AA (decision 0016), like SHADE's own pages.
   await expectAccessible(page)
-  await cart.getByLabel('Naam', { exact: true }).fill('Ann de Vries')
-  await cart.getByLabel('E-mail').fill('ann@example.test')
-  await cart.getByLabel('Straat en huisnummer').fill('Voorbeeldstraat 1')
-  await cart.getByLabel('Postcode').fill('1011 AB')
-  await cart.getByLabel('Plaats').fill('Amsterdam')
-  await cart.getByLabel('Ik ga akkoord met de algemene voorwaarden.').check()
-  await cart.getByRole('button', { name: 'Afrekenen' }).click()
+  await page.getByLabel('Naam', { exact: true }).fill('Ann de Vries')
+  await page.getByLabel('E-mail').fill('ann@example.test')
+  await page.getByLabel('Straat en huisnummer').fill('Voorbeeldstraat 1')
+  await page.getByLabel('Postcode').fill('1011 AB')
+  await page.getByLabel('Plaats').fill('Amsterdam')
+  await page.getByLabel('Ik ga akkoord met de algemene voorwaarden.').check()
+  await page.getByRole('button', { name: 'Afrekenen' }).click()
   await expect(page.getByText('Te betalen: € 42.45')).toBeVisible()
   await page.getByRole('button', { name: 'Betalen' }).click()
 
-  // Back on the order page: paid, and the cart is empty.
-  await expect(page).toHaveURL(/\/bestelling\?order=/)
-  await expect(page.locator('[data-order-status]')).toContainText('Bedankt, je bestelling is betaald.')
-  expect(await page.evaluate(() => localStorage.getItem('shade-cart'))).toBeNull()
+  // Back on the order page: paid (it checks again while the payment is processed), and the cart is gone.
+  await expect(page).toHaveURL(/\/commerce-order-status\?order=/)
+  await expect(page.getByRole('status')).toContainText('Bedankt, je bestelling is betaald.', { timeout: 15_000 })
+  expect(await page.evaluate(() => localStorage.getItem('shade.kept.cart'))).toBe('""')
 
   // In the admin: one paid order, and the mug's stock went down.
   await page.goto(`${api}/login`)
@@ -74,13 +79,18 @@ test('a customer buys from the shop and pays', async ({ page }) => {
 
 test('the cart adds the weight surcharge once the parcel is heavy enough (decision 0018)', async ({ page }) => {
   // A large poster weighs 2 kg; from 5 kg the shop adds € 3,00 to the € 4,95 shipping.
-  await page.goto('/winkelwagen')
-  await page.evaluate(() => localStorage.setItem('shade-cart', JSON.stringify([{ sku: 'POS-L', quantity: 2 }])))
-  await page.reload()
-  const shipping = page.locator('[data-cart]').getByRole('row', { name: /Verzending/ })
+  await page.goto('/winkel/poster')
+  await page.getByLabel('Kies').selectOption('POS-L')
+  await page.getByLabel('Aantal').fill('2')
+  await page.getByRole('button', { name: 'In winkelwagen' }).click()
+  await expect(page.getByRole('status')).toContainText('Toegevoegd.')
+  await page.goto('/commerce-cart')
+  const shipping = page.getByRole('row', { name: /Verzending/ })
   await expect(shipping).toContainText('€ 4,95')
-  await page.locator('[data-cart]').getByLabel('Aantal van Poster — Groot').fill('3')
-  await page.locator('[data-cart]').getByLabel('Aantal van Poster — Groot').press('Tab')
+  await page.getByLabel('Aantal').fill('3')
+  await page.getByLabel('Aantal').press('Tab')
   await expect(shipping).toContainText('€ 7,95')
-  await page.evaluate(() => localStorage.removeItem('shade-cart'))
+  // Removed, the cart is empty.
+  await page.getByRole('button', { name: 'Weghalen' }).click()
+  await expect(page.getByText('Je winkelwagen is leeg.')).toBeVisible()
 })

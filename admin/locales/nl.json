@@ -100,6 +100,8 @@
       "weightCents": "Extra (centen)"
     },
     "retention": {
+      "carts": "Winkelwagens",
+      "cartsHelp": "Wat bezoekers in een winkelwagen deden en daar lieten staan. Een winkelwagen bevat geen persoonsgegevens en verdwijnt zodra de bestelling is geplaatst.",
       "orders": "Bestellingen",
       "ordersHelp": "Bestellingen horen bij de administratie: de wet vraagt ze zeven jaar te bewaren.",
       "unpaidOrders": "Nooit betaalde bestellingen",

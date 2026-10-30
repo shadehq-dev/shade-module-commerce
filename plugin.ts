@@ -8,11 +8,13 @@ import {
   commerceOrderNumbers,
   commerceOrders,
   commerceReservations,
-  commerceStock
+  commerceStock,
+  commerceCarts
 } from './server/commerce.sql'
 import { collectionTables } from './server/collections.generated.sql'
 import { productsSource } from './server/products'
 import { routes } from './server/routes'
+import { STARTERS } from './server/starters'
 import { onPaymentStatus, releaseExpiredReservations, uniqueSkus } from './server/service'
 
 export * from './shared/actions'
@@ -82,13 +84,17 @@ export default definePlugin({
   publishChecks: { 'commerce-products': uniqueSkus },
 
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers, commerceCarts },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
   },
 
   server: { routes },
+
+  // The shop's starter components for the website editor (SHADE decision 0009): Product grid, Add to cart, Cart and
+  // Order status, only while the website plugin is installed and on; another frontend calls the same routes.
+  contributes: { website: { starters: STARTERS } },
   payments: { onStatus: (ctx, payment) => onPaymentStatus(ctx, payment) },
 
   admin: {
@@ -126,6 +132,15 @@ export default definePlugin({
   // Orders are bookkeeping records: Dutch law keeps them seven years (decision 0018). Lines and reservations go
   // with their order.
   retention: [
+    // A cart holds nothing personal; one nobody changed for 30 days is left behind (the shop's starter components).
+    {
+      key: 'carts',
+      label: 'commerce.retention.carts',
+      help: 'commerce.retention.cartsHelp',
+      defaultDays: 30,
+      minDays: 1,
+      purge: async (db, before) => (await db.delete(commerceCarts).where(lt(commerceCarts.updatedAt, before)).returning({ id: commerceCarts.id })).length
+    },
     {
       key: 'orders',
       label: 'commerce.retention.orders',

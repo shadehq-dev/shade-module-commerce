@@ -1,0 +1,144 @@
+import { eq } from 'drizzle-orm'
+import { actAsPlugin, listPublicEntries, normalizeUuid, notFound, parseInput, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { CartChangeInput, CartCheckoutInput, CartViewQuery, SHIPPING_COUNTRIES, type CheckoutResult } from '../shared/schema'
+import { chargeOrder, isReverseCharge, normalizeVatNumber } from '../shared/eu-vat'
+import { shippingFor } from '../shared/vat'
+import { commerceCarts } from './commerce.sql'
+import { checkout, getStockLevels, publishedVariants, shopSettings } from './service'
+
+/*
+ * The cart on the server (the shop's starter components, Dimitri, 29 October 2026): the browser keeps only the cart's
+ * id (an island's kept state), the cart holds SKUs and quantities, and prices, totals and VAT are worked out here when
+ * it is shown and again at checkout, in the visitor's language. Stock is held at checkout, as before. **Public**: a
+ * cart's id is an unguessable uuid and a cart holds nothing personal; the routes are rate limited.
+ */
+
+/** The most lines one cart holds, and of one SKU. */
+export const MAX_CART_LINES = 50
+const MAX_QUANTITY = 99
+
+type Line = { sku: string, quantity: number }
+
+/** The cart with this id, or null for an empty, unknown or removed one. */
+async function readCart(db: DbOrTx, id: string): Promise<{ id: string, lines: Line[] } | null> {
+  const key = id ? normalizeUuid(id) : null
+  if (!key) return null
+  const [row] = await db.select({ id: commerceCarts.id, lines: commerceCarts.lines }).from(commerceCarts).where(eq(commerceCarts.id, key))
+  return row ?? null
+}
+
+const countOf = (lines: readonly Line[]) => lines.reduce((sum, line) => sum + line.quantity, 0)
+
+/**
+ * Adds to a cart (`add`) or sets a line's quantity (0 removes it), making a new cart when the visitor has none (or one
+ * that is gone). Only SKUs for sale (VALIDATION otherwise); at most 99 of one, and 50 lines.
+ */
+export async function changeCart(ctx: ServiceContext, raw: unknown, add: boolean): Promise<{ id: string, count: number }> {
+  const input = parseInput(CartChangeInput, raw)
+  if (input.quantity > 0 && !(await publishedVariants(ctx.db, [input.sku])).has(input.sku)) {
+    throw validation('Invalid input', [{ path: 'sku', message: `"${input.sku}" is not for sale` }])
+  }
+  const current = await readCart(ctx.db, input.cart)
+  const before = current?.lines.find(line => line.sku === input.sku)?.quantity ?? 0
+  const quantity = Math.min(MAX_QUANTITY, add ? before + input.quantity : input.quantity)
+  // A line keeps its place; a new one goes last, and one set to 0 goes.
+  const lines = before
+    ? current!.lines.flatMap(line => (line.sku !== input.sku ? [line] : quantity > 0 ? [{ sku: line.sku, quantity }] : []))
+    : [...(current?.lines ?? []), ...(quantity > 0 ? [{ sku: input.sku, quantity }] : [])]
+  if (lines.length > MAX_CART_LINES) throw validation('Invalid input', [{ path: 'sku', message: `A cart holds at most ${MAX_CART_LINES} products` }])
+  if (current) {
+    await ctx.db.update(commerceCarts).set({ lines, updatedAt: new Date() }).where(eq(commerceCarts.id, current.id))
+    return { id: current.id, count: countOf(lines) }
+  }
+  const [created] = await ctx.db.insert(commerceCarts).values({ lines }).returning({ id: commerceCarts.id })
+  return { id: created!.id, count: countOf(lines) }
+}
+
+/** The page's language as `Intl` writes money and countries: Dutch for Dutch (and by default), English otherwise. */
+const languageOf = (locale: string | undefined) => (!locale || locale.startsWith('nl') ? 'nl-NL' : locale.startsWith('en') ? 'en-GB' : locale)
+const money = (cents: number, language: string) => new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR' }).format(cents / 100)
+
+/**
+ * A cart as a page shows it, in its language: each line (products no longer for sale left out) with its amount, and the
+ * totals with shipping and the VAT in them for the delivery country and VAT number given, as checkout will charge
+ * them (decision 0018); the countries the shop ships to, and whether it asks for business details and the terms.
+ */
+export async function viewCart(ctx: ServiceContext, raw: unknown) {
+  const query = parseInput(CartViewQuery, raw)
+  const language = languageOf(query.locale)
+  const settings = await shopSettings(ctx)
+  const cart = await readCart(ctx.db, query.cart)
+  const variants = await publishedVariants(ctx.db, (cart?.lines ?? []).map(line => line.sku))
+  const lines = (cart?.lines ?? []).flatMap(line => (variants.has(line.sku) ? [{ ...line, variant: variants.get(line.sku)! }] : []))
+  const grossSubtotal = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
+  const vatNumber = query.vatNumber ? normalizeVatNumber(query.vatNumber) : undefined
+  const reverseCharge = isReverseCharge(settings, query.country, vatNumber)
+  const shipping = lines.length ? shippingFor(grossSubtotal, settings, query.country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)) : 0
+  const charged = chargeOrder(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatRate: line.variant.vatRate })), shipping, { country: query.country, oss: settings.oss, reverseCharge })
+  const countries = new Intl.DisplayNames([language], { type: 'region' })
+  const free = language.startsWith('nl') ? 'gratis' : 'free'
+  return {
+    id: cart?.id ?? '',
+    count: countOf(lines),
+    lines: lines.map((line, at) => ({ sku: line.sku, title: line.variant.title, quantity: line.quantity, amount: money(charged.lines[at]!.totalCents, language) })),
+    subtotal: money(charged.subtotalCents, language),
+    shipping: charged.shippingCents ? money(charged.shippingCents, language) : free,
+    total: money(charged.totalCents, language),
+    vat: charged.vat.map(line => ({ rate: `${String(line.rate).replace('.', language.startsWith('nl') ? ',' : '.')}%`, amount: money(line.vatCents, language) })),
+    reverseCharge: charged.reverseCharge,
+    countries: SHIPPING_COUNTRIES.map(code => ({ code, name: countries.of(code) ?? code })),
+    businessCustomers: settings.businessCustomers,
+    requireTerms: settings.requireTerms
+  }
+}
+
+/** A published product by its slug, for its Add to cart: each variant with its price and whether it can be bought now. */
+export async function productForCart(ctx: ServiceContext, raw: { slug?: unknown, locale?: unknown }) {
+  const slug = typeof raw.slug === 'string' ? raw.slug.slice(0, 200) : ''
+  const locale = typeof raw.locale === 'string' ? raw.locale.slice(0, 10) : undefined
+  const found = slug
+    ? (await listPublicEntries(actAsPlugin(ctx), 'commerce-products', { where: { slug: { eq: slug } }, perPage: 1, ...(locale ? { locale } : {}) })).items[0]
+    : undefined
+  if (!found) throw notFound('Product not found')
+  const data = found.data as { title?: string, variants?: { sku?: string, label?: string | null, priceCents?: number }[] }
+  const variants = (data.variants ?? []).filter((variant): variant is { sku: string, label?: string | null, priceCents: number } => typeof variant.sku === 'string' && typeof variant.priceCents === 'number')
+  const levels = new Map((await getStockLevels(ctx, variants.map(variant => variant.sku))).map(level => [level.sku, level.availability]))
+  const language = languageOf(locale)
+  const first = variants[0]
+  return {
+    title: data.title ?? '',
+    choose: variants.length > 1,
+    sku: first?.sku ?? '',
+    price: first ? money(first.priceCents, language) : '',
+    variants: variants.map(variant => ({
+      sku: variant.sku,
+      label: variant.label ?? '',
+      price: money(variant.priceCents, language),
+      available: levels.get(variant.sku) !== 'out_of_stock',
+      low: levels.get(variant.sku) === 'low'
+    }))
+  }
+}
+
+/**
+ * Checks out a cart with its form (`CartCheckoutInput`), as `checkout` does with lines: the same prices, VAT, stock
+ * reservation and payment; the cart is removed once its order is placed. A filled-in honeypot or an empty cart is
+ * refused (VALIDATION). Idempotent by the request's key.
+ */
+export async function checkoutCart(ctx: ServiceContext, raw: unknown, meta: { idempotencyKey: string }): Promise<{ order: string, number: string, pay: string }> {
+  const input = parseInput(CartCheckoutInput, raw)
+  if (input.website) throw validation('Invalid input', [{ path: 'website', message: 'Leave this field empty' }])
+  const cart = await readCart(ctx.db, input.cart)
+  if (!cart?.lines.length) throw validation('Invalid input', [{ path: 'cart', message: 'The cart is empty' }])
+  const result: CheckoutResult = await checkout(ctx, {
+    lines: cart.lines,
+    email: input.email,
+    name: input.fullName,
+    shippingAddress: { line1: input.line1, ...(input.line2 ? { line2: input.line2 } : {}), postalCode: input.postalCode, city: input.city, country: input.country },
+    ...(input.locale ? { locale: input.locale } : {}),
+    ...(input.consent ? { terms: input.consent } : {}),
+    ...(input.isBusiness && input.company && input.vatNumber ? { business: { company: input.company, vatNumber: input.vatNumber } } : {})
+  }, meta)
+  await ctx.db.delete(commerceCarts).where(eq(commerceCarts.id, cart.id))
+  return { order: result.orderId, number: result.orderNumber, pay: result.checkoutUrl }
+}

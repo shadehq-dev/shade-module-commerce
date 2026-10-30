@@ -1,10 +1,13 @@
 import { parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, StockQuery, UpdateOrderStatusInput } from '../shared/schema'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, CheckoutInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, StockQuery, UpdateOrderStatusInput } from '../shared/schema'
+import { changeCart, checkoutCart, productForCart, viewCart } from './cart'
 import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, orderStatus, refundOrder, setStock, shippingCents, toShipCount, updateOrderStatus } from './service'
 
 /**
  * Thin: parse, call the service, return. Public routes (`auth: 'public'`) are served at
- * /api/v1/user/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service.
+ * /api/v1/user/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service. The
+ * routes the shop's starter components call (the cart on the server, a product's variants, an order's status) say
+ * what they answer (SHADE decision 0014): SHADE sends only that.
  */
 export const routes: PluginRoute[] = [
   // ─── visitors ───
@@ -34,6 +37,67 @@ export const routes: PluginRoute[] = [
     auth: 'public',
     rateLimit: { limit: 120, windowMs: 60_000, key: 'ip' },
     handler: async (ctx, request) => ({ lines: await cartLines(ctx, parseInput(StockQuery, request.query).skus), ...await shippingCents(ctx) })
+  },
+  // ─── the cart on the server, for the shop's starter components ───
+  {
+    method: 'GET',
+    path: '/cart/view',
+    auth: 'public',
+    rateLimit: { limit: 240, windowMs: 60_000, key: 'ip' },
+    doc: { summary: 'A cart with its lines and totals in the page\'s language, for a delivery country and VAT number', query: CartViewQuery },
+    answer: CartAnswer,
+    handler: (ctx, request) => viewCart(ctx, request.query)
+  },
+  {
+    method: 'POST',
+    path: '/cart/add',
+    auth: 'public',
+    rateLimit: { limit: 60, windowMs: 60_000, key: 'ip' },
+    doc: { summary: 'Adds to a cart (a new one when there is none yet)', body: CartChangeInput },
+    answer: CartChangeAnswer,
+    handler: (ctx, request) => changeCart(ctx, request.body, true)
+  },
+  {
+    method: 'POST',
+    path: '/cart/set',
+    auth: 'public',
+    rateLimit: { limit: 120, windowMs: 60_000, key: 'ip' },
+    doc: { summary: 'Sets how many of a product a cart holds (0 removes it)', body: CartChangeInput },
+    answer: CartChangeAnswer,
+    handler: (ctx, request) => changeCart(ctx, request.body, false)
+  },
+  {
+    method: 'POST',
+    path: '/cart/checkout',
+    auth: 'public',
+    idempotent: true,
+    rateLimit: { limit: 10, windowMs: 60_000, key: 'ip' },
+    doc: { summary: 'Places the order of a cart and gives the address to pay at', body: CartCheckoutInput },
+    answer: CartCheckoutAnswer,
+    handler: (ctx, request) => {
+      const key = request.headers['idempotency-key']
+      if (!key) throw validation('Idempotency-Key header is required')
+      return checkoutCart(ctx, request.body, { idempotencyKey: key })
+    }
+  },
+  {
+    method: 'GET',
+    path: '/product',
+    auth: 'public',
+    rateLimit: { limit: 240, windowMs: 60_000, key: 'ip' },
+    doc: { summary: 'A product\'s variants with their prices and whether they can be bought now' },
+    answer: ProductAnswer,
+    handler: (ctx, request) => productForCart(ctx, request.query)
+  },
+  {
+    // The order page asks this until the payment is through (its id in the address, so a page's call can send it).
+    method: 'GET',
+    path: '/order-status',
+    auth: 'public',
+    rateLimit: { limit: 60, windowMs: 60_000, key: 'ip' },
+    doc: { summary: 'An order\'s number and status' },
+    answer: OrderStatusAnswer,
+    handler: (ctx, request) => orderStatus(ctx, typeof request.query.order === 'string' ? request.query.order : '')
   },
   {
     // The confirmation page polls this until the payment is through.
