@@ -36,7 +36,24 @@ export default definePlugin({
   // What it may do (SHADE decision 0008): its public routes, releasing expired reservations on a schedule, payment
   // through the payments provider, order confirmations by email and the orders' personal data. Payments and email are
   // set up before it can be switched on.
-  capabilities: { http: {}, schedule: {}, payments: {}, email: {}, personalData: {} },
+  capabilities: {
+    http: {},
+    schedule: {},
+    payments: {},
+    email: {},
+    personalData: {},
+    // Its order events for other systems (decision 0010 point 20; Dimitri, 31 October 2026): optional, so a shop
+    // without a bookkeeping or warehouse link skips it, and sends nothing.
+    webhooks: {
+      need: 'optional',
+      events: {
+        'order.created': 'A customer placed an order and went to pay (not paid yet)',
+        'order.paid': 'An order was paid',
+        'order.cancelled': 'An order was cancelled, or its payment failed or expired',
+        'order.refunded': 'An order was refunded, in part or in full'
+      }
+    }
+  },
 
   settings: {
     fields: [
