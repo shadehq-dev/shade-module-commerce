@@ -256,6 +256,23 @@ async function saveStock(sku: string, onHand: number) {
                 <span>{{ t('commerce.orders.refunded') }}</span><span>{{ money(selected.refundedCents) }}</span>
               </li>
             </ul>
+            <section v-if="selected.invoices.length" class="flex flex-col gap-1" data-testid="commerce-invoices">
+              <h3 class="text-sm font-medium">
+                {{ t('commerce.orders.invoices') }}
+              </h3>
+              <ul class="flex flex-col gap-1">
+                <li v-for="invoice in selected.invoices" :key="invoice.id" class="flex items-center justify-between gap-2">
+                  <a
+                    :href="`/api/plugins/commerce/orders/${selected.id}/invoices/${invoice.id}`"
+                    class="text-primary"
+                    download
+                  >
+                    {{ t(invoice.kind === 'credit' ? 'commerce.orders.creditInvoice' : 'commerce.orders.invoice', { number: invoice.number }) }}
+                  </a>
+                  <span class="text-muted">{{ money(invoice.totalCents) }} · {{ dateTime(invoice.createdAt) }}</span>
+                </li>
+              </ul>
+            </section>
             <div v-if="can('commerce.orders.manage')" class="flex flex-wrap gap-2">
               <UButton
                 v-if="selected.status === 'paid'"

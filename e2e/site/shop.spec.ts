@@ -71,8 +71,13 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   await page.getByLabel('Password').fill(admin.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).not.toHaveURL(/\/login/)
-  const orders = await (await page.request.get(`${api}/api/plugins/commerce/orders`)).json() as { items: { status: string, totalCents: number }[] }
-  expect(orders.items).toMatchObject([{ status: 'paid', totalCents: 4245, terms: { text: 'Ik ga akkoord met de algemene voorwaarden.' } }])
+  const orders = await (await page.request.get(`${api}/api/plugins/commerce/orders`)).json() as { items: { id: string, status: string, totalCents: number, invoices: { id: string, number: string }[] }[] }
+  expect(orders.items).toMatchObject([{ status: 'paid', totalCents: 4245, terms: { text: 'Ik ga akkoord met de algemene voorwaarden.' }, invoices: [{ kind: 'invoice', totalCents: 4245 }] }])
+  // Its invoice, made when it was paid, is a PDF the team downloads (the shop's private files).
+  const invoice = await page.request.get(`${api}/api/plugins/commerce/orders/${orders.items[0]!.id}/invoices/${orders.items[0]!.invoices[0]!.id}`)
+  expect(invoice.headers()['content-type']).toBe('application/pdf')
+  expect(invoice.headers()['content-disposition']).toBe(`attachment; filename="${orders.items[0]!.invoices[0]!.number}.pdf"`)
+  expect((await invoice.body()).subarray(0, 8).toString()).toBe('%PDF-1.4')
   const stock = await (await page.request.get(`${api}/api/plugins/commerce/stock-levels`)).json() as { sku: string, onHand: number }[]
   expect(stock.find(row => row.sku === 'MOK')?.onHand).toBe(4)
 })

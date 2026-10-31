@@ -104,6 +104,8 @@ export const Order = z.object({
   /** Paid after its reservation lapsed while stock ran out: check before shipping. */
   oversold: z.boolean(),
   lines: z.array(OrderLine),
+  /** Its invoice once paid, and a credit invoice for each refund, oldest first (`GET /orders/:id/invoices/:invoice`). */
+  invoices: z.array(z.object({ id: Id, number: z.string(), kind: z.enum(['invoice', 'credit']), totalCents: z.number().int(), createdAt: Timestamp })),
   /** The payment in the payments service. */
   paymentId: Id.nullable(),
   /** Mollie's id of the payment (`tr_…`), to look it up in the Mollie dashboard. */

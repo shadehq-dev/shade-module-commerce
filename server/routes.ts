@@ -1,6 +1,7 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
 import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, CheckoutInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, StockQuery, UpdateOrderStatusInput } from '../shared/schema'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart'
+import { invoiceFile } from './invoices'
 import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, orderStatus, refundOrder, setStock, shippingCents, toShipCount, updateOrderStatus } from './service'
 
 /**
@@ -126,6 +127,15 @@ export const routes: PluginRoute[] = [
     method: 'POST',
     path: '/orders/:id/refund',
     handler: (ctx, request) => refundOrder(ctx, request.params.id ?? '', parseInput(RefundInput, request.body))
+  },
+  {
+    // An order's invoice or credit invoice, as a PDF to download (the shop's private files, decision 0010 point 21).
+    method: 'GET',
+    path: '/orders/:id/invoices/:invoice',
+    handler: async (ctx, request) => {
+      const { number, kind, pdf } = await invoiceFile(ctx, request.params.id ?? '', request.params.invoice ?? '')
+      return new Response(new Blob([pdf as Uint8Array<ArrayBuffer>]), { headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="${kind === 'credit' ? 'credit-' : ''}${number}.pdf"` } })
+    }
   },
   { method: 'GET', path: '/stock-levels', handler: ctx => listStock(ctx) },
   {

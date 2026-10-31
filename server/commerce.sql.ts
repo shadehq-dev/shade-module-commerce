@@ -114,3 +114,35 @@ export const commerceCarts = pgTable('commerce_carts', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 }, t => [index('commerce_carts_updated_idx').on(t.updatedAt)])
+
+export const invoiceKindEnum = pgEnum('commerce_invoice_kind', ['invoice', 'credit'])
+
+/**
+ * The shop's invoices (Dimitri, 31 October 2026): one when an order is paid, and a credit invoice for each refund, in
+ * one unbroken series per year (`commerce_invoice_numbers`), so orders never paid leave no gaps. Each is a PDF in the
+ * shop's private files (`fileKey`, SHADE decision 0010 point 21), sent to the customer and downloaded by the team. A
+ * bookkeeping record like its order: it goes with the order (seven years), never on a person's request.
+ */
+export const commerceInvoices = pgTable('commerce_invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  number: text('number').notNull().unique(),
+  kind: invoiceKindEnum('kind').notNull(),
+  orderId: uuid('order_id').notNull().references(() => commerceOrders.id, { onDelete: 'cascade' }),
+  /** A credit invoice's original invoice number (a refunded order was paid, so it has one); null for an invoice. */
+  credits: text('credits'),
+  /** Including VAT; negative for a credit invoice. */
+  totalCents: integer('total_cents').notNull(),
+  vatCents: integer('vat_cents').notNull(),
+  /** Its PDF in the shop's private files. */
+  fileKey: text('file_key').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, t => [
+  index('commerce_invoices_order_idx').on(t.orderId, t.createdAt),
+  check('commerce_invoices_credits_check', sql`(${t.kind} = 'credit') = (${t.credits} is not null)`)
+])
+
+/** The last invoice number of each year: invoices are numbered `2026-0001`, `2026-0002`… without gaps. */
+export const commerceInvoiceNumbers = pgTable('commerce_invoice_numbers', {
+  year: integer('year').primaryKey(),
+  last: integer('last').notNull().default(0)
+})

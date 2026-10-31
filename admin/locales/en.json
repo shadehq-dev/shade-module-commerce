@@ -42,7 +42,10 @@
       "payment": "Mollie payment",
       "refundReason": "Reason (optional, the customer sees it)",
       "reverseCharge": "VAT reverse-charged: {company}, VAT number {vatNumber}",
-      "vatCountry": "VAT of {country} (One-Stop-Shop)"
+      "vatCountry": "VAT of {country} (One-Stop-Shop)",
+      "invoices": "Invoices",
+      "invoice": "Invoice {number}",
+      "creditInvoice": "Credit invoice {number}"
     },
     "stock": {
       "intro": "How many of each product are in stock. Only products with “Track stock” on a variant are listed; reserved units are held for orders being paid.",
@@ -97,7 +100,13 @@
       "shippingWeightsHelp": "Extra shipping for heavier parcels: from this weight (in grams, e.g. 5000 for 5 kg) this much is added (in cents). The heaviest band the parcel reaches counts. Weights are set per product variant. Free shipping still applies.",
       "addShippingWeight": "Add a weight band",
       "fromGrams": "From (grams)",
-      "weightCents": "Extra (cents)"
+      "weightCents": "Extra (cents)",
+      "invoiceSeller": "Your business on invoices",
+      "invoiceSellerHelp": "Its name, then its address, one per line, as it should stand on invoices. Empty: the site's name.",
+      "kvkNumber": "KvK number",
+      "kvkNumberHelp": "Your Chamber of Commerce number, shown on invoices.",
+      "sellerVatNumber": "VAT number",
+      "sellerVatNumberHelp": "Your own VAT number, shown on invoices, such as NL123456789B01."
     },
     "retention": {
       "carts": "Carts",
@@ -109,7 +118,8 @@
     },
     "privacy": {
       "orders": "Orders",
-      "ordersKept": "Kept: orders are bookkeeping records, which the law requires keeping for seven years. They are deleted after that."
+      "ordersKept": "Kept: orders are bookkeeping records, which the law requires keeping for seven years. They are deleted after that.",
+      "invoices": "Invoices"
     },
     "countries": {
       "NL": "Netherlands",

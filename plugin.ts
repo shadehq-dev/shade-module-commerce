@@ -9,7 +9,9 @@ import {
   commerceOrders,
   commerceReservations,
   commerceStock,
-  commerceCarts
+  commerceCarts,
+  commerceInvoiceNumbers,
+  commerceInvoices
 } from './server/commerce.sql'
 import { collectionTables } from './server/collections.generated.sql'
 import { productsSource } from './server/products'
@@ -44,6 +46,8 @@ export default definePlugin({
     personalData: {},
     // The order status page hears when its order changes (decision 0010 point 24): only "ask again", nothing leaves.
     live: {},
+    // Its invoices' PDFs (decision 0010 point 21; Dimitri, 31 October 2026): kept with their orders, seven years.
+    files: { maxBytes: 5 * 1024 * 1024 * 1024, data: { purpose: 'commerce.privacy.invoices', personal: 'person', retention: 'orders' } },
     // Its order events for other systems (decision 0010 point 20; Dimitri, 31 October 2026): optional, so a shop
     // without a bookkeeping or warehouse link skips it, and sends nothing.
     webhooks: {
@@ -93,7 +97,11 @@ export default definePlugin({
       { kind: 'textarea', name: 'notify', label: 'commerce.settings.notify', help: 'commerce.settings.notifyHelp', maxLength: 1000 },
       { kind: 'toggle', name: 'oss', label: 'commerce.settings.oss', help: 'commerce.settings.ossHelp', defaultValue: false },
       { kind: 'toggle', name: 'businessCustomers', label: 'commerce.settings.businessCustomers', help: 'commerce.settings.businessCustomersHelp', defaultValue: false },
-      { kind: 'toggle', name: 'requireTerms', label: 'commerce.settings.requireTerms', help: 'commerce.settings.requireTermsHelp', defaultValue: false }
+      { kind: 'toggle', name: 'requireTerms', label: 'commerce.settings.requireTerms', help: 'commerce.settings.requireTermsHelp', defaultValue: false },
+      // Who sells, on the invoices (a Dutch invoice names the seller's address, KvK and VAT numbers).
+      { kind: 'textarea', name: 'invoiceSeller', label: 'commerce.settings.invoiceSeller', help: 'commerce.settings.invoiceSellerHelp', maxLength: 500 },
+      { kind: 'text', name: 'kvkNumber', label: 'commerce.settings.kvkNumber', help: 'commerce.settings.kvkNumberHelp', maxLength: 20 },
+      { kind: 'text', name: 'sellerVatNumber', label: 'commerce.settings.sellerVatNumber', help: 'commerce.settings.sellerVatNumberHelp', maxLength: 20 }
     ]
   },
 
@@ -103,7 +111,7 @@ export default definePlugin({
   publishChecks: { 'commerce-products': uniqueSkus },
 
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers, commerceCarts },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers, commerceCarts, commerceInvoices, commerceInvoiceNumbers },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
@@ -191,6 +199,16 @@ export default definePlugin({
       keepReason: 'commerce.privacy.ordersKept',
       find: async (ctx, email) => (await ctx.db.select().from(commerceOrders).where(sql`lower(${commerceOrders.email}) = ${email}`))
         .map(row => ({ number: row.number, status: row.status, name: row.name, email: row.email, shippingAddress: row.shippingAddress, totalCents: row.totalCents, vat: row.vat, terms: row.terms, createdAt: row.createdAt.toISOString(), paidAt: row.paidAt?.toISOString() ?? null }))
+    },
+    // Their invoices (the shop's private files): bookkeeping records too, kept with their orders.
+    {
+      key: 'files',
+      label: 'commerce.privacy.invoices',
+      keepReason: 'commerce.privacy.ordersKept',
+      find: async (ctx, email) => (await ctx.db.select({ number: commerceInvoices.number, kind: commerceInvoices.kind, order: commerceOrders.number, totalCents: commerceInvoices.totalCents, createdAt: commerceInvoices.createdAt })
+        .from(commerceInvoices).innerJoin(commerceOrders, eq(commerceOrders.id, commerceInvoices.orderId))
+        .where(sql`lower(${commerceOrders.email}) = ${email}`).orderBy(commerceInvoices.number))
+        .map(row => ({ ...row, createdAt: row.createdAt.toISOString() }))
     }
   ]
 })
