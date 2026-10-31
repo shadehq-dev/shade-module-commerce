@@ -8,12 +8,10 @@ import { PAGES, websiteCollections } from 'shade-plugin-website/collections'
 import { websiteRedirects } from 'shade-plugin-website/tables'
 import {
   createEntry,
-  createRedirect,
   getPluginBackup,
   getPluginImpact,
-  listPublicPages,
-  listPublicRedirects,
   publishEntry,
+  readPluginModel,
   refreshPluginSwitch,
   setPluginEnabled,
   tables,
@@ -31,6 +29,7 @@ import {
   createVault,
   loadPlugins,
   noopHooks,
+  pluginContext,
   registerCollectionActions,
   registerCollections,
   resetPermissions,
@@ -88,8 +87,9 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
   }
 
   const deleteRedirectsFrom = (from: string) => test.db.delete(websiteRedirects).where(eq(websiteRedirects.fromPath, from))
-  const paths = async () => (await listPublicPages(admin()) as { path: string }[]).map(page => page.path)
-  const redirects = async () => (await listPublicRedirects(admin()) as { from: string, to: string, status: number }[]).map(redirect => `${redirect.from} → ${redirect.to} (${redirect.status})`).sort()
+  // The site's pages and redirects as the read API serves them, under the website plugin's prefix (decision 0013).
+  const paths = async () => (await readPluginModel(admin(), '/website/pages') as { path: string }[]).map(page => page.path)
+  const redirects = async () => (await readPluginModel(admin(), '/website/redirects') as { from: string, to: string, status: number }[]).map(redirect => `${redirect.from} → ${redirect.to} (${redirect.status})`).sort()
 
   it('redirects its item pages while it is off, and takes the redirects away when it is back', async () => {
     expect(await paths()).toEqual(expect.arrayContaining(['/winkel/mok', '/en/winkel/mok']))
@@ -113,7 +113,9 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
 
   it('points a redirect at the item page again when the plugin is back', async () => {
     // An old address of the shop leads to the product page.
-    await createRedirect(admin(), { from: '/oude-mok', to: '/winkel/mok', status: 301 })
+    // As the editor adds one: through the website plugin's own route.
+    const add = website.server!.routes.find(route => route.method === 'POST' && route.path === '/redirects')!
+    await add.handler(pluginContext(admin(), 'website'), { params: {}, query: {}, body: { from: '/oude-mok', to: '/winkel/mok', status: 301 }, headers: {}, ip: null })
     await turnOffPlugin(admin(), 'commerce', { confirm: 'commerce', redirectItemsTo: '/' })
     // While it is off, the old address leads home (no chain through the product page).
     expect(await redirects()).toContain('/oude-mok → / (301)')
