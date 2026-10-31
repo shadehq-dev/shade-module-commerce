@@ -414,8 +414,8 @@ const orderStatus = {
   name: 'commerce-order-status',
   label: { en: 'Order status', nl: 'Status van de bestelling' },
   description: {
-    en: 'Where customers come back after paying: whether their order is paid, checked again by itself while the payment is processed.',
-    nl: 'Waar klanten terugkomen na het betalen: of hun bestelling betaald is, vanzelf opnieuw nagekeken zolang de betaling bezig is.'
+    en: 'Where customers come back after paying: whether their order is paid, shown as soon as the payment comes in.',
+    nl: 'Waar klanten terugkomen na het betalen: of hun bestelling betaald is, te zien zodra de betaling binnenkomt.'
   },
   component: {
     tree: {
@@ -445,8 +445,9 @@ const orderStatus = {
           query: { order: path('state', 'order') },
           result: 'status',
           status: 'loading',
-          // Payment providers often confirm a few seconds after the customer is back: ask again while it is processed.
-          repeat: { every: 3, while: op('==', path('state', 'status', 'status'), lit('pending')) }
+          // Payment providers often confirm a few seconds after the customer is back: ask again as soon as the shop says
+          // the order changed (live, decision 0010 point 24), and every 30 seconds in case the page missed it.
+          repeat: { every: 30, while: op('==', path('state', 'status', 'status'), lit('pending')), live: true }
         }))])]
       }]
     },
