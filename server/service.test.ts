@@ -48,6 +48,8 @@ const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amst
 describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   let test: TestDatabase
   let sent: Parameters<EmailDriver['send']>[0][]
+  /** The channels of the messages between containers: live updates (decision 0010 point 24). */
+  let published: string[]
   let provider: ReturnType<typeof fakeProvider>
 
   /** A payment provider in memory: tests set what "Mollie" reports. */
@@ -109,6 +111,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   })
   beforeEach(async () => {
     sent = []
+    published = []
     provider = fakeProvider()
     await test.db.delete(commerceReservations)
     await test.db.delete(commerceOrderLines)
@@ -132,6 +135,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       vault: createVault('a-test-secret-that-is-long-enough-to-use'),
       apiUrl: 'https://admin.example.org',
       mail: { send: async message => void sent.push(message) },
+      messages: { publish: async channel => void published.push(channel), subscribe: async () => async () => {} },
       ...(provider ? { payments: provider.value } : {})
     }, 'commerce')
   }
@@ -204,6 +208,24 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(sent[4]!.data).toMatchObject({ id: cancelled.orderId, status: 'failed' })
     await test.db.delete(tables.webhookEndpoints)
     await test.db.delete(tables.pluginCapabilities)
+  })
+
+  it('tells the pages that show an order\'s status when it changes, once it is saved (live, decision 0010 point 24)', async () => {
+    const { orderId } = await order([{ sku: 'MOK', quantity: 1 }])
+    expect(published).toEqual([])
+    await report(orderId, 'paid')
+    expect(published).toEqual([`live:commerce:order:${orderId}`])
+    // A report that changes nothing tells no one.
+    await report(orderId, 'paid')
+    expect(published).toHaveLength(1)
+    await refundOrder(ctx(), orderId, {})
+    const lapsed = await order([{ sku: 'MOK', quantity: 1 }])
+    await releaseExpiredReservations(ctx(), new Date(Date.now() + 31 * 60_000))
+    expect(published).toEqual([`live:commerce:order:${orderId}`, `live:commerce:order:${orderId}`, `live:commerce:order:${lapsed.orderId}`])
+    // The status route names that topic for the page that asks with the order's id.
+    const route = commerce.server!.routes!.find(entry => entry.path === '/order-status')!
+    expect(route.live!({ params: {}, query: { order: orderId.toUpperCase() }, body: undefined, headers: {}, ip: null })).toBe(`order:${orderId}`)
+    expect(route.live!({ params: {}, query: { order: 'not-an-id' }, body: undefined, headers: {}, ip: null })).toBeNull()
   })
 
   it('takes the stock when paid, once, and emails the customer and the shop', async () => {

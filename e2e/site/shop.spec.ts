@@ -58,7 +58,7 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   await page.getByLabel('Ik ga akkoord met de algemene voorwaarden.').check()
   await page.getByRole('button', { name: 'Afrekenen' }).click()
   await expect(page.getByText('Te betalen: € 42.45')).toBeVisible()
-  await page.getByRole('button', { name: 'Betalen' }).click()
+  await page.getByRole('button', { name: 'Betalen', exact: true }).click()
 
   // Back on the order page: paid (it checks again while the payment is processed), and the cart is gone.
   await expect(page).toHaveURL(/\/commerce-order-status\?order=/)
@@ -75,6 +75,29 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   expect(orders.items).toMatchObject([{ status: 'paid', totalCents: 4245, terms: { text: 'Ik ga akkoord met de algemene voorwaarden.' } }])
   const stock = await (await page.request.get(`${api}/api/plugins/commerce/stock-levels`)).json() as { sku: string, onHand: number }[]
   expect(stock.find(row => row.sku === 'MOK')?.onHand).toBe(4)
+})
+
+test('the order page shows the payment as soon as it comes in, after the customer is back (live, decision 0010 point 24)', async ({ page }) => {
+  await page.goto('/winkel/poster')
+  await page.getByLabel('Kies').selectOption('POS-L')
+  await page.getByRole('button', { name: 'In winkelwagen' }).click()
+  await expect(page.getByRole('status')).toContainText('Toegevoegd.')
+  await page.goto('/commerce-cart')
+  await page.getByLabel('Naam', { exact: true }).fill('Bo de Wit')
+  await page.getByLabel('E-mail').fill('bo@example.test')
+  await page.getByLabel('Straat en huisnummer').fill('Voorbeeldstraat 2')
+  await page.getByLabel('Postcode').fill('1011 AB')
+  await page.getByLabel('Plaats').fill('Amsterdam')
+  await page.getByLabel('Ik ga akkoord met de algemene voorwaarden.').check()
+  await page.getByRole('button', { name: 'Afrekenen' }).click()
+  // The bank confirms two seconds after the customer is back (the fake Mollie's second button).
+  const stream = page.waitForRequest(request => request.url().includes('/order-status') && (request.headers().accept ?? '').includes('text/event-stream'))
+  await page.getByRole('button', { name: 'Betalen, later bevestigd' }).click()
+  await expect(page).toHaveURL(/\/commerce-order-status\?order=/)
+  await expect(page.getByRole('status')).toContainText('Je betaling wordt verwerkt…')
+  await stream
+  // Well before the page's own check every 30 seconds: the shop said the order changed.
+  await expect(page.getByRole('status')).toContainText('Bedankt, je bestelling is betaald.', { timeout: 10_000 })
 })
 
 test('the cart adds the weight surcharge once the parcel is heavy enough (decision 0018)', async ({ page }) => {

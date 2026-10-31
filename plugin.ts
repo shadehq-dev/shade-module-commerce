@@ -42,6 +42,8 @@ export default definePlugin({
     payments: {},
     email: {},
     personalData: {},
+    // The order status page hears when its order changes (decision 0010 point 24): only "ask again", nothing leaves.
+    live: {},
     // Its order events for other systems (decision 0010 point 20; Dimitri, 31 October 2026): optional, so a shop
     // without a bookkeeping or warehouse link skips it, and sends nothing.
     webhooks: {

@@ -1,4 +1,4 @@
-import { parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
+import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
 import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, CheckoutInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, StockQuery, UpdateOrderStatusInput } from '../shared/schema'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart'
 import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, orderStatus, refundOrder, setStock, shippingCents, toShipCount, updateOrderStatus } from './service'
@@ -90,13 +90,18 @@ export const routes: PluginRoute[] = [
     handler: (ctx, request) => productForCart(ctx, request.query)
   },
   {
-    // The order page asks this until the payment is through (its id in the address, so a page's call can send it).
+    // The order page asks this until the payment is through (its id in the address, so a page's call can send it), and
+    // again as soon as the order changes (decision 0010 point 24): whoever has the unguessable id may read it.
     method: 'GET',
     path: '/order-status',
     auth: 'public',
     rateLimit: { limit: 60, windowMs: 60_000, key: 'ip' },
     doc: { summary: 'An order\'s number and status' },
     answer: OrderStatusAnswer,
+    live: (request) => {
+      const id = normalizeUuid(typeof request.query.order === 'string' ? request.query.order : '')
+      return id ? `order:${id}` : null
+    },
     handler: (ctx, request) => orderStatus(ctx, typeof request.query.order === 'string' ? request.query.order : '')
   },
   {

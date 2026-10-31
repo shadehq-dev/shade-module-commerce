@@ -19,6 +19,7 @@ import {
   recordAudit,
   refundPayment,
   sendEmail,
+  sendLiveUpdate,
   sendWebhookEvent,
   toIso,
   toIsoOrNull,
@@ -136,6 +137,14 @@ export const uniqueSkus: PublishCheck = async (tx, entry) => {
 
 /** The shop's webhook events (`webhooks` in plugin.ts). */
 type OrderEvent = 'order.created' | 'order.paid' | 'order.cancelled' | 'order.refunded'
+
+/**
+ * Tells the pages that show this order's status (the Order status starter) that it changed, so they ask again at once
+ * (decision 0010 point 24): after the change committed, never inside its transaction.
+ */
+async function orderChanged(ctx: ServiceContext, id: string): Promise<void> {
+  await sendLiveUpdate(ctx, `order:${id}`)
+}
 
 /**
  * Sends an order event (decision 0010 point 20), in the transaction `tx` of the change it is about, so it goes out
@@ -337,6 +346,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       await releaseReservations(tx, order.id, now)
       if (failed) await sendOrderEvent(ctx, tx, 'order.cancelled', failed)
     })
+    await orderChanged(ctx, order.id)
     throw error
   }
 }
@@ -400,6 +410,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
   if (!key) return
   let paidOrder: OrderRow | null = null
   let paidAfterCancel = false
+  let changed = false
   await ctx.db.transaction(async (tx) => {
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, key)).for('update')
     if (!order) return
@@ -421,15 +432,18 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
       }
       const [updated] = await tx.update(commerceOrders).set({ status: 'paid', paidAt: now, oversold }).where(eq(commerceOrders.id, order.id)).returning()
       paidOrder = updated ?? null
+      changed = true
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} paid${paidAfterCancel ? ' after it was cancelled' : ''}${oversold ? ' (oversold: check stock)' : ''}` })
       if (updated) await sendOrderEvent(ctx, tx, 'order.paid', updated, { paidAfterCancel, oversold })
     } else if (['failed', 'canceled', 'expired'].includes(payment.status) && order.status === 'pending') {
       const [ended] = await tx.update(commerceOrders).set({ status: payment.status === 'expired' ? 'expired' : 'failed' }).where(eq(commerceOrders.id, order.id)).returning()
+      changed = true
       await releaseReservations(tx, order.id, now)
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Payment of order ${order.number} ${payment.status}` })
       if (ended) await sendOrderEvent(ctx, tx, 'order.cancelled', ended)
     }
   })
+  if (changed) await orderChanged(ctx, key)
   if (paidOrder) await notifyPaid(ctx, await toOrder(ctx.db, paidOrder), { paidAfterCancel })
 }
 
@@ -529,15 +543,17 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
   const due = await ctx.db.select({ id: commerceOrders.id }).from(commerceOrders).where(and(eq(commerceOrders.status, 'pending'), lt(commerceOrders.expiresAt, now)))
   let released = 0
   for (const { id } of due) {
-    await ctx.db.transaction(async (tx) => {
+    const ended = await ctx.db.transaction(async (tx) => {
       const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, id)).for('update')
-      if (order?.status !== 'pending') return
+      if (order?.status !== 'pending') return false
       await releaseReservations(tx, id, now)
       const [expired] = await tx.update(commerceOrders).set({ status: 'expired' }).where(eq(commerceOrders.id, id)).returning()
       await recordAudit(tx, ctx, { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: `Order ${order.number} expired unpaid; its stock was released` })
       if (expired) await sendOrderEvent(ctx, tx, 'order.cancelled', expired)
       released++
+      return true
     })
+    if (ended) await orderChanged(ctx, id)
   }
   return { released }
 }
@@ -604,6 +620,7 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
     if (status === 'cancelled') await sendOrderEvent(ctx, tx, 'order.cancelled', row!)
     return row!
   })
+  await orderChanged(ctx, updated.id)
   // So the customer can no longer pay it (where Mollie allows it; otherwise a late payment makes it paid again).
   if (status === 'cancelled' && updated.paymentId) await cancelPayment(ctx, updated.paymentId)
   const order = await toOrder(ctx.db, updated)
@@ -636,6 +653,7 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
     await sendOrderEvent(ctx, tx, 'order.refunded', result[0]!, { amountCents })
     return result
   })
+  await orderChanged(ctx, row!.id)
   return toOrder(ctx.db, row!)
 }
 
