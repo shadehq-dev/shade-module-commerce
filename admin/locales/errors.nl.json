@@ -12,5 +12,7 @@
   "The shop does not ship to this country": "De winkel verzendt niet naar dit land",
   "This SKU is used twice in this product": "Deze SKU staat twee keer in dit product",
   "This checkout did not go through. Please start again.": "Dit afrekenen is niet gelukt. Begin opnieuw.",
-  "This is not a VAT number of the delivery country": "Dit is geen btw-nummer van het land van levering"
+  "This is not a VAT number of the delivery country": "Dit is geen btw-nummer van het land van levering",
+  "Invoice not found": "Factuur niet gevonden",
+  "The invoice's file is no longer kept": "Het bestand van de factuur wordt niet meer bewaard"
 }

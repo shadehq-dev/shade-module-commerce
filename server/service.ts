@@ -32,6 +32,7 @@ import {
 } from '@shadestack/plugin-sdk/server'
 import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus, type StockLevel } from '../shared/schema'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
+import { invoiceAttachment, invoicesOf, issueCredit, issueInvoice, type IssuedInvoice, type Seller } from './invoices'
 import { shippingFor, toVatRate, totalVat, type VatRate, type WeightBand } from '../shared/vat'
 import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from '../shared/eu-vat'
 import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql'
@@ -69,7 +70,13 @@ export async function shopSettings(ctx: ServiceContext) {
     /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0018). */
     oss: values.oss === true,
     /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0018). */
-    businessCustomers: values.businessCustomers === true
+    businessCustomers: values.businessCustomers === true,
+    /** Who sells, on the invoices: name and address lines, KvK and VAT numbers. */
+    seller: {
+      lines: (typeof values.invoiceSeller === 'string' ? values.invoiceSeller : '').split('\n').map(line => line.trim()).filter(Boolean),
+      kvkNumber: typeof values.kvkNumber === 'string' ? values.kvkNumber.trim() : '',
+      vatNumber: typeof values.sellerVatNumber === 'string' ? values.sellerVatNumber.trim() : ''
+    } satisfies Seller
   }
 }
 
@@ -201,6 +208,7 @@ async function toOrder(db: DbOrTx, row: OrderRow): Promise<Order> {
     refundedCents: row.refundedCents,
     oversold: row.oversold,
     lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
+    invoices: await invoicesOf(db, row.id),
     paymentId: row.paymentId,
     providerPaymentId: payment?.providerPaymentId ?? null,
     createdAt: toIso(row.createdAt),
@@ -411,6 +419,8 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
   let paidOrder: OrderRow | null = null
   let paidAfterCancel = false
   let changed = false
+  let invoice: IssuedInvoice | null = null
+  const { seller } = await shopSettings(ctx)
   await ctx.db.transaction(async (tx) => {
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, key)).for('update')
     if (!order) return
@@ -433,6 +443,8 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
       const [updated] = await tx.update(commerceOrders).set({ status: 'paid', paidAt: now, oversold }).where(eq(commerceOrders.id, order.id)).returning()
       paidOrder = updated ?? null
       changed = true
+      // Its invoice, numbered now: an order never paid gets none, so the series has no gaps.
+      if (updated) invoice = await issueInvoice(ctx, tx, updated, seller, now)
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} paid${paidAfterCancel ? ' after it was cancelled' : ''}${oversold ? ' (oversold: check stock)' : ''}` })
       if (updated) await sendOrderEvent(ctx, tx, 'order.paid', updated, { paidAfterCancel, oversold })
     } else if (['failed', 'canceled', 'expired'].includes(payment.status) && order.status === 'pending') {
@@ -444,7 +456,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
     }
   })
   if (changed) await orderChanged(ctx, key)
-  if (paidOrder) await notifyPaid(ctx, await toOrder(ctx.db, paidOrder), { paidAfterCancel })
+  if (paidOrder) await notifyPaid(ctx, await toOrder(ctx.db, paidOrder), { paidAfterCancel, invoice })
 }
 
 const money = (cents: number, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cents / 100)
@@ -468,7 +480,7 @@ function totalsText(order: Order, dutch: boolean, locale: string): string[] {
  * The customer's confirmation and the shop's notification. Failures are logged; the order stays paid.
  * `paidAfterCancel`: the shop's email asks to ship or refund an order that was cancelled before it was paid.
  */
-async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfterCancel?: boolean } = {}): Promise<void> {
+async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfterCancel?: boolean, invoice?: IssuedInvoice | null } = {}): Promise<void> {
   try {
     const [site, settings, [row]] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx), ctx.db.select({ locale: commerceOrders.locale }).from(commerceOrders).where(eq(commerceOrders.id, order.id))])
     const dutch = (row?.locale ?? site.languages.default).startsWith('nl')
@@ -479,8 +491,14 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
       to: [order.email],
       // Capped like every subject (a long site name would otherwise make the mail invalid).
       subject: (dutch ? `Je bestelling ${order.number} bij ${site.siteName}` : `Your order ${order.number} at ${site.siteName}`).slice(0, 200),
-      text: [dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '', dutch ? 'Bedankt voor je bestelling. We hebben je betaling ontvangen.' : 'Thank you for your order. We received your payment.', '', ...lines, '', ...totals].join('\n'),
-      ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
+      text: [
+        dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '',
+        dutch ? 'Bedankt voor je bestelling. We hebben je betaling ontvangen.' : 'Thank you for your order. We received your payment.', '',
+        ...lines, '', ...totals,
+        ...(options.invoice ? ['', dutch ? `Je factuur ${options.invoice.row.number} zit in de bijlage.` : `Your invoice ${options.invoice.row.number} is attached.`] : [])
+      ].join('\n'),
+      ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {}),
+      ...(options.invoice ? { attachments: [invoiceAttachment(options.invoice, dutch)] } : {})
     }, 'commerce')
     // The shop's notification, in each recipient's own language (decision 0018).
     for (const { language, to } of await languageGroups(ctx.db, settings.notify)) {
@@ -506,6 +524,28 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
     }
   } catch (error) {
     console.error(`[commerce] the emails for order ${order.number} could not be sent`, error)
+  }
+}
+
+/** The customer's email with the credit invoice of a refund. Failures are logged: the refund itself went through. */
+async function notifyRefunded(ctx: ServiceContext, order: Order, orderLocale: string | null, credit: IssuedInvoice): Promise<void> {
+  try {
+    const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
+    const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
+    const amount = money(-credit.row.totalCents, dutch ? 'nl-NL' : 'en-GB')
+    await sendEmail(ctx, {
+      to: [order.email],
+      subject: (dutch ? `Terugbetaling van bestelling ${order.number} bij ${site.siteName}` : `Refund of order ${order.number} at ${site.siteName}`).slice(0, 200),
+      text: [
+        dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '',
+        dutch ? `We betalen ${amount} terug van bestelling ${order.number}, op de rekening waarmee je betaalde.` : `We are refunding ${amount} of order ${order.number}, to the account you paid with.`, '',
+        dutch ? `De creditfactuur ${credit.row.number} zit in de bijlage.` : `The credit invoice ${credit.row.number} is attached.`
+      ].join('\n'),
+      ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {}),
+      attachments: [invoiceAttachment(credit, dutch)]
+    }, 'commerce')
+  } catch (error) {
+    console.error(`[commerce] the refund email for order ${order.number} could not be sent`, error)
   }
 }
 
@@ -637,6 +677,8 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
 export async function refundOrder(ctx: ServiceContext, id: string, input: z.input<typeof RefundInput>): Promise<Order> {
   assertCan(ctx.actor, 'commerce.orders.manage')
   const parsed = parseInput(RefundInput, input)
+  const { seller } = await shopSettings(ctx)
+  let credit: IssuedInvoice | null = null
   const [row] = await ctx.db.transaction(async (tx) => {
     const order = await orderRow(tx, id, { lock: true })
     if (!['paid', 'fulfilled'].includes(order.status) || !order.paymentId) throw conflict('Only paid orders can be refunded')
@@ -651,10 +693,14 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
     }).where(eq(commerceOrders.id, order.id)).returning()
     await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order.id, summary: `Refunded ${amountCents} cents of order ${order.number}`, ...(parsed.reason ? { meta: { reason: parsed.reason } } : {}) })
     await sendOrderEvent(ctx, tx, 'order.refunded', result[0]!, { amountCents })
+    // Its credit invoice, naming the order's invoice (Dimitri, 31 October 2026).
+    credit = await issueCredit(ctx, tx, result[0]!, amountCents, seller)
     return result
   })
   await orderChanged(ctx, row!.id)
-  return toOrder(ctx.db, row!)
+  const order = await toOrder(ctx.db, row!)
+  if (credit) await notifyRefunded(ctx, order, row!.locale, credit)
+  return order
 }
 
 /** Every tracked SKU of the published products with its stock. Permission `commerce.orders.read`. */

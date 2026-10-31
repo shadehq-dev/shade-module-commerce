@@ -42,7 +42,10 @@
       "payment": "Mollie-betaling",
       "refundReason": "Reden (optioneel, de klant ziet die)",
       "reverseCharge": "Btw verlegd: {company}, btw-nummer {vatNumber}",
-      "vatCountry": "Btw van {country} (One-Stop-Shop)"
+      "vatCountry": "Btw van {country} (One-Stop-Shop)",
+      "invoices": "Facturen",
+      "invoice": "Factuur {number}",
+      "creditInvoice": "Creditfactuur {number}"
     },
     "stock": {
       "intro": "Hoeveel er van elk product op voorraad is. Alleen producten met „Voorraad bijhouden” bij een variant staan hier; gereserveerde stuks zijn voor bestellingen die worden betaald.",
@@ -97,7 +100,13 @@
       "shippingWeightsHelp": "Extra verzendkosten voor zwaardere pakketten: vanaf dit gewicht (in grammen, bijv. 5000 voor 5 kg) komt dit bedrag erbij (in centen). De zwaarste schijf die het pakket haalt telt. Het gewicht staat per productvariant. Gratis verzending blijft gelden.",
       "addShippingWeight": "Gewichtsschijf toevoegen",
       "fromGrams": "Vanaf (grammen)",
-      "weightCents": "Extra (centen)"
+      "weightCents": "Extra (centen)",
+      "invoiceSeller": "Je bedrijf op facturen",
+      "invoiceSellerHelp": "De naam, dan het adres, één per regel, zoals het op facturen moet staan. Leeg: de naam van de site.",
+      "kvkNumber": "KvK-nummer",
+      "kvkNumberHelp": "Je nummer bij de Kamer van Koophandel, op facturen.",
+      "sellerVatNumber": "Btw-nummer",
+      "sellerVatNumberHelp": "Je eigen btw-nummer, op facturen, zoals NL123456789B01."
     },
     "retention": {
       "carts": "Winkelwagens",
@@ -109,7 +118,8 @@
     },
     "privacy": {
       "orders": "Bestellingen",
-      "ordersKept": "Bewaard: bestellingen horen bij de administratie, die de wet zeven jaar laat bewaren. Daarna worden ze verwijderd."
+      "ordersKept": "Bewaard: bestellingen horen bij de administratie, die de wet zeven jaar laat bewaren. Daarna worden ze verwijderd.",
+      "invoices": "Facturen"
     },
     "countries": {
       "NL": "Nederland",
