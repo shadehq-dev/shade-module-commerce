@@ -182,6 +182,30 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(await stock()).toMatchObject({ onHand: 1, reserved: 1 })
   })
 
+  it('tells other systems about its orders: placed, paid, cancelled, refunded (webhooks, decision 0010 point 20)', async () => {
+    await test.db.delete(tables.webhookEndpoints)
+    const vault = createVault('a-test-secret-that-is-long-enough-to-use')
+    await test.db.insert(tables.webhookEndpoints).values({ url: 'https://books.example/in', events: ['commerce.order.created', 'commerce.order.paid', 'commerce.order.cancelled', 'commerce.order.refunded'], secretSealed: vault.seal('whsec_c2VjcmV0') })
+    const events = async () => (await test.db.select().from(tables.webhookDeliveries).orderBy(tables.webhookDeliveries.createdAt)).map(row => ({ event: row.event, data: row.payload as Record<string, unknown> }))
+    // Optional and off until an admin switches it on: nothing is sent.
+    await order([{ sku: 'MOK', quantity: 1 }])
+    expect(await events()).toEqual([])
+    await test.db.insert(tables.pluginCapabilities).values({ plugin: 'commerce', capability: 'webhooks', state: 'active', params: {} })
+    const { orderId } = await order([{ sku: 'MOK', quantity: 1 }])
+    await report(orderId, 'paid')
+    await refundOrder(ctx(), orderId, { amountCents: 500 })
+    const cancelled = await order([{ sku: 'MOK', quantity: 1 }])
+    await report(cancelled.orderId, 'canceled')
+    const sent = await events()
+    expect(sent.map(entry => entry.event)).toEqual(['commerce.order.created', 'commerce.order.paid', 'commerce.order.refunded', 'commerce.order.created', 'commerce.order.cancelled'])
+    // What a bookkeeping or warehouse system needs: who, where, what and the money.
+    expect(sent[1]!.data).toMatchObject({ id: orderId, status: 'paid', email: 'ann@example.org', name: 'Ann de Vries', currency: 'EUR', totalCents: expect.any(Number), lines: [{ sku: 'MOK', quantity: 1 }], paidAfterCancel: false })
+    expect(sent[2]!.data).toMatchObject({ id: orderId, amountCents: 500, refundedCents: 500 })
+    expect(sent[4]!.data).toMatchObject({ id: cancelled.orderId, status: 'failed' })
+    await test.db.delete(tables.webhookEndpoints)
+    await test.db.delete(tables.pluginCapabilities)
+  })
+
   it('takes the stock when paid, once, and emails the customer and the shop', async () => {
     const { orderId } = await order([{ sku: 'MOK', quantity: 2 }])
     await report(orderId, 'paid')
