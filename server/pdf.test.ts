@@ -6,7 +6,7 @@ const text = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes)
 
 describe('the PDF writer (invoices)', () => {
   it('writes a valid PDF 1.4: each object where the cross-reference table says, and the table where startxref says', () => {
-    const doc = new PdfDocument({ title: 'Factuur 2026-0001', author: 'Voorbeeld', createdAt: new Date('2026-10-31T12:00:00Z') })
+    const doc = new PdfDocument({ title: 'Factuur 2026-0001', author: 'Werf', createdAt: new Date('2026-10-31T12:00:00Z') })
     doc.text(50, 60, 'Factuur', { font: 'bold', size: 20 })
     doc.addPage().text(50, 60, 'Pagina 2').line(50, 70, 545, 70).rect(50, 80, 100, 20, [0.9, 0.9, 0.9])
     const file = text(doc.toBytes())
@@ -25,7 +25,7 @@ describe('the PDF writer (invoices)', () => {
     // Each stream's length is its content's.
     for (const match of file.matchAll(/<< \/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/g)) expect(match[2]!.length).toBe(Number(match[1]))
     expect(file).toContain('/Count 2')
-    expect(file).toContain('/Title (Factuur 2026-0001) /Author (Voorbeeld) /Producer (SHADE) /CreationDate (D:20261031120000Z)')
+    expect(file).toContain('/Title (Factuur 2026-0001) /Author (Werf) /Producer (SHADE) /CreationDate (D:20261031120000Z)')
   })
 
   it('writes € and Dutch letters in WinAnsi, escapes what a string can\'t hold, and puts the rest as ?', () => {

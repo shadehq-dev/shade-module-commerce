@@ -91,10 +91,10 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     setPluginSwitch(['commerce'], ['commerce'])
     await test.db.insert(tables.settings).values({
       id: 1,
-      values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
+      values: { siteName: 'Werf', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
     })
-    await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
-    await test.db.insert(tables.plugins).values({ name: 'commerce', enabled: true, settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } })
+    await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Werf', fromAddress: 'winkel@werf.test', smtp: { host: 'smtp.werf.test', port: 587, secure: false, username: '' } })
+    await test.db.insert(tables.plugins).values({ name: 'commerce', enabled: true, settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test' } })
     // Two products: a mug with tracked stock (no rate set: standard 21% VAT), a poster in two sizes without, at 9%.
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
     await publishEntry(ctx(), 'commerce-products', mug.id, {})
@@ -230,7 +230,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   })
 
   it('makes an invoice when an order is paid, numbered without gaps, attached to the customer\'s email, and a credit invoice for a refund', async () => {
-    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test', invoiceSeller: 'Voorbeeld B.V.\nVoorbeeldstraat 1\n1011 AB Amsterdam', kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' } }).where(eq(tables.plugins.name, 'commerce'))
+    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test', invoiceSeller: 'Werf B.V.\nVoorbeeldstraat 1\n1011 AB Amsterdam', kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' } }).where(eq(tables.plugins.name, 'commerce'))
     const pdfText = (content: string) => new TextDecoder('latin1').decode(Uint8Array.from(atob(content), char => char.charCodeAt(0)))
     // An order never paid gets no invoice; the next one paid gets the next number.
     const unpaid = await order([{ sku: 'MOK', quantity: 1 }])
@@ -253,7 +253,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(mail.attachments).toMatchObject([{ filename: `factuur-${first}.pdf`, contentType: 'application/pdf' }])
     const pdf = pdfText(mail.attachments![0]!.content)
     expect(pdf.startsWith('%PDF-1.4')).toBe(true)
-    for (const text of ['(Factuur)', `(${first})`, '(Voorbeeld B.V.)', '(KvK 12345678)', '(Btw-nummer NL123456789B01)', '(Ann de Vries)', '(Mok)', '(Verzending)', '(21%)', '(Totaal)']) expect(pdf).toContain(text)
+    for (const text of ['(Factuur)', `(${first})`, '(Werf B.V.)', '(KvK 12345678)', '(Btw-nummer NL123456789B01)', '(Ann de Vries)', '(Mok)', '(Verzending)', '(21%)', '(Totaal)']) expect(pdf).toContain(text)
     // Kept in the shop's private files; the team downloads it, with orders.read.
     const listed = (await listOrders(ctx(), {})).items.find(item => item.id === orderId)!
     expect(listed.invoices).toMatchObject([{ number: first, kind: 'invoice', totalCents: listed.totalCents }])
@@ -285,8 +285,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await report(orderId, 'paid')
     expect(await stock()).toMatchObject({ onHand: 1, reserved: 0 })
     expect((await orderStatus(ctx(null), orderId)).status).toBe('paid')
-    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
-    expect(sent[0]!.subject).toMatch(/^Je bestelling \d{4}-\d{6} bij Voorbeeld$/)
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@werf.test']])
+    expect(sent[0]!.subject).toMatch(/^Je bestelling \d{4}-\d{6} bij Werf$/)
     expect(sent[0]!.text).toContain('2 × Mok')
     // 2500 for the mugs plus 495 shipping, all at 21%: VAT 520 (decision 0018).
     expect(sent[0]!.text).toMatch(/waarvan btw 21%: €\s5,20/)
@@ -326,7 +326,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     // The customer pays on Mollie's page anyway: the money is taken, so the order is paid (never ignored).
     await report(cancelled.orderId, 'paid')
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === cancelled.orderId)).toMatchObject({ status: 'paid' })
-    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@werf.test']])
     // The site is Dutch, so the shop hears it in Dutch (decision 0018).
     expect(sent[1]!.text).toContain('BETAALD NA ANNULERING')
   })
@@ -341,7 +341,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     setPluginSwitch(['commerce'], ['commerce'])
     expect(await deliverMissedPaymentStatuses(ctx(), 'commerce')).toBe(1)
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid' })
-    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
+    expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@werf.test']])
     // Nothing left to pass on.
     expect(await deliverMissedPaymentStatuses(ctx(), 'commerce')).toBe(0)
   })
@@ -406,7 +406,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   })
 
   it('ships for free from the threshold in the settings', async () => {
-    const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' }
+    const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test' }
     await test.db.update(tables.plugins).set({ settings: { ...settings, freeShippingFromCents: 5000 } }).where(eq(tables.plugins.name, 'commerce'))
     try {
       expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000, shippingByCountry: {}, shippingByWeight: [], requireTerms: false, oss: false, businessCustomers: false })
@@ -480,28 +480,28 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   })
 
   it('requires the terms when the shop says so, and ships only to its countries (decision 11)', async () => {
-    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test', requireTerms: true } }).where(eq(tables.plugins.name, 'commerce'))
+    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test', requireTerms: true } }).where(eq(tables.plugins.name, 'commerce'))
     try {
       expect((await shippingCents(ctx(null))).requireTerms).toBe(true)
       await expect(order([{ sku: 'POS-S', quantity: 1 }])).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'terms' }] })
       const placed = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'nl', terms: 'Ik ga akkoord met de algemene voorwaarden.' }, { idempotencyKey: 'terms-required' })
       expect(placed.orderNumber).toBeTruthy()
     } finally {
-      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } }).where(eq(tables.plugins.name, 'commerce'))
+      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test' } }).where(eq(tables.plugins.name, 'commerce'))
     }
     const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'US' as never }, locale: 'nl' }, { idempotencyKey: 'abroad' })
     await expect(abroad).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
   })
 
   it('sends the customer back to the order page in their language', async () => {
-    await test.db.update(tables.settings).set({ values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [{ code: 'en', visible: true }] }, defaultSeo: { titleTemplate: '%s' } } as never })
+    await test.db.update(tables.settings).set({ values: { siteName: 'Werf', siteUrl: 'https://example.org', languages: { default: 'nl', others: [{ code: 'en', visible: true }] }, defaultSeo: { titleTemplate: '%s' } } as never })
     try {
       const english = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'en' }, { idempotencyKey: 'english' })
       expect(decodeURIComponent(english.checkoutUrl)).toContain(`https://example.org/en/bestelling?order=${english.orderId}`)
       const dutch = await order([{ sku: 'POS-S', quantity: 1 }])
       expect(decodeURIComponent(dutch.checkoutUrl)).toContain(`https://example.org/bestelling?order=${dutch.orderId}`)
     } finally {
-      await test.db.update(tables.settings).set({ values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never })
+      await test.db.update(tables.settings).set({ values: { siteName: 'Werf', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never })
     }
   })
 
@@ -546,7 +546,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   })
 
   it('charges a country its own shipping when the shop sets one', async () => {
-    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test', shippingCountries: [{ country: 'BE', cents: 995 }] } }).where(eq(tables.plugins.name, 'commerce'))
+    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test', shippingCountries: [{ country: 'BE', cents: 995 }] } }).where(eq(tables.plugins.name, 'commerce'))
     try {
       expect((await shippingCents(ctx(null))).shippingByCountry).toEqual({ BE: 995 })
       const belgium = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'BE' }, locale: 'nl' }, { idempotencyKey: 'belgium-1' })
@@ -555,14 +555,14 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       expect(rows.find(row => row.id === belgium.orderId)?.shippingCents).toBe(995)
       expect(rows.find(row => row.id === netherlands.orderId)?.shippingCents).toBe(495)
     } finally {
-      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } }).where(eq(tables.plugins.name, 'commerce'))
+      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test' } }).where(eq(tables.plugins.name, 'commerce'))
     }
   })
 
   it('adds the weight surcharge of the parcel to the shipping (decision 0018)', async () => {
     const heavy = await createEntry(ctx(), 'commerce-products', { data: { title: 'Bank', slug: 'bank', variants: [{ sku: 'BANK', label: '', priceCents: 2000, trackStock: false, weightGrams: 3000 }] } })
     await publishEntry(ctx(), 'commerce-products', heavy.id, {})
-    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test', shippingWeights: [{ fromGrams: 5000, cents: 700 }] } }).where(eq(tables.plugins.name, 'commerce'))
+    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test', shippingWeights: [{ fromGrams: 5000, cents: 700 }] } }).where(eq(tables.plugins.name, 'commerce'))
     try {
       expect((await shippingCents(ctx(null))).shippingByWeight).toEqual([{ fromGrams: 5000, cents: 700 }])
       expect((await cartLines(ctx(null), ['BANK'])).map(line => line.weightGrams)).toEqual([3000])
@@ -573,12 +573,12 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       expect(rows.find(row => row.id === one.orderId)?.shippingCents).toBe(495)
       expect(rows.find(row => row.id === two.orderId)?.shippingCents).toBe(495 + 700)
     } finally {
-      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' } }).where(eq(tables.plugins.name, 'commerce'))
+      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test' } }).where(eq(tables.plugins.name, 'commerce'))
     }
   })
 
   it('charges the VAT of the delivery country with One-Stop-Shop, and none to a business abroad (decision 0018)', async () => {
-    const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@voorbeeld.test' }
+    const settings = { shippingCents: 495, reservationMinutes: 30, notify: 'winkel@werf.test' }
     await test.db.update(tables.plugins).set({ settings: { ...settings, oss: true, businessCustomers: true } }).where(eq(tables.plugins.name, 'commerce'))
     try {
       const germany = { ...address, country: 'DE' as const }

@@ -55,9 +55,9 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     await refreshPluginSwitch(test.db)
     await test.db.insert(tables.settings).values({
       id: 1,
-      values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [{ code: 'en', visible: true }] }, defaultSeo: { titleTemplate: '%s' } } as never
+      values: { siteName: 'Werf', siteUrl: 'https://example.org', languages: { default: 'nl', others: [{ code: 'en', visible: true }] }, defaultSeo: { titleTemplate: '%s' } } as never
     })
-    await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
+    await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Werf', fromAddress: 'winkel@werf.test', smtp: { host: 'smtp.werf.test', port: 587, secure: false, username: '' } })
     await updatePaymentSettings(admin(), { provider: 'mollie', mollieApiKey: `test_${'a'.repeat(30)}` })
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     const mug = await createEntry(admin(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', priceCents: 1250 }] } })
