@@ -498,7 +498,7 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
       ].join('\n'),
       ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {}),
       ...(options.invoice ? { attachments: [invoiceAttachment(options.invoice, dutch)] } : {})
-    }, 'commerce')
+    })
     // The shop's notification, in each recipient's own language (decision 0018).
     for (const { language, to } of await languageGroups(ctx.db, settings.notify)) {
       const nl = language === 'nl'
@@ -519,7 +519,7 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
             : []),
           '', ...shopLines, '', ...shopTotals, '', nl ? 'Je vindt hem onder Bestellingen in je SHADE-beheer.' : 'It is under Orders in your SHADE admin.'].join('\n'),
         replyTo: order.email
-      }, 'commerce')
+      })
     }
   } catch (error) {
     console.error(`[commerce] the emails for order ${order.number} could not be sent`, error)
@@ -542,7 +542,7 @@ async function notifyRefunded(ctx: ServiceContext, order: Order, orderLocale: st
       ].join('\n'),
       ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {}),
       attachments: [invoiceAttachment(credit, dutch)]
-    }, 'commerce')
+    })
   } catch (error) {
     console.error(`[commerce] the refund email for order ${order.number} could not be sent`, error)
   }
@@ -571,7 +571,7 @@ async function notifyShipped(ctx: ServiceContext, order: Order, orderLocale: str
         dutch ? `Groet, ${site.siteName}` : `Kind regards, ${site.siteName}`
       ].join('\n'),
       ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
-    }, 'commerce')
+    })
   } catch (error) {
     console.error(`[commerce] the shipping email for order ${order.number} could not be sent`, error)
   }
