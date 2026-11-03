@@ -184,9 +184,9 @@ async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent
   })
 }
 
-async function toOrder(db: DbOrTx, row: OrderRow): Promise<Order> {
-  const lines = await db.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
-  const payment = row.paymentId ? await getPaymentById({ db }, row.paymentId).catch(() => null) : null
+async function toOrder(ctx: ServiceContext, row: OrderRow): Promise<Order> {
+  const lines = await ctx.db.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
+  const payment = row.paymentId ? await getPaymentById(ctx, row.paymentId).catch(() => null) : null
   return {
     id: row.id,
     number: row.number,
@@ -208,7 +208,7 @@ async function toOrder(db: DbOrTx, row: OrderRow): Promise<Order> {
     refundedCents: row.refundedCents,
     oversold: row.oversold,
     lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
-    invoices: await invoicesOf(db, row.id),
+    invoices: await invoicesOf(ctx.db, row.id),
     paymentId: row.paymentId,
     providerPaymentId: payment?.providerPaymentId ?? null,
     createdAt: toIso(row.createdAt),
@@ -337,7 +337,6 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   try {
     const site = await readSiteSettings(ctx.db)
     const { paymentId, checkoutUrl } = await createCheckout(ctx, {
-      source: 'commerce',
       reference: order.id,
       amountCents: order.totalCents,
       description: `${site.siteName} ${order.number}`.slice(0, 255),
@@ -456,7 +455,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
     }
   })
   if (changed) await orderChanged(ctx, key)
-  if (paidOrder) await notifyPaid(ctx, await toOrder(ctx.db, paidOrder), { paidAfterCancel, invoice })
+  if (paidOrder) await notifyPaid(ctx, await toOrder(ctx, paidOrder), { paidAfterCancel, invoice })
 }
 
 const money = (cents: number, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cents / 100)
@@ -623,7 +622,7 @@ export async function listOrders(ctx: ServiceContext, query: z.input<typeof Orde
     ctx.db.select().from(commerceOrders).where(where).orderBy(desc(commerceOrders.createdAt), desc(commerceOrders.id)).limit(limit).offset(offset),
     ctx.db.select({ value: count() }).from(commerceOrders).where(where)
   ])
-  return { items: await Promise.all(rows.map(row => toOrder(ctx.db, row))), total: total?.value ?? 0, page: parsed.page, perPage: parsed.perPage }
+  return { items: await Promise.all(rows.map(row => toOrder(ctx, row))), total: total?.value ?? 0, page: parsed.page, perPage: parsed.perPage }
 }
 
 /** One order row, NOT_FOUND. `lock`: `for update`, held until the caller's transaction ends. */
@@ -638,7 +637,7 @@ async function orderRow(db: DbOrTx, id: string, options: { lock?: boolean } = {}
 /** One order with its lines. Permission `commerce.orders.read`. NOT_FOUND. */
 export async function getOrder(ctx: ServiceContext, id: string): Promise<Order> {
   assertCan(ctx.actor, 'commerce.orders.read')
-  return toOrder(ctx.db, await orderRow(ctx.db, id))
+  return toOrder(ctx, await orderRow(ctx.db, id))
 }
 
 /**
@@ -663,7 +662,7 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
   await orderChanged(ctx, updated.id)
   // So the customer can no longer pay it (where Mollie allows it; otherwise a late payment makes it paid again).
   if (status === 'cancelled' && updated.paymentId) await cancelPayment(ctx, updated.paymentId)
-  const order = await toOrder(ctx.db, updated)
+  const order = await toOrder(ctx, updated)
   if (status === 'fulfilled') await notifyShipped(ctx, order, updated.locale)
   return order
 }
@@ -698,7 +697,7 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
     return result
   })
   await orderChanged(ctx, row!.id)
-  const order = await toOrder(ctx.db, row!)
+  const order = await toOrder(ctx, row!)
   if (credit) await notifyRefunded(ctx, order, row!.locale, credit)
   return order
 }
