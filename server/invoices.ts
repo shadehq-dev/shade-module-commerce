@@ -1,4 +1,4 @@
-import { assertCan, attachmentContent, normalizeUuid, notFound, pluginFiles, readSiteSettings, type DbOrTx, type EmailAttachment, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { assertCan, attachmentContent, normalizeUuid, notFound, pluginFiles, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { commerceInvoiceNumbers, commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf'
@@ -30,9 +30,6 @@ export interface IssuedInvoice {
   row: InvoiceRow
   pdf: Uint8Array
 }
-
-/** The context of a change, on its transaction: the invoice and its file are kept exactly when the change is. */
-const inTx = (ctx: ServiceContext, tx: DbOrTx): ServiceContext => Object.create(ctx, { db: { value: tx } }) as ServiceContext
 
 /** The next number of this year's series, in the change's transaction (the row is locked until it commits). */
 async function nextNumber(tx: DbOrTx, now: Date): Promise<string> {
@@ -82,7 +79,7 @@ export async function issueCredit(ctx: ServiceContext, tx: DbOrTx, order: OrderR
 
 async function keep(ctx: ServiceContext, tx: DbOrTx, values: typeof commerceInvoices.$inferInsert, pdf: Uint8Array): Promise<IssuedInvoice> {
   const [row] = await tx.insert(commerceInvoices).values(values).returning()
-  await pluginFiles(inTx(ctx, tx)).put(values.fileKey, pdf, { contentType: 'application/pdf' })
+  await pluginFiles(withDb(ctx, tx)).put(values.fileKey, pdf, { contentType: 'application/pdf' })
   return { row: row!, pdf }
 }
 

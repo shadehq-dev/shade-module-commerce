@@ -24,6 +24,7 @@ import {
   toIso,
   toIsoOrNull,
   validation,
+  withDb,
   type DbOrTx,
   type Paginated,
   type Payment,
@@ -159,7 +160,7 @@ async function orderChanged(ctx: ServiceContext, id: string): Promise<void> {
  * warehouse system. Nothing while the shop's optional `webhooks` capability is skipped.
  */
 async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: Record<string, unknown> = {}): Promise<void> {
-  const inTx = Object.create(ctx, { db: { value: tx } }) as ServiceContext
+  const inTx = withDb(ctx, tx)
   if (!await hasCapability(inTx, 'webhooks')) return
   const lines = await tx.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
   await sendWebhookEvent(inTx, event, {
