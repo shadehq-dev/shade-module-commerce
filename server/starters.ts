@@ -1,4 +1,5 @@
 import type { TreeNode } from '@shadestack/plugin-sdk/shared'
+import { binary, bound, call, each, el, kw, lit, literal, not, num, on, path, pct, px, radius, rem, show, sides, stack, style, v, when, words } from '@shadestack/plugin-sdk/build'
 
 /*
  * The shop's starter components for the website editor (SHADE decisions 0009 and 0013; Dimitri, 29 October 2026): the
@@ -18,33 +19,17 @@ import type { TreeNode } from '@shadestack/plugin-sdk/shared'
  */
 
 type Words = { en: string, nl: string }
-type Expression = Record<string, unknown>
-type Value = { kind: 'literal', value: unknown } | { kind: 'binding', expression: Expression }
+type Expression = Parameters<typeof binary>[1]
+type Value = ReturnType<typeof literal> | ReturnType<typeof bound>
 
 // ─── formulas, as the tree stores them ─────────────────────────────────────────────────────────────────────────────
 
-const path = (root: string, ...keys: string[]): Expression => ({ type: 'path', root, keys })
-const lit = (value: string | number | boolean | null): Expression => ({ type: 'literal', value })
-const call = (name: string, ...args: Expression[]): Expression => ({ type: 'call', name, args })
-const op = (operator: string, left: Expression, right: Expression): Expression => ({ type: 'binary', operator, left, right })
-const not = (operand: Expression): Expression => ({ type: 'unary', operator: '!', operand })
-const is = (state: string, status: string) => op('==', path('state', state), lit(status))
+const is = (state: string, status: string) => binary('==', path('state', state), lit(status))
 /** A value that may be nothing, as on/off: nothing is off. */
-const flag = (expression: Expression) => op('??', expression, lit(false))
-
-const literal = (value: unknown): Value => ({ kind: 'literal', value })
-const bound = (expression: Expression): Value => ({ kind: 'binding', expression })
+const flag = (expression: Expression) => binary('??', expression, lit(false))
 
 // ─── nodes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const el = (id: string, tag: string, children: TreeNode[] = [], attributes?: Record<string, Value>, events?: unknown[]): TreeNode =>
-  ({ id, type: 'element', tag, ...(attributes ? { attributes } : {}), ...(events ? { events } : {}), children }) as TreeNode
-const words = (id: string, value: Words): TreeNode => ({ id, type: 'text', value: literal(value) }) as TreeNode
-const show = (id: string, expression: Expression): TreeNode => ({ id, type: 'text', value: bound(expression) }) as TreeNode
-const when = (id: string, condition: Expression, then: TreeNode[]): TreeNode => ({ id, type: 'if', condition: bound(condition), then }) as TreeNode
-const each = (id: string, source: Expression, item: string, key: Expression, children: TreeNode[], empty?: TreeNode[]): TreeNode =>
-  ({ id, type: 'each', source: bound(source), item, key, children, ...(empty ? { empty } : {}) }) as unknown as TreeNode
-const on = (event: string, ...actions: unknown[]) => ({ on: event, actions })
 const route = (method: 'GET' | 'POST', path: string, extra: Record<string, unknown> = {}) => ({ action: 'callRoute', plugin: 'commerce', route: path, method, ...extra })
 const set = (state: string, value: Expression) => ({ action: 'setState', state, value })
 
@@ -71,19 +56,7 @@ const introProps = {
 
 // ─── styles, from the theme's variables ─────────────────────────────────────────────────────────────────────────────
 
-type Declarations = Record<string, unknown>
-const v = (name: string) => ({ kind: 'var', name })
-const kw = (value: string) => ({ kind: 'keyword', value })
-const px = (value: number) => ({ kind: 'length', value, unit: 'px' })
-const rem = (value: number) => ({ kind: 'length', value, unit: 'rem' })
-const pct = (value: number) => ({ kind: 'length', value, unit: '%' })
-const num = (value: number) => ({ kind: 'number', value })
-const style = (declarations: Declarations) => ({ rules: [{ declarations }] })
-const stack = (gap: string): Declarations => ({ 'display': kw('grid'), 'row-gap': v(gap), 'column-gap': v(gap) })
-const sides = (prefix: 'padding' | 'margin', block: unknown, inline: unknown = block): Declarations =>
-  ({ [`${prefix}-top`]: block, [`${prefix}-bottom`]: block, [`${prefix}-left`]: inline, [`${prefix}-right`]: inline })
-const radius = (value: unknown): Declarations =>
-  ({ 'border-top-left-radius': value, 'border-top-right-radius': value, 'border-bottom-right-radius': value, 'border-bottom-left-radius': value })
+type Declarations = Parameters<typeof style>[0]
 const border = (): Declarations => Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap(side => [
   [`border-${side}-width`, px(1)], [`border-${side}-style`, kw('solid')], [`border-${side}-color`, v('color-border')]
 ]))
@@ -192,15 +165,15 @@ const addToCart = {
                 field('add-variant', { en: 'Choose', nl: 'Kies' }, el('add-variant-control', 'select', [
                   each('add-variants', path('state', 'product', 'variants'), 'variant', path('variant', 'sku'), [
                     el('add-variant-option', 'option', [
-                      show('add-variant-option-text', op('+', op('+', path('variant', 'label'), lit(' — ')), path('variant', 'price'))),
+                      show('add-variant-option-text', binary('+', binary('+', path('variant', 'label'), lit(' — ')), path('variant', 'price'))),
                       when('add-variant-gone', not(path('variant', 'available')), [words('add-variant-gone-text', { en: ' (sold out)', nl: ' (uitverkocht)' })])
                     ], { value: bound(path('variant', 'sku')) })
                   ])
                 ], { name: literal('sku'), required: literal(true) }))
               ]),
               when('add-single', not(flag(path('state', 'product', 'choose'))), [
-                el('add-sku', 'input', [], { type: literal('hidden'), name: literal('sku'), value: bound(op('??', path('state', 'product', 'sku'), lit(''))) }),
-                el('add-price', 'p', [show('add-price-text', op('??', path('state', 'product', 'price'), lit('')))])
+                el('add-sku', 'input', [], { type: literal('hidden'), name: literal('sku'), value: bound(binary('??', path('state', 'product', 'sku'), lit(''))) }),
+                el('add-price', 'p', [show('add-price-text', binary('??', path('state', 'product', 'price'), lit('')))])
               ]),
               field('add-quantity', { en: 'Quantity', nl: 'Aantal' }, input('add-quantity-control', 'quantity', { type: 'number', min: '1', max: '99', value: '1', required: true })),
               el('add-submit', 'button', [show('add-submit-text', path('props', 'buttonLabel'))], { type: literal('submit') }),
@@ -212,7 +185,7 @@ const addToCart = {
                 failed: { en: 'Adding did not work. Please try again later.', nl: 'Toevoegen is niet gelukt. Probeer het later opnieuw.' }
               })
             ], undefined, [
-              on('submit', route('POST', '/cart/add', { form: true, body: { cart: path('state', 'cart') }, result: 'added', status: 'adding' }), set('cart', op('??', path('state', 'added', 'id'), path('state', 'cart'))))
+              on('submit', route('POST', '/cart/add', { form: true, body: { cart: path('state', 'cart') }, result: 'added', status: 'adding' }), set('cart', binary('??', path('state', 'added', 'id'), path('state', 'cart'))))
             ])
           ])
         ], undefined, [on('load', route('GET', '/product', { query: { slug: path('props', 'product'), locale: path('page', 'language') }, result: 'product', status: 'loading' }))])]
@@ -250,7 +223,7 @@ const viewCart = route('GET', '/cart/view', {
   result: 'view',
   status: 'loading'
 })
-const filled = op('>', op('??', path('state', 'view', 'count'), lit(0)), lit(0))
+const filled = binary('>', binary('??', path('state', 'view', 'count'), lit(0)), lit(0))
 const cell = (id: string, tag: 'td' | 'th', children: TreeNode[], attributes?: Record<string, Value>) => el(id, tag, children, attributes)
 
 const cart = {
@@ -281,8 +254,8 @@ const cart = {
         },
         children: [el('cart-root', 'div', [
           intro('cart'),
-          when('cart-offline', op('||', is('loading', 'failed'), is('loading', 'busy')), [el('cart-offline-text', 'p', [words('cart-offline-words', { en: 'The cart could not be loaded. Please try again later.', nl: 'De winkelwagen kon niet worden geladen. Probeer het later opnieuw.' })])]),
-          when('cart-empty', op('&&', is('loading', 'done'), not(filled)), [el('cart-empty-text', 'p', [show('cart-empty-words', path('props', 'empty'))])]),
+          when('cart-offline', binary('||', is('loading', 'failed'), is('loading', 'busy')), [el('cart-offline-text', 'p', [words('cart-offline-words', { en: 'The cart could not be loaded. Please try again later.', nl: 'De winkelwagen kon niet worden geladen. Probeer het later opnieuw.' })])]),
+          when('cart-empty', binary('&&', is('loading', 'done'), not(filled)), [el('cart-empty-text', 'p', [show('cart-empty-words', path('props', 'empty'))])]),
           when('cart-filled', filled, [
             el('cart-table', 'table', [
               el('cart-caption', 'caption', [words('cart-caption-text', { en: 'Your cart', nl: 'Je winkelwagen' })]),
@@ -312,9 +285,9 @@ const cart = {
                 ])
               ]),
               el('cart-foot', 'tfoot', [
-                el('cart-subtotal', 'tr', [cell('cart-subtotal-label', 'th', [words('cart-subtotal-text', { en: 'Subtotal', nl: 'Subtotaal' })], { scope: literal('row'), colspan: literal(2) }), cell('cart-subtotal-amount', 'td', [show('cart-subtotal-value', op('??', path('state', 'view', 'subtotal'), lit('')))], { colspan: literal(2) })]),
-                el('cart-shipping', 'tr', [cell('cart-shipping-label', 'th', [words('cart-shipping-text', { en: 'Shipping', nl: 'Verzending' })], { scope: literal('row'), colspan: literal(2) }), cell('cart-shipping-amount', 'td', [show('cart-shipping-value', op('??', path('state', 'view', 'shipping'), lit('')))], { colspan: literal(2) })]),
-                el('cart-total', 'tr', [cell('cart-total-label', 'th', [words('cart-total-text', { en: 'Total', nl: 'Totaal' })], { scope: literal('row'), colspan: literal(2) }), cell('cart-total-amount', 'td', [show('cart-total-value', op('??', path('state', 'view', 'total'), lit('')))], { colspan: literal(2) })]),
+                el('cart-subtotal', 'tr', [cell('cart-subtotal-label', 'th', [words('cart-subtotal-text', { en: 'Subtotal', nl: 'Subtotaal' })], { scope: literal('row'), colspan: literal(2) }), cell('cart-subtotal-amount', 'td', [show('cart-subtotal-value', binary('??', path('state', 'view', 'subtotal'), lit('')))], { colspan: literal(2) })]),
+                el('cart-shipping', 'tr', [cell('cart-shipping-label', 'th', [words('cart-shipping-text', { en: 'Shipping', nl: 'Verzending' })], { scope: literal('row'), colspan: literal(2) }), cell('cart-shipping-amount', 'td', [show('cart-shipping-value', binary('??', path('state', 'view', 'shipping'), lit('')))], { colspan: literal(2) })]),
+                el('cart-total', 'tr', [cell('cart-total-label', 'th', [words('cart-total-text', { en: 'Total', nl: 'Totaal' })], { scope: literal('row'), colspan: literal(2) }), cell('cart-total-amount', 'td', [show('cart-total-value', binary('??', path('state', 'view', 'total'), lit('')))], { colspan: literal(2) })]),
                 each('cart-vat', path('state', 'view', 'vat'), 'vat', path('vat', 'rate'), [
                   el('cart-vat-row', 'tr', [cell('cart-vat-label', 'th', [words('cart-vat-text', { en: 'Of which VAT ', nl: 'Waarvan btw ' }), show('cart-vat-rate', path('vat', 'rate'))], { scope: literal('row'), colspan: literal(2) }), cell('cart-vat-amount', 'td', [show('cart-vat-value', path('vat', 'amount'))], { colspan: literal(2) })])
                 ]),
@@ -368,9 +341,9 @@ const cart = {
             ], undefined, [on('submit',
               route('POST', '/cart/checkout', { form: true, body: { cart: path('state', 'cart'), locale: path('page', 'language') }, idempotent: true, result: 'placed', status: 'paying' }),
               // The order for the order page; the cart is gone once its order is placed.
-              set('order', op('??', path('state', 'placed', 'order'), lit(''))),
+              set('order', binary('??', path('state', 'placed', 'order'), lit(''))),
               set('cart', lit('')),
-              { action: 'navigate', to: bound(op('??', path('state', 'placed', 'pay'), lit('/'))) }
+              { action: 'navigate', to: bound(binary('??', path('state', 'placed', 'pay'), lit('/'))) }
             )])
           ])
         ], undefined, [on('load', viewCart)])]
@@ -432,14 +405,14 @@ const orderStatus = {
         children: [el('order-root', 'div', [
           intro('order'),
           el('order-state', 'output', [
-            when('order-none', op('||', is('loading', 'refused'), op('&&', is('loading', 'done'), call('isEmpty', path('state', 'order')))), [words('order-none-text', { en: 'We could not find your order in this browser. Its confirmation is in your email.', nl: 'We vinden je bestelling niet in deze browser. De bevestiging staat in je e-mail.' })]),
-            when('order-paid', op('||', op('==', path('state', 'status', 'status'), lit('paid')), op('==', path('state', 'status', 'status'), lit('fulfilled'))), [
+            when('order-none', binary('||', is('loading', 'refused'), binary('&&', is('loading', 'done'), call('isEmpty', path('state', 'order')))), [words('order-none-text', { en: 'We could not find your order in this browser. Its confirmation is in your email.', nl: 'We vinden je bestelling niet in deze browser. De bevestiging staat in je e-mail.' })]),
+            when('order-paid', binary('||', binary('==', path('state', 'status', 'status'), lit('paid')), binary('==', path('state', 'status', 'status'), lit('fulfilled'))), [
               show('order-paid-text', path('props', 'paid')),
               words('order-number-label', { en: ' Order number: ', nl: ' Bestelnummer: ' }),
-              show('order-number', op('??', path('state', 'status', 'number'), lit('')))
+              show('order-number', binary('??', path('state', 'status', 'number'), lit('')))
             ]),
-            when('order-pending', op('==', path('state', 'status', 'status'), lit('pending')), [show('order-pending-text', path('props', 'pending'))]),
-            when('order-failed', op('||', op('==', path('state', 'status', 'status'), lit('failed')), op('||', op('==', path('state', 'status', 'status'), lit('expired')), op('==', path('state', 'status', 'status'), lit('cancelled')))), [show('order-failed-text', path('props', 'failed'))])
+            when('order-pending', binary('==', path('state', 'status', 'status'), lit('pending')), [show('order-pending-text', path('props', 'pending'))]),
+            when('order-failed', binary('||', binary('==', path('state', 'status', 'status'), lit('failed')), binary('||', binary('==', path('state', 'status', 'status'), lit('expired')), binary('==', path('state', 'status', 'status'), lit('cancelled')))), [show('order-failed-text', path('props', 'failed'))])
           ])
         ], undefined, [on('load', route('GET', '/order-status', {
           query: { order: path('state', 'order') },
@@ -447,7 +420,7 @@ const orderStatus = {
           status: 'loading',
           // Payment providers often confirm a few seconds after the customer is back: ask again as soon as the shop says
           // the order changed (live, decision 0010 point 24), and every 30 seconds in case the page missed it.
-          repeat: { every: 30, while: op('==', path('state', 'status', 'status'), lit('pending')), live: true }
+          repeat: { every: 30, while: binary('==', path('state', 'status', 'status'), lit('pending')), live: true }
         }))])]
       }]
     },
