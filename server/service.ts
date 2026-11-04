@@ -9,6 +9,7 @@ import {
   getPaymentById,
   getPluginSettings,
   hasCapability,
+  inTransaction,
   languageGroups,
   likePattern,
   normalizeUuid,
@@ -148,15 +149,15 @@ type OrderEvent = 'order.created' | 'order.paid' | 'order.cancelled' | 'order.re
 
 /**
  * Tells the pages that show this order's status (the Order status starter) that it changed, so they ask again at once
- * (decision 0010 point 24): after the change committed, never inside its transaction.
+ * (decision 0010 point 24).
  */
 async function orderChanged(ctx: ServiceContext, id: string): Promise<void> {
   await sendLiveUpdate(ctx, `order:${id}`)
 }
 
 /**
- * Sends an order event (decision 0010 point 20), in the transaction `tx` of the change it is about, so it goes out
- * exactly when that change commits: who ordered, where it goes, what is in it and the money, for a bookkeeping or
+ * Sends an order event (decision 0010 point 20), in the transaction `tx` of the change it is about (`inTransaction`),
+ * so it goes out exactly when that change commits: who ordered, where it goes, what is in it and the money, for a bookkeeping or
  * warehouse system. Nothing while the shop's optional `webhooks` capability is skipped.
  */
 async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: Record<string, unknown> = {}): Promise<void> {
@@ -279,7 +280,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   const { subtotalCents, shippingCents, vat } = charged
   const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)
 
-  const order = await ctx.db.transaction(async (tx) => {
+  const order = await inTransaction(ctx, async ({ db: tx }) => {
     const tracked = lines.filter(line => line.variant.trackStock).sort((a, b) => a.variant.sku.localeCompare(b.variant.sku))
     if (tracked.length) {
       // Lock every tracked SKU's stock row in a stable order, creating missing rows (no stock yet) first.
@@ -349,7 +350,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     await ctx.db.update(commerceOrders).set({ paymentId }).where(eq(commerceOrders.id, order.id))
     return { orderId: order.id, orderNumber: order.number, checkoutUrl }
   } catch (error) {
-    await ctx.db.transaction(async (tx) => {
+    await inTransaction(ctx, async ({ db: tx }) => {
       const [failed] = await tx.update(commerceOrders).set({ status: 'failed' }).where(eq(commerceOrders.id, order.id)).returning()
       await releaseReservations(tx, order.id, now)
       if (failed) await sendOrderEvent(ctx, tx, 'order.cancelled', failed)
@@ -421,7 +422,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
   let changed = false
   let invoice: IssuedInvoice | null = null
   const { seller } = await shopSettings(ctx)
-  await ctx.db.transaction(async (tx) => {
+  await inTransaction(ctx, async ({ db: tx }) => {
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, key)).for('update')
     if (!order) return
     if (payment.status === 'paid' && ['pending', 'expired', 'failed', 'cancelled'].includes(order.status)) {
@@ -583,7 +584,7 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
   const due = await ctx.db.select({ id: commerceOrders.id }).from(commerceOrders).where(and(eq(commerceOrders.status, 'pending'), lt(commerceOrders.expiresAt, now)))
   let released = 0
   for (const { id } of due) {
-    const ended = await ctx.db.transaction(async (tx) => {
+    const ended = await inTransaction(ctx, async ({ db: tx }) => {
       const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, id)).for('update')
       if (order?.status !== 'pending') return false
       await releaseReservations(tx, id, now)
@@ -650,7 +651,7 @@ export async function getOrder(ctx: ServiceContext, id: string): Promise<Order> 
 export async function updateOrderStatus(ctx: ServiceContext, id: string, input: z.input<typeof UpdateOrderStatusInput>, now = new Date()): Promise<Order> {
   assertCan(ctx.actor, 'commerce.orders.manage')
   const { status, note } = parseInput(UpdateOrderStatusInput, input)
-  const updated = await ctx.db.transaction(async (tx) => {
+  const updated = await inTransaction(ctx, async ({ db: tx }) => {
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, (await orderRow(tx, id)).id)).for('update')
     const allowed = (status === 'fulfilled' && order!.status === 'paid') || (status === 'cancelled' && order!.status === 'pending')
     if (!allowed) throw conflict(status === 'cancelled' && order!.status === 'paid' ? 'A paid order is cancelled by refunding it' : `An order that is ${order!.status} cannot become ${status}`)
@@ -679,7 +680,7 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
   const parsed = parseInput(RefundInput, input)
   const { seller } = await shopSettings(ctx)
   let credit: IssuedInvoice | null = null
-  const [row] = await ctx.db.transaction(async (tx) => {
+  const [row] = await inTransaction(ctx, async ({ db: tx }) => {
     const order = await orderRow(tx, id, { lock: true })
     if (!['paid', 'fulfilled'].includes(order.status) || !order.paymentId) throw conflict('Only paid orders can be refunded')
     const left = order.totalCents - order.refundedCents
@@ -727,7 +728,7 @@ export async function setStock(ctx: ServiceContext, sku: string, input: z.input<
   assertCan(ctx.actor, 'commerce.stock.manage')
   const { onHand } = parseInput(SetStockInput, input)
   if (!sku || sku.length > 64) throw validation('Invalid input', [{ path: 'sku', message: 'Not a SKU' }])
-  return ctx.db.transaction(async (tx) => {
+  return inTransaction(ctx, async ({ db: tx }) => {
     await tx.insert(commerceStock).values({ sku }).onConflictDoNothing()
     const [current] = await tx.select().from(commerceStock).where(eq(commerceStock.sku, sku)).for('update')
     if (onHand < current!.reserved) throw validation('Invalid input', [{ path: 'onHand', message: `${current!.reserved} are reserved for orders being paid` }])
