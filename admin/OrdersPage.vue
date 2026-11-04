@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { Paginated } from '@shadestack/plugin-sdk/shared'
 import type { Order, OrderStatus } from '../shared/schema'
 
 /**
@@ -19,13 +18,8 @@ const status = ref<OrderStatus | 'all'>('all')
 const search = ref('')
 /** Searched once typing pauses, not on every key. */
 const debouncedSearch = refDebounced(search, 300)
-const page = ref(1)
-watch([status, debouncedSearch], () => {
-  page.value = 1
-})
-const { data, error, refresh } = await useFetch<Paginated<Order>>('/api/plugins/commerce/orders', {
-  query: computed(() => ({ page: page.value, perPage: 20, ...(status.value !== 'all' ? { status: status.value } : {}), ...(debouncedSearch.value ? { search: debouncedSearch.value } : {}) })),
-  default: () => ({ items: [], total: 0, page: 1, perPage: 20 })
+const { list: data, page, error, refresh } = useApiList<Order>('/api/plugins/commerce/orders', {
+  query: () => ({ status: status.value === 'all' ? undefined : status.value, search: debouncedSearch.value })
 })
 const { data: stock, refresh: refreshStock } = await useFetch<{ sku: string, title: string, onHand: number, reserved: number }[]>('/api/plugins/commerce/stock-levels', { default: () => [] })
 
