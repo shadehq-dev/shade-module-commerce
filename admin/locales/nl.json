@@ -84,7 +84,7 @@
       "confirmationPath": "Bestelpagina",
       "confirmationPathHelp": "Slug van de pagina met het blok Bestelstatus, waar klanten na het betalen op uitkomen. Standaard: bestelling.",
       "notify": "Nieuwe bestellingen e-mailen naar",
-      "notifyHelp": "E-mailadressen, gescheiden door komma's.",
+      "notifyHelp": "Wie hoort van nieuwe bestellingen: typ een e-mailadres en druk op Enter.",
       "requireTerms": "Akkoord met de voorwaarden verplicht",
       "requireTermsHelp": "Klanten moeten aanvinken dat ze akkoord gaan met de voorwaarden voor ze betalen; bestellingen zonder worden geweigerd. Het Winkelwagen-blok toont zijn eigen tekst, of \"Ik ga akkoord met de algemene voorwaarden.\"",
       "shippingCountries": "Verzending per land",

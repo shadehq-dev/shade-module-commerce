@@ -2,7 +2,7 @@ import { and, count, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { definePlugin } from '@shadestack/plugin-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions'
 import { categories, products } from './shared/collections'
-import { SHIPPING_COUNTRIES } from './shared/schema'
+import { SETTINGS_FIELDS } from './shared/settings'
 import {
   commerceOrderLines,
   commerceOrderNumbers,
@@ -61,49 +61,7 @@ export default definePlugin({
     }
   },
 
-  settings: {
-    fields: [
-      { kind: 'number', name: 'shippingCents', label: 'commerce.settings.shippingCents', help: 'commerce.settings.shippingCentsHelp', min: 0, max: 100_000, defaultValue: 0 },
-      {
-        kind: 'repeater',
-        name: 'shippingCountries',
-        label: 'commerce.settings.shippingCountries',
-        help: 'commerce.settings.shippingCountriesHelp',
-        max: 14,
-        itemLabel: 'country',
-        addLabel: 'commerce.settings.addShippingCountry',
-        fields: [
-          { kind: 'select', name: 'country', label: 'commerce.settings.country', required: true, options: SHIPPING_COUNTRIES.map(code => ({ label: `commerce.countries.${code}`, value: code })) },
-          { kind: 'number', name: 'cents', label: 'commerce.settings.countryCents', required: true, min: 0, max: 100_000 }
-        ]
-      },
-      {
-        // Decision 0018: a surcharge on top of the shipping above, from a parcel weight.
-        kind: 'repeater',
-        name: 'shippingWeights',
-        label: 'commerce.settings.shippingWeights',
-        help: 'commerce.settings.shippingWeightsHelp',
-        max: 10,
-        itemLabel: 'fromGrams',
-        addLabel: 'commerce.settings.addShippingWeight',
-        fields: [
-          { kind: 'number', name: 'fromGrams', label: 'commerce.settings.fromGrams', required: true, min: 1, max: 1_000_000 },
-          { kind: 'number', name: 'cents', label: 'commerce.settings.weightCents', required: true, min: 0, max: 100_000 }
-        ]
-      },
-      { kind: 'number', name: 'freeShippingFromCents', label: 'commerce.settings.freeShippingFromCents', help: 'commerce.settings.freeShippingFromCentsHelp', min: 0, max: 10_000_000, defaultValue: 0 },
-      { kind: 'number', name: 'reservationMinutes', label: 'commerce.settings.reservationMinutes', help: 'commerce.settings.reservationMinutesHelp', min: 5, max: 1440, defaultValue: 30 },
-      { kind: 'text', name: 'confirmationPath', label: 'commerce.settings.confirmationPath', help: 'commerce.settings.confirmationPathHelp', maxLength: 200 },
-      { kind: 'textarea', name: 'notify', label: 'commerce.settings.notify', help: 'commerce.settings.notifyHelp', maxLength: 1000 },
-      { kind: 'toggle', name: 'oss', label: 'commerce.settings.oss', help: 'commerce.settings.ossHelp', defaultValue: false },
-      { kind: 'toggle', name: 'businessCustomers', label: 'commerce.settings.businessCustomers', help: 'commerce.settings.businessCustomersHelp', defaultValue: false },
-      { kind: 'toggle', name: 'requireTerms', label: 'commerce.settings.requireTerms', help: 'commerce.settings.requireTermsHelp', defaultValue: false },
-      // Who sells, on the invoices (a Dutch invoice names the seller's address, KvK and VAT numbers).
-      { kind: 'textarea', name: 'invoiceSeller', label: 'commerce.settings.invoiceSeller', help: 'commerce.settings.invoiceSellerHelp', maxLength: 500 },
-      { kind: 'text', name: 'kvkNumber', label: 'commerce.settings.kvkNumber', help: 'commerce.settings.kvkNumberHelp', maxLength: 20 },
-      { kind: 'text', name: 'sellerVatNumber', label: 'commerce.settings.sellerVatNumber', help: 'commerce.settings.sellerVatNumberHelp', maxLength: 20 }
-    ]
-  },
+  settings: { fields: SETTINGS_FIELDS },
 
   collections: [categories, products],
   dataSources: [productsSource],

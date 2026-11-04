@@ -1,16 +1,13 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import * as z from 'zod'
 import {
-  SYSTEM_ACTOR_ID,
   assertCan,
   cancelPayment,
   conflict,
   createCheckout,
   getPaymentById,
   getPluginSettings,
-  hasCapability,
   inTransaction,
-  languageGroups,
   likePattern,
   normalizeUuid,
   notFound,
@@ -20,8 +17,10 @@ import {
   recordAudit,
   refundPayment,
   sendEmail,
+  sendEmailInLanguages,
   sendLiveUpdate,
   sendWebhookEvent,
+  teamMemberIdOf,
   toIso,
   toIsoOrNull,
   validation,
@@ -32,6 +31,7 @@ import {
   type PublishCheck,
   type ServiceContext
 } from '@shadestack/plugin-sdk/server'
+import type { ShopSettingValues } from '../shared/settings'
 import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus, type StockLevel } from '../shared/schema'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
 import { invoiceAttachment, invoicesOf, issueCredit, issueInvoice, type IssuedInvoice, type Seller } from './invoices'
@@ -46,38 +46,31 @@ import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVar
 
 type OrderRow = typeof commerceOrders.$inferSelect
 
-const userIdOf = (ctx: ServiceContext) => (ctx.actor && ctx.actor.id !== SYSTEM_ACTOR_ID ? ctx.actor.id : null)
-
-/** The plugin's settings, with defaults. */
+/** The plugin's settings, typed and with their defaults (SHADE's `getPluginSettings`), in the shapes the shop uses. */
 export async function shopSettings(ctx: ServiceContext) {
-  const values = await getPluginSettings(ctx, 'commerce')
-  const number = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
-  const address = z.email().max(254)
+  const values = await getPluginSettings<ShopSettingValues>(ctx, 'commerce')
   return {
-    shippingCents: number(values.shippingCents, 0),
+    shippingCents: values.shippingCents,
     /** Shipping to a country of its own, in cents, by country code (*Shipping per country*). */
-    byCountry: Object.fromEntries((Array.isArray(values.shippingCountries) ? values.shippingCountries as { country?: unknown, cents?: unknown }[] : [])
-      .flatMap(row => (typeof row.country === 'string' && typeof row.cents === 'number' ? [[row.country, row.cents]] : []))) as Record<string, number>,
+    byCountry: Object.fromEntries(values.shippingCountries.map(row => [row.country, row.cents])) as Record<string, number>,
     /** Surcharges from a parcel weight (*Shipping by weight*, decision 0018). */
-    byWeight: (Array.isArray(values.shippingWeights) ? values.shippingWeights as { fromGrams?: unknown, cents?: unknown }[] : [])
-      .flatMap(row => (typeof row.fromGrams === 'number' && typeof row.cents === 'number' ? [{ fromGrams: row.fromGrams, cents: row.cents }] : []))
-      .sort((a, b) => a.fromGrams - b.fromGrams),
-    freeShippingFromCents: number(values.freeShippingFromCents, 0),
-    reservationMinutes: number(values.reservationMinutes, 30),
+    byWeight: values.shippingWeights.map(row => ({ fromGrams: row.fromGrams, cents: row.cents })).sort((a, b) => a.fromGrams - b.fromGrams),
+    freeShippingFromCents: values.freeShippingFromCents,
+    reservationMinutes: values.reservationMinutes,
     /** Slug of the page that shows the order's status, where Mollie sends the customer back. */
-    confirmationPath: typeof values.confirmationPath === 'string' && values.confirmationPath ? values.confirmationPath : 'bestelling',
-    notify: (typeof values.notify === 'string' ? values.notify : '').split(/[\s,;]+/).filter(entry => address.safeParse(entry).success),
+    confirmationPath: values.confirmationPath?.trim() || 'bestelling',
+    notify: values.notify,
     /** Checkout needs the customer to accept the terms (decision 11). */
-    requireTerms: values.requireTerms === true,
+    requireTerms: values.requireTerms,
     /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0018). */
-    oss: values.oss === true,
+    oss: values.oss,
     /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0018). */
-    businessCustomers: values.businessCustomers === true,
+    businessCustomers: values.businessCustomers,
     /** Who sells, on the invoices: name and address lines, KvK and VAT numbers. */
     seller: {
-      lines: (typeof values.invoiceSeller === 'string' ? values.invoiceSeller : '').split('\n').map(line => line.trim()).filter(Boolean),
-      kvkNumber: typeof values.kvkNumber === 'string' ? values.kvkNumber.trim() : '',
-      vatNumber: typeof values.sellerVatNumber === 'string' ? values.sellerVatNumber.trim() : ''
+      lines: (values.invoiceSeller ?? '').split('\n').map(line => line.trim()).filter(Boolean),
+      kvkNumber: (values.kvkNumber ?? '').trim(),
+      vatNumber: (values.sellerVatNumber ?? '').trim()
     } satisfies Seller
   }
 }
@@ -158,11 +151,10 @@ async function orderChanged(ctx: ServiceContext, id: string): Promise<void> {
 /**
  * Sends an order event (decision 0010 point 20), in the transaction `tx` of the change it is about (`inTransaction`),
  * so it goes out exactly when that change commits: who ordered, where it goes, what is in it and the money, for a bookkeeping or
- * warehouse system. Nothing while the shop's optional `webhooks` capability is skipped.
+ * warehouse system. Nothing while the shop's optional `webhooks` capability is skipped (SHADE sends none then).
  */
 async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: Record<string, unknown> = {}): Promise<void> {
   const inTx = withDb(ctx, tx)
-  if (!await hasCapability(inTx, 'webhooks')) return
   const lines = await tx.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
   await sendWebhookEvent(inTx, event, {
     id: row.id,
@@ -490,8 +482,7 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
     const totals = totalsText(order, dutch, locale)
     await sendEmail(ctx, {
       to: [order.email],
-      // Capped like every subject (a long site name would otherwise make the mail invalid).
-      subject: (dutch ? `Je bestelling ${order.number} bij ${site.siteName}` : `Your order ${order.number} at ${site.siteName}`).slice(0, 200),
+      subject: dutch ? `Je bestelling ${order.number} bij ${site.siteName}` : `Your order ${order.number} at ${site.siteName}`,
       text: [
         dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '',
         dutch ? 'Bedankt voor je bestelling. We hebben je betaling ontvangen.' : 'Thank you for your order. We received your payment.', '',
@@ -502,14 +493,13 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
       ...(options.invoice ? { attachments: [invoiceAttachment(options.invoice, dutch)] } : {})
     })
     // The shop's notification, in each recipient's own language (decision 0018).
-    for (const { language, to } of await languageGroups(ctx.db, settings.notify)) {
+    await sendEmailInLanguages(ctx, settings.notify, (language) => {
       const nl = language === 'nl'
       const shopLocale = nl ? 'nl-NL' : 'en-GB'
       const shopLines = order.lines.map(line => `${line.quantity} × ${line.title}  ${money(line.totalCents, shopLocale)}`)
       const shopTotals = totalsText(order, nl, shopLocale)
-      await sendEmail(ctx, {
-        to,
-        subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${money(order.totalCents, shopLocale)}`.slice(0, 200),
+      return {
+        subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${money(order.totalCents, shopLocale)}`,
         text: [
           nl
             ? `${order.name} <${order.email}> heeft bestelling ${order.number} betaald${order.oversold ? ' — OVERVERKOCHT: controleer de voorraad voor je verzendt' : ''}.`
@@ -521,8 +511,8 @@ async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfte
             : []),
           '', ...shopLines, '', ...shopTotals, '', nl ? 'Je vindt hem onder Bestellingen in je SHADE-beheer.' : 'It is under Orders in your SHADE admin.'].join('\n'),
         replyTo: order.email
-      })
-    }
+      }
+    })
   } catch (error) {
     console.error(`[commerce] the emails for order ${order.number} could not be sent`, error)
   }
@@ -536,7 +526,7 @@ async function notifyRefunded(ctx: ServiceContext, order: Order, orderLocale: st
     const amount = money(-credit.row.totalCents, dutch ? 'nl-NL' : 'en-GB')
     await sendEmail(ctx, {
       to: [order.email],
-      subject: (dutch ? `Terugbetaling van bestelling ${order.number} bij ${site.siteName}` : `Refund of order ${order.number} at ${site.siteName}`).slice(0, 200),
+      subject: dutch ? `Terugbetaling van bestelling ${order.number} bij ${site.siteName}` : `Refund of order ${order.number} at ${site.siteName}`,
       text: [
         dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '',
         dutch ? `We betalen ${amount} terug van bestelling ${order.number}, op de rekening waarmee je betaalde.` : `We are refunding ${amount} of order ${order.number}, to the account you paid with.`, '',
@@ -558,7 +548,7 @@ async function notifyShipped(ctx: ServiceContext, order: Order, orderLocale: str
     const locale = dutch ? 'nl-NL' : 'en-GB'
     await sendEmail(ctx, {
       to: [order.email],
-      subject: (dutch ? `Je bestelling ${order.number} is onderweg` : `Your order ${order.number} is on its way`).slice(0, 200),
+      subject: dutch ? `Je bestelling ${order.number} is onderweg` : `Your order ${order.number} is on its way`,
       text: [
         dutch ? `Beste ${order.name},` : `Dear ${order.name},`,
         '',
@@ -656,7 +646,7 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
     const allowed = (status === 'fulfilled' && order!.status === 'paid') || (status === 'cancelled' && order!.status === 'pending')
     if (!allowed) throw conflict(status === 'cancelled' && order!.status === 'paid' ? 'A paid order is cancelled by refunding it' : `An order that is ${order!.status} cannot become ${status}`)
     if (status === 'cancelled') await releaseReservations(tx, order!.id, now)
-    const [row] = await tx.update(commerceOrders).set({ status, updatedBy: userIdOf(ctx) }).where(eq(commerceOrders.id, order!.id)).returning()
+    const [row] = await tx.update(commerceOrders).set({ status, updatedBy: teamMemberIdOf(ctx) }).where(eq(commerceOrders.id, order!.id)).returning()
     await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${note ? `: ${note}` : ''}` })
     if (status === 'cancelled') await sendOrderEvent(ctx, tx, 'order.cancelled', row!)
     return row!
@@ -690,7 +680,7 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
     const result = await tx.update(commerceOrders).set({
       refundedCents: sql`${commerceOrders.refundedCents} + ${amountCents}`,
       ...(amountCents === left ? { status: 'refunded' as const } : {}),
-      updatedBy: userIdOf(ctx)
+      updatedBy: teamMemberIdOf(ctx)
     }).where(eq(commerceOrders.id, order.id)).returning()
     await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order.id, summary: `Refunded ${amountCents} cents of order ${order.number}`, ...(parsed.reason ? { meta: { reason: parsed.reason } } : {}) })
     await sendOrderEvent(ctx, tx, 'order.refunded', result[0]!, { amountCents })
