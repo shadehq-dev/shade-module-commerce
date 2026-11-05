@@ -55,7 +55,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
 
       # The workspace's lockfile locks every repository in it (their SHADE packages are `workspace:*` until they are
