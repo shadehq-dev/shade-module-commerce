@@ -17,7 +17,7 @@
       "search": "Number, name or email…",
       "empty": "No orders yet.",
       "shipping": "Shipping",
-      "includingVat": "including VAT {rate}%",
+      "includingVat": "including VAT {rate}",
       "refunded": "Refunded",
       "oversold": "Paid after the reservation lapsed while stock ran out. Check the stock before shipping.",
       "markShipped": "Mark shipped",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Its actions, for `useCan` (the ActionRegistry augmentation).
 import '../shared/actions'
-import { formatMoney } from '../shared/format'
+import { formatMoney, formatVatRate } from '../shared/format'
 import type { Order, OrderStatus } from '../shared/schema'
 
 /**
@@ -46,6 +46,7 @@ const statusItems = computed(() => (['all', 'pending', 'paid', 'fulfilled', 'fai
 // The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
 const dateTime = (value: string) => formatDate(value)
 const money = (cents: number) => formatMoney(cents, locale.value)
+const vatRate = (rate: number) => formatVatRate(rate, locale.value)
 
 interface Cell { row: { original: Order } }
 const columns = computed(() => [
@@ -244,7 +245,7 @@ async function saveStock(sku: string, onHand: number) {
                 {{ t('commerce.orders.vatCountry', { country: selected.vatCountry }) }}
               </li>
               <li v-for="line in selected.vat" :key="line.rate" class="flex justify-between text-muted">
-                <span>{{ t('commerce.orders.includingVat', { rate: line.rate }) }}</span><span>{{ money(line.vatCents) }}</span>
+                <span>{{ t('commerce.orders.includingVat', { rate: vatRate(line.rate) }) }}</span><span>{{ money(line.vatCents) }}</span>
               </li>
               <li v-if="selected.terms" class="text-xs text-muted">
                 {{ t('commerce.orders.terms', { text: selected.terms.text, date: dateTime(selected.terms.at) }) }}
