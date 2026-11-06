@@ -157,6 +157,22 @@ Webhooks.
 
 **By design**: orders from before VAT was recorded show no VAT breakdown; there is nothing to show it from.
 
+## Behaviour in detail
+
+Facts the guide used to give, kept here for developers.
+
+- The products data source's category setting is named `category`, not `filterCategory` like collection sources.
+- Checkout needs an `Idempotency-Key` header of 8–128 printable characters; a retry with the same key returns the same
+  order and payment page, and is refused if that attempt had failed. At checkout the tracked SKUs are locked in SKU
+  order; a shortage is CONFLICT listing what is left. The order number is a sequence per UTC year taken inside the
+  checkout transaction. Mollie's return address is `<site URL>/<order page>?order=<id>`. Shipping countries are
+  `SHIPPING_COUNTRIES` in `shared/schema.ts` (14, the same list the cart offers). Missing terms with *Require accepting
+  the terms* is VALIDATION on `terms`; stock below reserved is VALIDATION; disallowed status changes are CONFLICT. The
+  Shipped status is stored as `fulfilled`. During a refund the order and its payment stay locked from the check until
+  the refund is recorded. Unpaid orders go after 90 days by the retention kind `commerce.unpaid-orders`. The
+  reservation job is `commerce.release-reservations` (every minute, `releaseExpiredReservations`). VAT and shipping run
+  the same code in the cart and at checkout (`shared/vat.ts`, `shippingFor`; EU rules in `shared/eu-vat.ts`).
+
 ## Licence
 
 Apache-2.0, like SHADE: see `LICENSE` and `NOTICE`.
