@@ -53,10 +53,11 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
   routes, payment handler, admin page with its badge, permissions, guards, publish check, job). See
   [plugins](https://docs.shadehq.dev/developers/plugins).
-- Shared: `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
-- Services: `server/service.ts` — `checkout`, `orderStatus`, `getStockLevels`
-  (public); `onPaymentStatus`, `releaseExpiredReservations`; `listOrders`, `getOrder`, `updateOrderStatus`,
-  `refundOrder`, `listStock`, `setStock`; `publishedVariants` reads the published product versions' variants.
+- Shared: `shared/format.ts` (`formatMoney`, `formatVatRate`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
+- Services: `server/service.ts` — `checkout`, `orderStatus` (public); `onPaymentStatus`,
+  `releaseExpiredReservations`; `listOrders`, `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
+  `getStockLevels` (public), `listStock`, `setStock`, and `publishedVariants`, which reads the published product
+  versions' variants. `server/notify.ts` holds the order emails, `server/settings.ts` the shop's typed settings.
 - Data source: `server/products.ts` (`commerce.products`, reads public entries as the system actor).
 - Publish check: `uniqueSkus` (manifest `publishChecks`, `shade/features/entries/server/publish-checks.ts`).
 - Tables (`server/commerce.sql.ts`, migration `migrations/0000_commerce.sql`; VAT: `vat_cents` and `vat` on orders,
@@ -129,9 +130,9 @@ Webhooks.
   cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count; the compare-at price;
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number
   of another country refused; the weight surcharge once the parcel reaches a band, and the cart's weights.
-- `plugins/commerce/test/shared/vat.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
+- `plugins/commerce/test/shared/shipping.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
   reached.
-- `plugins/commerce/test/shared/eu-vat.test.ts`: rates per country and category, VAT number formats, the same price
+- `plugins/commerce/test/server/eu-vat.test.ts`: rates per country and category, VAT number formats, the same price
   with another country's VAT, a business abroad charged without VAT.
 - `plugins/commerce/test/server/turn-off.test.ts` (Postgres): product pages redirected while off and restored when
   on; uninstall backs up and deletes the products.
@@ -166,7 +167,7 @@ Facts the guide used to give, kept here for developers.
   Shipped status is stored as `fulfilled`. During a refund the order and its payment stay locked from the check until
   the refund is recorded. Unpaid orders go after 90 days by the retention kind `commerce.unpaid-orders`. The
   reservation job is `commerce.release-reservations` (every minute, `releaseExpiredReservations`). VAT and shipping run
-  the same code in the cart and at checkout (`shared/vat.ts`, `shippingFor`; EU rules in `shared/eu-vat.ts`).
+  the same code in the cart and at checkout (`server/vat.ts`, `shippingFor` in `shared/shipping.ts`; EU rules in `server/eu-vat.ts`).
 
 ## Licence
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Its actions, for `useCan` (the ActionRegistry augmentation).
 import '../shared/actions'
+import { formatMoney } from '../shared/format'
 import type { Order, OrderStatus } from '../shared/schema'
 
 /**
@@ -44,7 +45,7 @@ const statusItems = computed(() => (['all', 'pending', 'paid', 'fulfilled', 'fai
   .map(value => ({ label: t(`commerce.status.${value}`), value })))
 // The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
 const dateTime = (value: string) => formatDate(value)
-const money = (cents: number) => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'EUR' }).format(cents / 100)
+const money = (cents: number) => formatMoney(cents, locale.value)
 
 interface Cell { row: { original: Order } }
 const columns = computed(() => [

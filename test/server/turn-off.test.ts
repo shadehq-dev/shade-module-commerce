@@ -10,53 +10,40 @@ import {
   createEntry,
   getPluginBackup,
   getPluginImpact,
+  loadPlugins,
+  noopHooks,
+  pluginContext,
   publishEntry,
   readPluginModel,
   refreshPluginSwitch,
   setPluginEnabled,
+  TEST_DATABASE_URL,
   tables,
+  testInstance,
+  type TestInstance,
   turnOffPlugin,
   uninstallPlugin,
   updateEmailSettings,
   updatePaymentSettings
 } from '@shadestack/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import {
-  TEST_DATABASE_URL,
-  builtinCollections,
-  clearCollections,
-  createTestDatabase,
-  createVault,
-  loadPlugins,
-  noopHooks,
-  pluginContext,
-  registerCollectionActions,
-  registerCollections,
-  resetPermissions,
-  setPluginSwitch,
-  type TestDatabase
-} from '@shadestack/plugin-sdk/testing'
-import { categories, products } from '../../shared/collections'
+import type { ServiceContext } from '@shadestack/plugin-sdk/server'
 import { commerceProducts } from '../../server/collections.generated.sql'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 
 describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin with item pages', () => {
-  let test: TestDatabase
+  let test: TestInstance
   let hooks: ServiceContext['hooks'] = noopHooks
 
   beforeAll(async () => {
-    registerCollections([...builtinCollections, ...websiteCollections, categories, products])
-    registerCollectionActions([...builtinCollections, ...websiteCollections, categories, products])
-    test = await createTestDatabase()
-    // The plugins' hooks, as the API runs them: the website plugin hears the switch (onPluginSwitch).
-    hooks = (await loadPlugins([website, commerce], { db: test.db, migrate: true, pluginsDir })).hooks
-    await test.db.insert(tables.plugins).values({ name: 'website', enabled: true, settings: {} })
-    await refreshPluginSwitch(test.db)
-    await test.db.insert(tables.settings).values({
-      id: 1,
-      values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [{ code: 'en', visible: true }] }, defaultSeo: { titleTemplate: '%s' } } as never
+    test = await testInstance([website, commerce], {
+      pluginsDir,
+      site: { languages: { default: 'nl', others: [{ code: 'en', visible: true }] } },
+      context: () => ({ hooks })
     })
+    // The plugins' hooks, as the API runs them: the website plugin hears the switch (onPluginSwitch).
+    hooks = (await loadPlugins([website, commerce], { db: test.db, migrate: false, pluginsDir })).hooks
+    await refreshPluginSwitch(test.db)
     await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     await updatePaymentSettings(admin(), { provider: 'mollie', mollieApiKey: `test_${'a'.repeat(30)}` })
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
@@ -65,26 +52,9 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     const template = await createEntry(admin(), PAGES, { data: { title: 'Product', slug: 'sjabloon', templateFor: 'commerce-products', itemPath: 'winkel', content: { version: 2, nodes: [] } } })
     await publishEntry(admin(), PAGES, template.id, {})
   })
-  afterAll(async () => {
-    setPluginSwitch([], [])
-    clearCollections()
-    resetPermissions()
-    await test.drop()
-  })
+  afterAll(() => test.close())
 
-  function admin(): ServiceContext {
-    return {
-      db: test.db,
-      actor: { id: SYSTEM_ACTOR_ID, role: 'admin', name: 'CLI' },
-      via: 'admin',
-      get files(): never {
-        throw new Error('unused')
-      },
-      rebuild: { request: () => {}, flush: async () => {} },
-      hooks,
-      vault: createVault('a-test-secret-that-is-long-enough-to-use')
-    }
-  }
+  const admin = () => test.ctx('admin')
 
   const deleteRedirectsFrom = (from: string) => test.db.delete(websiteRedirects).where(eq(websiteRedirects.fromPath, from))
   // The site's pages and redirects as the read API serves them, under the website plugin's prefix (decision 0013).

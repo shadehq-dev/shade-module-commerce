@@ -2,7 +2,8 @@ import { assertCan, attachmentContent, normalizeUuid, notFound, pluginFiles, rea
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { commerceInvoiceNumbers, commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf'
-import type { VatLine } from '../shared/vat'
+import type { VatLine } from './vat'
+import { formatMoney, formatVatRate } from '../shared/format'
 
 /*
  * The shop's invoices (Dimitri, 31 October 2026): when an order is paid it gets an invoice, and each refund a credit
@@ -157,13 +158,13 @@ const RIGHT = PAGE_WIDTH - 50
 /** Where a page's text may go down to before the next page. */
 const BOTTOM = 780
 
-const formatRate = (rate: number | null, dutch: boolean) => (rate === null ? (dutch ? 'naar rato' : 'split') : `${new Intl.NumberFormat(dutch ? 'nl-NL' : 'en-GB', { maximumFractionDigits: 1 }).format(rate)}%`)
+const formatRate = (rate: number | null, dutch: boolean) => (rate === null ? (dutch ? 'naar rato' : 'split') : formatVatRate(rate, dutch ? 'nl-NL' : 'en-GB'))
 
 async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8Array> {
   const { dutch, order, seller } = content
   const site = await readSiteSettings(db)
   const locale = dutch ? 'nl-NL' : 'en-GB'
-  const money = (cents: number) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cents / 100)
+  const money = (cents: number) => formatMoney(cents, locale)
   const day = (date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: site.timeZone }).format(date)
   const country = (code: string) => new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code
   const sellerLines = seller.lines.length ? seller.lines : [site.siteName]

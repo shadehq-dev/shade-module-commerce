@@ -2,7 +2,7 @@ import { teamMemberReference, type GivenConsent } from '@shadestack/plugin-sdk/s
 import { sql } from 'drizzle-orm'
 import { boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema'
-import type { VatLine } from '../shared/vat'
+import type { VatLine } from './vat'
 
 /*
  * Transactional records: hand-written plugin tables (prefixed `commerce_`), not collections — they are

@@ -1,9 +1,9 @@
 /*
  * VAT for a Dutch shop selling to consumers (decision 0018). Prices are entered including VAT, with a rate per
- * product: 21% (standard), 9% (reduced: food, books…) or 0%. Browser-safe: the cart shows the same numbers the
- * checkout stores.
+ * product: 21% (standard), 9% (reduced: food, books…) or 0%. Only server code uses it: the cart is rendered by the
+ * server, with the same numbers the checkout stores.
  * - VAT per rate is worked out from the amount including VAT: vat = round(gross × rate / (100 + rate)).
- * - Other EU countries (One-Stop-Shop) and businesses (reverse charge): `eu-vat.ts`, decision 0018.
+ * - Other EU countries (One-Stop-Shop) and businesses (reverse charge): `eu-vat.ts`, decision 0018. Shipping: `../shared/shipping.ts`.
  * - Shipping follows the goods: on an order with several rates, its VAT is split in proportion to the goods at each
  *   rate (the Dutch tax office's rule for mixed orders). Without goods, shipping counts at the standard rate.
  */
@@ -25,29 +25,6 @@ export interface VatLine {
   /** Goods and shipping at this rate, including VAT. */
   grossCents: number
   vatCents: number
-}
-
-/** A weight band (the shop's *Shipping by weight*): from this parcel weight, this much on top of the shipping. */
-export interface WeightBand {
-  fromGrams: number
-  cents: number
-}
-
-/**
- * Shipping for an order (decision 0018): free from `freeShippingFromCents` (0 = never free); otherwise the country's
- * own amount (*Shipping per country*) or the shop's one amount, plus the surcharge of the heaviest weight band the
- * parcel reaches (*Shipping by weight*; none below the lightest band).
- */
-export function shippingFor(
-  subtotalCents: number,
-  settings: { shippingCents: number, freeShippingFromCents: number, byCountry?: Record<string, number>, byWeight?: readonly WeightBand[] },
-  country?: string,
-  weightGrams = 0
-): number {
-  if (settings.freeShippingFromCents > 0 && subtotalCents >= settings.freeShippingFromCents) return 0
-  const base = (country ? settings.byCountry?.[country] : undefined) ?? settings.shippingCents
-  const band = (settings.byWeight ?? []).filter(entry => weightGrams >= entry.fromGrams).sort((a, b) => b.fromGrams - a.fromGrams)[0]
-  return base + (band?.cents ?? 0)
 }
 
 /**

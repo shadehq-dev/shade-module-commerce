@@ -1,4 +1,5 @@
 import { actAsPlugin, itemPathsOf, listPublicEntries, type DataSource } from '@shadestack/plugin-sdk/server'
+import { formatMoney } from '../shared/format'
 
 /*
  * The products as a data source (decision 0005): what the product grid shows. A product's price lives in its
@@ -14,8 +15,6 @@ type Product = {
   images?: { image?: { mediaId: string } | null }[]
   variants?: { sku?: string, label?: string | null, priceCents?: number, compareAtCents?: number | null }[]
 }
-
-const money = (cents: number, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cents / 100)
 
 export const productsSource: DataSource = {
   name: 'commerce.products',
@@ -77,7 +76,7 @@ export const productsSource: DataSource = {
       const lowest = prices.length ? Math.min(...prices) : null
       // The "was" price of the cheapest variant, when it is higher than what it costs now.
       const cheapest = (data.variants ?? []).find(variant => variant.priceCents === lowest)
-      const compareAt = lowest !== null && typeof cheapest?.compareAtCents === 'number' && cheapest.compareAtCents > lowest ? money(cheapest.compareAtCents, language) : ''
+      const compareAt = lowest !== null && typeof cheapest?.compareAtCents === 'number' && cheapest.compareAtCents > lowest ? formatMoney(cheapest.compareAtCents, language) : ''
       const from = new Set(prices).size > 1 ? (dutch ? 'vanaf ' : 'from ') : ''
       const single = data.variants?.length === 1 ? data.variants[0]!.sku ?? '' : ''
       return {
@@ -87,7 +86,7 @@ export const productsSource: DataSource = {
           data: {
             title: data.title ?? '',
             image: data.images?.find(image => image.image)?.image ?? null,
-            price: lowest === null ? '' : `${from}${money(lowest, language)}`,
+            price: lowest === null ? '' : `${from}${formatMoney(lowest, language)}`,
             compareAt,
             sku: single,
             description: data.description ?? null

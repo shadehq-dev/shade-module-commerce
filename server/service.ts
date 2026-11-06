@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, ilike, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
 import * as z from 'zod'
 import {
   assertCan,
@@ -6,7 +6,6 @@ import {
   conflict,
   createCheckout,
   getPaymentById,
-  getPluginSettings,
   inTransaction,
   likePattern,
   normalizeUuid,
@@ -16,8 +15,6 @@ import {
   readSiteSettings,
   recordAudit,
   refundPayment,
-  sendEmail,
-  sendEmailInLanguages,
   sendLiveUpdate,
   sendWebhookEvent,
   teamMemberIdOf,
@@ -31,13 +28,15 @@ import {
   type PublishCheck,
   type ServiceContext
 } from '@shadestack/plugin-sdk/server'
-import type { ShopSettingValues } from '../shared/settings'
-import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus, type StockLevel } from '../shared/schema'
+import { CheckoutInput, OrderListQuery, RefundInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
-import { invoiceAttachment, invoicesOf, issueCredit, issueInvoice, type IssuedInvoice, type Seller } from './invoices'
-import { shippingFor, toVatRate, totalVat, type VatRate } from '../shared/vat'
-import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from '../shared/eu-vat'
-import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql'
+import { invoicesOf, issueCredit, issueInvoice, type IssuedInvoice } from './invoices'
+import { shippingFor } from '../shared/shipping'
+import { totalVat } from './vat'
+import { notifyPaid, notifyRefunded, notifyShipped } from './notify'
+import { shopSettings } from './settings'
+import { publishedVariants, releaseReservations } from './stock'
+import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat'
 
 /*
  * The shop (decision 0010): checkout with stock reservations, payment through the payments service,
@@ -46,79 +45,10 @@ import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVar
 
 type OrderRow = typeof commerceOrders.$inferSelect
 
-/** The plugin's settings, typed and with their defaults (SHADE's `getPluginSettings`), in the shapes the shop uses. */
-export async function shopSettings(ctx: ServiceContext) {
-  const values = await getPluginSettings<ShopSettingValues>(ctx, 'commerce')
-  return {
-    shippingCents: values.shippingCents,
-    /** Shipping to a country of its own, in cents, by country code (*Shipping per country*). */
-    byCountry: Object.fromEntries(values.shippingCountries.map(row => [row.country, row.cents])) as Record<string, number>,
-    /** Surcharges from a parcel weight (*Shipping by weight*, decision 0018). */
-    byWeight: values.shippingWeights.map(row => ({ fromGrams: row.fromGrams, cents: row.cents })).sort((a, b) => a.fromGrams - b.fromGrams),
-    freeShippingFromCents: values.freeShippingFromCents,
-    reservationMinutes: values.reservationMinutes,
-    /** Slug of the page that shows the order's status, where Mollie sends the customer back. */
-    confirmationPath: values.confirmationPath?.trim() || 'bestelling',
-    notify: values.notify,
-    /** Checkout needs the customer to accept the terms (decision 11). */
-    requireTerms: values.requireTerms,
-    /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0018). */
-    oss: values.oss,
-    /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0018). */
-    businessCustomers: values.businessCustomers,
-    /** Who sells, on the invoices: name and address lines, KvK and VAT numbers. */
-    seller: {
-      lines: (values.invoiceSeller ?? '').split('\n').map(line => line.trim()).filter(Boolean),
-      kvkNumber: (values.kvkNumber ?? '').trim(),
-      vatNumber: (values.sellerVatNumber ?? '').trim()
-    } satisfies Seller
-  }
-}
-
 /** `/en` when the customer ordered in another visible language than the default; empty for the default. */
 function orderPagePrefix(site: { languages: { default: string, others: { code: string, visible: boolean }[] } }, locale: string | undefined): string {
   const code = locale?.split('-')[0]
   return code && code !== site.languages.default && site.languages.others.some(other => other.code === code && other.visible) ? `/${code}` : ''
-}
-
-/** A published variant: what can be bought, at what price. */
-export interface Variant {
-  productId: string
-  sku: string
-  title: string
-  priceCents: number
-  trackStock: boolean
-  vatRate: VatRate
-  /** With packaging; 0 when not filled in (decision 0018). */
-  weightGrams: number
-}
-
-/** The published variants with these SKUs (products' published versions only). */
-export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Promise<Map<string, Variant>> {
-  if (!skus.length) return new Map()
-  const rows = await db.select({
-    productId: commerceProducts.id,
-    title: commerceProductsVersions.title,
-    sku: commerceProductsVersionsVariants.sku,
-    label: commerceProductsVersionsVariants.label,
-    priceCents: commerceProductsVersionsVariants.priceCents,
-    trackStock: commerceProductsVersionsVariants.trackStock,
-    weightGrams: commerceProductsVersionsVariants.weightGrams,
-    vatRate: commerceProductsVersions.vatRate
-  })
-    .from(commerceProducts)
-    .innerJoin(commerceProductsVersions, eq(commerceProducts.publishedVersionId, commerceProductsVersions.id))
-    .innerJoin(commerceProductsVersionsVariants, eq(commerceProductsVersionsVariants.parentId, commerceProductsVersions.id))
-    .where(and(isNotNull(commerceProducts.publishedVersionId), inArray(commerceProductsVersionsVariants.sku, [...skus])))
-  return new Map(rows.filter(row => row.sku && row.priceCents !== null).map(row => [row.sku!, {
-    productId: row.productId,
-    sku: row.sku!,
-    title: row.label ? `${row.title ?? ''} — ${row.label}` : row.title ?? '',
-    priceCents: row.priceCents!,
-    trackStock: row.trackStock,
-    vatRate: toVatRate(row.vatRate),
-    weightGrams: row.weightGrams ?? 0
-  }]))
 }
 
 /**
@@ -207,17 +137,6 @@ async function toOrder(ctx: ServiceContext, row: OrderRow): Promise<Order> {
     providerPaymentId: payment?.providerPaymentId ?? null,
     createdAt: toIso(row.createdAt),
     paidAt: toIsoOrNull(row.paidAt)
-  }
-}
-
-/** Gives back an order's open reservations (failed, expired, cancelled). Inside the caller's transaction. */
-async function releaseReservations(tx: DbOrTx, orderId: string, now: Date): Promise<void> {
-  const open = await tx.select().from(commerceReservations)
-    .where(and(eq(commerceReservations.orderId, orderId), isNull(commerceReservations.consumedAt), isNull(commerceReservations.releasedAt)))
-    .orderBy(asc(commerceReservations.sku))
-  for (const reservation of open) {
-    await tx.update(commerceStock).set({ reserved: sql`greatest(${commerceStock.reserved} - ${reservation.quantity}, 0)` }).where(eq(commerceStock.sku, reservation.sku))
-    await tx.update(commerceReservations).set({ releasedAt: now }).where(eq(commerceReservations.id, reservation.id))
   }
 }
 
@@ -360,22 +279,6 @@ export async function orderStatus(ctx: ServiceContext, id: string): Promise<{ nu
   return row
 }
 
-/**
- * Stock signals for product pages. **Public**: never exact counts. Unknown or untracked SKUs are `untracked`;
- * nothing left is `out_of_stock`; three or fewer is `low`.
- */
-export async function getStockLevels(ctx: ServiceContext, skus: readonly string[]): Promise<StockLevel[]> {
-  const variants = await publishedVariants(ctx.db, skus)
-  const tracked = [...variants.values()].filter(variant => variant.trackStock).map(variant => variant.sku)
-  const stock = tracked.length ? await ctx.db.select().from(commerceStock).where(inArray(commerceStock.sku, tracked)) : []
-  return skus.map((sku) => {
-    if (!variants.get(sku)?.trackStock) return { sku, availability: 'untracked' as const }
-    const row = stock.find(entry => entry.sku === sku)
-    const available = row ? row.onHand - row.reserved : 0
-    return { sku, availability: available <= 0 ? 'out_of_stock' as const : available <= 3 ? 'low' as const : 'in_stock' as const }
-  })
-}
-
 // ─── payments ────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -432,123 +335,6 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
   })
   if (changed) await orderChanged(ctx, key)
   if (paidOrder) await notifyPaid(ctx, await toOrder(ctx, paidOrder), { paidAfterCancel, invoice })
-}
-
-const money = (cents: number, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cents / 100)
-
-/** Shipping, total and the VAT in it per rate (decision 0018), for the order emails. */
-function totalsText(order: Order, dutch: boolean, locale: string): string[] {
-  return [
-    `${dutch ? 'Verzending' : 'Shipping'}: ${order.shippingCents ? money(order.shippingCents, locale) : (dutch ? 'gratis' : 'free')}`,
-    `${dutch ? 'Totaal' : 'Total'}: ${money(order.totalCents, locale)}`,
-    ...order.vat.map(line => `${dutch ? 'waarvan btw' : 'including VAT'} ${new Intl.NumberFormat(locale).format(line.rate)}%: ${money(line.vatCents, locale)}`),
-    // Decision 0018: a business abroad pays without VAT; the bookkeeping needs the number and the reason.
-    ...(order.reverseCharge
-      ? [dutch
-          ? `Btw verlegd (artikel 196 Btw-richtlijn): ${order.company ?? ''}, btw-nummer ${order.vatNumber ?? ''}`
-          : `VAT reverse-charged (Article 196 VAT Directive): ${order.company ?? ''}, VAT number ${order.vatNumber ?? ''}`]
-      : order.company ? [`${order.company}${order.vatNumber ? `, ${dutch ? 'btw-nummer' : 'VAT number'} ${order.vatNumber}` : ''}`] : [])
-  ]
-}
-
-/**
- * The customer's confirmation and the shop's notification. Failures are logged; the order stays paid.
- * `paidAfterCancel`: the shop's email asks to ship or refund an order that was cancelled before it was paid.
- */
-async function notifyPaid(ctx: ServiceContext, order: Order, options: { paidAfterCancel?: boolean, invoice?: IssuedInvoice | null } = {}): Promise<void> {
-  try {
-    const [site, settings, [row]] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx), ctx.db.select({ locale: commerceOrders.locale }).from(commerceOrders).where(eq(commerceOrders.id, order.id))])
-    const dutch = (row?.locale ?? site.languages.default).startsWith('nl')
-    const locale = dutch ? 'nl-NL' : 'en-GB'
-    const lines = order.lines.map(line => `${line.quantity} × ${line.title}  ${money(line.totalCents, locale)}`)
-    const totals = totalsText(order, dutch, locale)
-    await sendEmail(ctx, {
-      to: [order.email],
-      subject: dutch ? `Je bestelling ${order.number} bij ${site.siteName}` : `Your order ${order.number} at ${site.siteName}`,
-      text: [
-        dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '',
-        dutch ? 'Bedankt voor je bestelling. We hebben je betaling ontvangen.' : 'Thank you for your order. We received your payment.', '',
-        ...lines, '', ...totals,
-        ...(options.invoice ? ['', dutch ? `Je factuur ${options.invoice.row.number} zit in de bijlage.` : `Your invoice ${options.invoice.row.number} is attached.`] : [])
-      ].join('\n'),
-      ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {}),
-      ...(options.invoice ? { attachments: [invoiceAttachment(options.invoice, dutch)] } : {})
-    })
-    // The shop's notification, in each recipient's own language (decision 0018).
-    await sendEmailInLanguages(ctx, settings.notify, (language) => {
-      const nl = language === 'nl'
-      const shopLocale = nl ? 'nl-NL' : 'en-GB'
-      const shopLines = order.lines.map(line => `${line.quantity} × ${line.title}  ${money(line.totalCents, shopLocale)}`)
-      const shopTotals = totalsText(order, nl, shopLocale)
-      return {
-        subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${money(order.totalCents, shopLocale)}`,
-        text: [
-          nl
-            ? `${order.name} <${order.email}> heeft bestelling ${order.number} betaald${order.oversold ? ' — OVERVERKOCHT: controleer de voorraad voor je verzendt' : ''}.`
-            : `${order.name} <${order.email}> paid order ${order.number}${order.oversold ? ' — OVERSOLD: check the stock before shipping' : ''}.`,
-          ...(options.paidAfterCancel
-            ? ['', nl
-                ? 'BETAALD NA ANNULERING: de klant betaalde op de pagina van Mollie nadat de bestelling was geannuleerd. Verzend hem, of betaal terug onder Bestellingen.'
-                : 'PAID AFTER IT WAS CANCELLED: the customer paid on Mollie\'s page after the order was cancelled. Ship it, or refund it under Orders.']
-            : []),
-          '', ...shopLines, '', ...shopTotals, '', nl ? 'Je vindt hem onder Bestellingen in je SHADE-beheer.' : 'It is under Orders in your SHADE admin.'].join('\n'),
-        replyTo: order.email
-      }
-    })
-  } catch (error) {
-    console.error(`[commerce] the emails for order ${order.number} could not be sent`, error)
-  }
-}
-
-/** The customer's email with the credit invoice of a refund. Failures are logged: the refund itself went through. */
-async function notifyRefunded(ctx: ServiceContext, order: Order, orderLocale: string | null, credit: IssuedInvoice): Promise<void> {
-  try {
-    const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
-    const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
-    const amount = money(-credit.row.totalCents, dutch ? 'nl-NL' : 'en-GB')
-    await sendEmail(ctx, {
-      to: [order.email],
-      subject: dutch ? `Terugbetaling van bestelling ${order.number} bij ${site.siteName}` : `Refund of order ${order.number} at ${site.siteName}`,
-      text: [
-        dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '',
-        dutch ? `We betalen ${amount} terug van bestelling ${order.number}, op de rekening waarmee je betaalde.` : `We are refunding ${amount} of order ${order.number}, to the account you paid with.`, '',
-        dutch ? `De creditfactuur ${credit.row.number} zit in de bijlage.` : `The credit invoice ${credit.row.number} is attached.`
-      ].join('\n'),
-      ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {}),
-      attachments: [invoiceAttachment(credit, dutch)]
-    })
-  } catch (error) {
-    console.error(`[commerce] the refund email for order ${order.number} could not be sent`, error)
-  }
-}
-
-/** The customer's "on its way" email when the business marks the order shipped (decision 12). Failures are logged. */
-async function notifyShipped(ctx: ServiceContext, order: Order, orderLocale: string | null): Promise<void> {
-  try {
-    const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
-    const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
-    const locale = dutch ? 'nl-NL' : 'en-GB'
-    await sendEmail(ctx, {
-      to: [order.email],
-      subject: dutch ? `Je bestelling ${order.number} is onderweg` : `Your order ${order.number} is on its way`,
-      text: [
-        dutch ? `Beste ${order.name},` : `Dear ${order.name},`,
-        '',
-        dutch ? `We hebben je bestelling ${order.number} verzonden naar:` : `We have shipped your order ${order.number} to:`,
-        '',
-        order.shippingAddress.line1,
-        ...(order.shippingAddress.line2 ? [order.shippingAddress.line2] : []),
-        `${order.shippingAddress.postalCode} ${order.shippingAddress.city}`,
-        '',
-        ...order.lines.map(line => `${line.quantity} × ${line.title}  ${money(line.totalCents, locale)}`),
-        '',
-        dutch ? `Groet, ${site.siteName}` : `Kind regards, ${site.siteName}`
-      ].join('\n'),
-      ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
-    })
-  } catch (error) {
-    console.error(`[commerce] the shipping email for order ${order.number} could not be sent`, error)
-  }
 }
 
 /** Schedule: releases the stock of unpaid orders past their reservation and marks them expired. Idempotent. */
@@ -674,38 +460,4 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
   const order = await toOrder(ctx, row!)
   if (credit) await notifyRefunded(ctx, order, row!.locale, credit)
   return order
-}
-
-/** Every tracked SKU of the published products with its stock. Permission `commerce.orders.read`. */
-export async function listStock(ctx: ServiceContext): Promise<{ sku: string, title: string, onHand: number, reserved: number }[]> {
-  assertCan(ctx.actor, 'commerce.orders.read')
-  const rows = await ctx.db.select({ sku: commerceProductsVersionsVariants.sku })
-    .from(commerceProducts)
-    .innerJoin(commerceProductsVersions, eq(commerceProducts.publishedVersionId, commerceProductsVersions.id))
-    .innerJoin(commerceProductsVersionsVariants, eq(commerceProductsVersionsVariants.parentId, commerceProductsVersions.id))
-    .where(eq(commerceProductsVersionsVariants.trackStock, true))
-  const variants = await publishedVariants(ctx.db, rows.flatMap(row => row.sku ? [row.sku] : []))
-  const stock = variants.size ? await ctx.db.select().from(commerceStock).where(inArray(commerceStock.sku, [...variants.keys()])) : []
-  return [...variants.values()].sort((a, b) => a.title.localeCompare(b.title)).map((variant) => {
-    const row = stock.find(entry => entry.sku === variant.sku)
-    return { sku: variant.sku, title: variant.title, onHand: row?.onHand ?? 0, reserved: row?.reserved ?? 0 }
-  })
-}
-
-/**
- * Sets how many of a SKU are in stock (a count, a delivery, a return). Permission `commerce.stock.manage`.
- * VALIDATION below what pending orders have reserved. Audited with before and after.
- */
-export async function setStock(ctx: ServiceContext, sku: string, input: z.input<typeof SetStockInput>): Promise<{ sku: string, onHand: number, reserved: number }> {
-  assertCan(ctx.actor, 'commerce.stock.manage')
-  const { onHand } = parseInput(SetStockInput, input)
-  if (!sku || sku.length > 64) throw validation('Invalid input', [{ path: 'sku', message: 'Not a SKU' }])
-  return inTransaction(ctx, async ({ db: tx }) => {
-    await tx.insert(commerceStock).values({ sku }).onConflictDoNothing()
-    const [current] = await tx.select().from(commerceStock).where(eq(commerceStock.sku, sku)).for('update')
-    if (onHand < current!.reserved) throw validation('Invalid input', [{ path: 'onHand', message: `${current!.reserved} are reserved for orders being paid` }])
-    const [row] = await tx.update(commerceStock).set({ onHand }).where(eq(commerceStock.sku, sku)).returning()
-    await recordAudit(tx, ctx, { action: 'commerce.stock.manage', targetType: 'commerce-stock', targetId: sku, summary: `Stock of ${sku}: ${current!.onHand} → ${onHand}` })
-    return { sku, onHand: row!.onHand, reserved: row!.reserved }
-  })
 }

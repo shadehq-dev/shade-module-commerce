@@ -5,32 +5,21 @@ import commerce from '../../plugin'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql'
 import { invoiceFile } from '../../server/invoices'
 import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type PaymentStatus, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import type { PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
-  builtinCollections,
-  clearCollections,
-  createTestDatabase,
-  createVault,
-  loadPlugins,
-  noopHooks,
-  registerCollectionActions,
-  registerCollections,
-  pluginContext,
-  resetPermissions,
-  setPluginSwitch,
+  testInstance,
   type EmailDriver,
   type PaymentProvider,
-  type TestDatabase
+  type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { categories, products } from '../../shared/collections'
 import { checkout, listOrders, refundOrder } from '../../server/service'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
 describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
-  let test: TestDatabase
+  let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
   /** The channels of the messages between containers: live updates (decision 0010 point 24). */
   let published: string[]
@@ -67,17 +56,17 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   }
 
   beforeAll(async () => {
-    registerCollections([...builtinCollections, categories, products])
-    registerCollectionActions([...builtinCollections, categories, products])
-    test = await createTestDatabase()
-    await loadPlugins([commerce], { db: test.db, migrate: true, pluginsDir })
-    setPluginSwitch(['commerce'], ['commerce'])
-    await test.db.insert(tables.settings).values({
-      id: 1,
-      values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
+    test = await testInstance([commerce], {
+      pluginsDir,
+      settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } },
+      // What every context carries: the mail, the messages between containers and the payment provider of the moment.
+      context: () => ({
+        mail: { send: async message => void sent.push(message) },
+        messages: { publish: async channel => void published.push(channel), subscribe: async () => async () => {} },
+        ...(provider ? { payments: provider.value } : {})
+      })
     })
     await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
-    await test.db.insert(tables.plugins).values({ name: 'commerce', enabled: true, settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } })
     // Two products: a mug with tracked stock (no rate set: standard 21% VAT), a poster in two sizes without, at 9%.
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
     await publishEntry(ctx(), 'commerce-products', mug.id, {})
@@ -87,12 +76,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     void draft
     // A fresh database, migrations and products: more than the default 10 seconds on a busy machine.
   }, 60_000)
-  afterAll(async () => {
-    setPluginSwitch([], [])
-    clearCollections()
-    resetPermissions()
-    await test.drop()
-  })
+  afterAll(() => test.close())
   beforeEach(async () => {
     sent = []
     published = []
@@ -106,23 +90,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   })
 
   // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
-  function ctx(role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext {
-    return pluginContext({
-      db: test.db,
-      actor: role ? { id: SYSTEM_ACTOR_ID, role, name: 'CLI' } : null,
-      via: role ? 'admin' : 'api',
-      get files(): never {
-        throw new Error('unused')
-      },
-      rebuild: { request: () => {}, flush: async () => {} },
-      hooks: noopHooks,
-      vault: createVault('a-test-secret-that-is-long-enough-to-use'),
-      apiUrl: 'https://admin.example.org',
-      mail: { send: async message => void sent.push(message) },
-      messages: { publish: async channel => void published.push(channel), subscribe: async () => async () => {} },
-      ...(provider ? { payments: provider.value } : {})
-    }, 'commerce')
-  }
+  const ctx = (role: 'admin' | 'editor' | 'ai' | null = 'admin') => test.ctx(role)
 
   const order = (lines: { sku: string, quantity: number }[], key = `key-${Math.random()}`) =>
     checkout(ctx(null), { lines, email: 'ann@example.org', name: 'Ann de Vries', shippingAddress: address, locale: 'nl' }, { idempotencyKey: key })

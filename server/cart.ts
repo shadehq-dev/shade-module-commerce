@@ -1,10 +1,13 @@
 import { eq } from 'drizzle-orm'
 import { actAsPlugin, listPublicEntries, normalizeUuid, notFound, parseInput, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { CartChangeInput, CartCheckoutInput, CartViewQuery, SHIPPING_COUNTRIES, type CheckoutResult } from '../shared/schema'
-import { chargeOrder, isReverseCharge, normalizeVatNumber } from '../shared/eu-vat'
-import { shippingFor } from '../shared/vat'
+import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat'
+import { shippingFor } from '../shared/shipping'
+import { formatMoney, formatVatRate } from '../shared/format'
 import { commerceCarts } from './commerce.sql'
-import { checkout, getStockLevels, publishedVariants, shopSettings } from './service'
+import { checkout } from './service'
+import { shopSettings } from './settings'
+import { getStockLevels, publishedVariants } from './stock'
 
 /*
  * The cart on the server (the shop's starter components, Dimitri, 29 October 2026): the browser keeps only the cart's
@@ -56,7 +59,6 @@ export async function changeCart(ctx: ServiceContext, raw: unknown, add: boolean
 
 /** The page's language as `Intl` writes money and countries: Dutch for Dutch (and by default), English otherwise. */
 const languageOf = (locale: string | undefined) => (!locale || locale.startsWith('nl') ? 'nl-NL' : locale.startsWith('en') ? 'en-GB' : locale)
-const money = (cents: number, language: string) => new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR' }).format(cents / 100)
 
 /**
  * A cart as a page shows it, in its language: each line (products no longer for sale left out) with its amount, and the
@@ -80,11 +82,11 @@ export async function viewCart(ctx: ServiceContext, raw: unknown) {
   return {
     id: cart?.id ?? '',
     count: countOf(lines),
-    lines: lines.map((line, at) => ({ sku: line.sku, title: line.variant.title, quantity: line.quantity, amount: money(charged.lines[at]!.totalCents, language) })),
-    subtotal: money(charged.subtotalCents, language),
-    shipping: charged.shippingCents ? money(charged.shippingCents, language) : free,
-    total: money(charged.totalCents, language),
-    vat: charged.vat.map(line => ({ rate: `${String(line.rate).replace('.', language.startsWith('nl') ? ',' : '.')}%`, amount: money(line.vatCents, language) })),
+    lines: lines.map((line, at) => ({ sku: line.sku, title: line.variant.title, quantity: line.quantity, amount: formatMoney(charged.lines[at]!.totalCents, language) })),
+    subtotal: formatMoney(charged.subtotalCents, language),
+    shipping: charged.shippingCents ? formatMoney(charged.shippingCents, language) : free,
+    total: formatMoney(charged.totalCents, language),
+    vat: charged.vat.map(line => ({ rate: formatVatRate(line.rate, language), amount: formatMoney(line.vatCents, language) })),
     reverseCharge: charged.reverseCharge,
     countries: SHIPPING_COUNTRIES.map(code => ({ code, name: countries.of(code) ?? code })),
     businessCustomers: settings.businessCustomers,
@@ -109,11 +111,11 @@ export async function productForCart(ctx: ServiceContext, raw: { slug?: unknown,
     title: data.title ?? '',
     choose: variants.length > 1,
     sku: first?.sku ?? '',
-    price: first ? money(first.priceCents, language) : '',
+    price: first ? formatMoney(first.priceCents, language) : '',
     variants: variants.map(variant => ({
       sku: variant.sku,
       label: variant.label ?? '',
-      price: money(variant.priceCents, language),
+      price: formatMoney(variant.priceCents, language),
       available: levels.get(variant.sku) !== 'out_of_stock',
       low: levels.get(variant.sku) === 'low'
     }))

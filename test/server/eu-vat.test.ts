@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chargedRate, chargeOrder, isReverseCharge, isVatNumberOf, normalizeVatNumber, withoutVat } from '../../shared/eu-vat'
+import { chargedRate, chargeOrder, isReverseCharge, isVatNumberOf, normalizeVatNumber, withoutVat } from '../../server/eu-vat'
 
 describe('EU VAT (decision 0018)', () => {
   it('charges the Dutch rate, or with One-Stop-Shop the delivery country rate for the same kind of goods', () => {

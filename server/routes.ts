@@ -2,7 +2,8 @@ import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shades
 import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput } from '../shared/schema'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart'
 import { invoiceFile } from './invoices'
-import { getOrder, listOrders, listStock, orderStatus, refundOrder, setStock, toShipCount, updateOrderStatus } from './service'
+import { getOrder, listOrders, orderStatus, refundOrder, toShipCount, updateOrderStatus } from './service'
+import { listStock, setStock } from './stock'
 
 /**
  * Thin: parse, call the service, return. Public routes (`auth: 'public'`) are served at
