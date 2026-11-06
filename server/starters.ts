@@ -1,5 +1,6 @@
 import type { TreeNode } from '@shadestack/plugin-sdk/shared'
-import { binary, bound, call, each, el, kw, lit, literal, not, num, on, path, pct, px, radius, rem, show, sides, stack, style, v, when, words } from '@shadestack/plugin-sdk/build'
+import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, lit, literal, not, num, on, outcomes, path, pct, px, radius, rem, routeCall, show, sides, stack, stateIs, style, themeBorder, themeButton, themeControl, themeIntroStyles, v, when, words } from '@shadestack/plugin-sdk/build'
+import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations } from '@shadestack/plugin-sdk/build'
 
 /*
  * The shop's starter components for the website editor (SHADE decisions 0009 and 0013; Dimitri, 29 October 2026): the
@@ -18,37 +19,17 @@ import { binary, bound, call, each, el, kw, lit, literal, not, num, on, path, pc
  *   being processed.
  */
 
-type Words = { en: string, nl: string }
-type Expression = Parameters<typeof binary>[1]
-type Value = ReturnType<typeof literal> | ReturnType<typeof bound>
-
 // ─── formulas, as the tree stores them ─────────────────────────────────────────────────────────────────────────────
-
-const is = (state: string, status: string) => binary('==', path('state', state), lit(status))
-/** A value that may be nothing, as on/off: nothing is off. */
-const flag = (expression: Expression) => binary('??', expression, lit(false))
 
 // ─── nodes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const route = (method: 'GET' | 'POST', path: string, extra: Record<string, unknown> = {}) => ({ action: 'callRoute', plugin: 'commerce', route: path, method, ...extra })
-const set = (state: string, value: Expression) => ({ action: 'setState', state, value })
+const route = routeCall('commerce')
+const set = (state: string, value: StarterExpression) => ({ action: 'setState', state, value })
 
-/** A labelled field: its words, then its control. */
-const field = (id: string, label: Words, control: TreeNode): TreeNode => el(id, 'label', [el(`${id}-words`, 'span', [words(`${id}-text`, label)]), control])
 /** A text input of the form, named for the route. */
 const input = (id: string, name: string, extra: Record<string, unknown> = {}): TreeNode =>
   el(id, 'input', [], Object.fromEntries(Object.entries({ name, ...extra }).map(([key, value]) => [key, literal(value)])))
 
-/** What an output shows for each of a call's outcomes, kept in the text state `state`. */
-const outcomes = (id: string, state: string, texts: Record<string, Words | Expression | TreeNode[]>): TreeNode =>
-  el(id, 'output', Object.entries(texts).map(([status, text]) => when(`${id}-${status}`, is(state, status),
-    Array.isArray(text) ? text : 'en' in text ? [words(`${id}-${status}-text`, text as Words)] : [show(`${id}-${status}-text`, text as Expression)])))
-
-/** A headline and an intro, each shown when filled in. */
-const intro = (prefix: string): TreeNode => el(`${prefix}-head`, 'div', [
-  when(`${prefix}-headline-if`, not(call('isEmpty', path('props', 'headline'))), [el(`${prefix}-headline`, 'h2', [show(`${prefix}-headline-text`, path('props', 'headline'))])]),
-  when(`${prefix}-intro-if`, not(call('isEmpty', path('props', 'intro'))), [el(`${prefix}-intro`, 'p', [show(`${prefix}-intro-text`, path('props', 'intro'))])])
-])
 const introProps = {
   headline: { type: 'text', label: { en: 'Headline', nl: 'Kop' } },
   intro: { type: 'text', label: { en: 'Intro', nl: 'Inleiding' } }
@@ -56,23 +37,7 @@ const introProps = {
 
 // ─── styles, from the theme's variables ─────────────────────────────────────────────────────────────────────────────
 
-type Declarations = Parameters<typeof style>[0]
-const border = (): Declarations => Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap(side => [
-  [`border-${side}-width`, px(1)], [`border-${side}-style`, kw('solid')], [`border-${side}-color`, v('color-border')]
-]))
-const control = (): Declarations => ({ ...sides('padding', v('space-2'), v('space-3')), ...border(), ...radius(v('radius')), 'font-size': v('text-base') })
-const button = (primary: boolean): Declarations => ({
-  ...sides('padding', v('space-2'), v('space-4')),
-  ...radius(v('radius')),
-  'font-weight': num(600),
-  ...(primary ? { 'background-color': v('color-primary'), 'color': v('color-primary-contrast') } : border())
-})
-const headStyles = (prefix: string) => ({
-  [`${prefix}-head`]: style({ ...stack('space-3'), 'max-width': rem(48) }),
-  [`${prefix}-headline`]: style({ 'font-family': v('font-heading'), 'font-size': v('text-3xl'), 'line-height': num(1.15), 'text-wrap': kw('balance') }),
-  [`${prefix}-intro`]: style({ 'color': v('color-muted'), 'font-size': v('text-lg') })
-})
-const fieldStyles = (...ids: string[]) => Object.fromEntries(ids.flatMap(id => [[id, style(stack('space-1'))], [`${id}-control`, style(control())]]))
+const fieldStyles = (...ids: string[]) => Object.fromEntries(ids.flatMap(id => [[id, style(stack('space-1'))], [`${id}-control`, style(themeControl())]]))
 const hidden = style({ display: kw('none') })
 
 // ─── Product grid ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +50,7 @@ const grid = {
     tree: {
       version: 2,
       nodes: [el('grid-root', 'section', [
-        intro('grid'),
+        introHead('grid'),
         el('grid-list', 'ul', [
           each('grid-each', path('props', 'products'), 'product', path('product', 'id'), [
             el('grid-item', 'li', [
@@ -121,10 +86,10 @@ const grid = {
     }
   },
   local: {
-    ...headStyles('grid'),
+    ...themeIntroStyles('grid'),
     'grid-root': style(stack('space-6')),
     'grid-list': style({ ...stack('space-6'), ...sides('padding', px(0)), 'list-style-type': kw('none'), 'grid-template-columns': { kind: 'tracks', repeat: 'auto-fill', tracks: [{ kind: 'minmax', min: rem(14), max: { kind: 'length', value: 1, unit: 'fr' } }] } }),
-    'grid-item': style({ ...stack('space-2'), ...sides('padding', v('space-4')), ...border(), ...radius(v('radius')), 'background-color': v('color-surface') }),
+    'grid-item': style({ ...stack('space-2'), ...sides('padding', v('space-4')), ...themeBorder(), ...radius(v('radius')), 'background-color': v('color-surface') }),
     'grid-image': style({ 'width': pct(100), 'aspect-ratio': { kind: 'ratio', width: 4, height: 3 }, 'object-fit': kw('cover'), ...radius(v('radius')) }),
     'grid-title': style({ 'font-family': v('font-heading'), 'font-size': v('text-lg') }),
     'grid-link': style({ color: v('color-text') }),
@@ -158,11 +123,11 @@ const addToCart = {
           adding: { type: 'text', initial: literal('') }
         },
         children: [el('add-root', 'div', [
-          when('add-missing', is('loading', 'refused'), [el('add-missing-text', 'p', [words('add-missing-words', { en: 'This product is not for sale.', nl: 'Dit product is niet te koop.' })])]),
-          when('add-ready', is('loading', 'done'), [
+          when('add-missing', stateIs('loading', 'refused'), [el('add-missing-text', 'p', [words('add-missing-words', { en: 'This product is not for sale.', nl: 'Dit product is niet te koop.' })])]),
+          when('add-ready', stateIs('loading', 'done'), [
             el('add-form', 'form', [
-              when('add-choose', flag(path('state', 'product', 'choose')), [
-                field('add-variant', { en: 'Choose', nl: 'Kies' }, el('add-variant-control', 'select', [
+              when('add-choose', asFlag(path('state', 'product', 'choose')), [
+                labelledField('add-variant', { en: 'Choose', nl: 'Kies' }, el('add-variant-control', 'select', [
                   each('add-variants', path('state', 'product', 'variants'), 'variant', path('variant', 'sku'), [
                     el('add-variant-option', 'option', [
                       show('add-variant-option-text', binary('+', binary('+', path('variant', 'label'), lit(' — ')), path('variant', 'price'))),
@@ -171,11 +136,11 @@ const addToCart = {
                   ])
                 ], { name: literal('sku'), required: literal(true) }))
               ]),
-              when('add-single', not(flag(path('state', 'product', 'choose'))), [
+              when('add-single', not(asFlag(path('state', 'product', 'choose'))), [
                 el('add-sku', 'input', [], { type: literal('hidden'), name: literal('sku'), value: bound(binary('??', path('state', 'product', 'sku'), lit(''))) }),
                 el('add-price', 'p', [show('add-price-text', binary('??', path('state', 'product', 'price'), lit('')))])
               ]),
-              field('add-quantity', { en: 'Quantity', nl: 'Aantal' }, input('add-quantity-control', 'quantity', { type: 'number', min: '1', max: '99', value: '1', required: true })),
+              labelledField('add-quantity', { en: 'Quantity', nl: 'Aantal' }, input('add-quantity-control', 'quantity', { type: 'number', min: '1', max: '99', value: '1', required: true })),
               el('add-submit', 'button', [show('add-submit-text', path('props', 'buttonLabel'))], { type: literal('submit') }),
               outcomes('add-status', 'adding', {
                 sending: { en: 'Adding…', nl: 'Bezig met toevoegen…' },
@@ -209,7 +174,7 @@ const addToCart = {
     'add-form': style(stack('space-3')),
     ...fieldStyles('add-variant', 'add-quantity'),
     'add-price': style({ 'font-size': v('text-xl'), 'font-weight': num(600) }),
-    'add-submit': style({ ...button(true), 'justify-self': kw('start') }),
+    'add-submit': style({ ...themeButton(true), 'justify-self': kw('start') }),
     'add-status': style({ 'font-weight': num(600) })
   },
   classes: []
@@ -224,7 +189,7 @@ const viewCart = route('GET', '/cart/view', {
   status: 'loading'
 })
 const filled = binary('>', binary('??', path('state', 'view', 'count'), lit(0)), lit(0))
-const cell = (id: string, tag: 'td' | 'th', children: TreeNode[], attributes?: Record<string, Value>) => el(id, tag, children, attributes)
+const cell = (id: string, tag: 'td' | 'th', children: TreeNode[], attributes?: Record<string, StarterValue>) => el(id, tag, children, attributes)
 
 const cart = {
   name: 'commerce-cart',
@@ -253,9 +218,9 @@ const cart = {
           paying: { type: 'text', initial: literal('') }
         },
         children: [el('cart-root', 'div', [
-          intro('cart'),
-          when('cart-offline', binary('||', is('loading', 'failed'), is('loading', 'busy')), [el('cart-offline-text', 'p', [words('cart-offline-words', { en: 'The cart could not be loaded. Please try again later.', nl: 'De winkelwagen kon niet worden geladen. Probeer het later opnieuw.' })])]),
-          when('cart-empty', binary('&&', is('loading', 'done'), not(filled)), [el('cart-empty-text', 'p', [show('cart-empty-words', path('props', 'empty'))])]),
+          introHead('cart'),
+          when('cart-offline', binary('||', stateIs('loading', 'failed'), stateIs('loading', 'busy')), [el('cart-offline-text', 'p', [words('cart-offline-words', { en: 'The cart could not be loaded. Please try again later.', nl: 'De winkelwagen kon niet worden geladen. Probeer het later opnieuw.' })])]),
+          when('cart-empty', binary('&&', stateIs('loading', 'done'), not(filled)), [el('cart-empty-text', 'p', [show('cart-empty-words', path('props', 'empty'))])]),
           when('cart-filled', filled, [
             el('cart-table', 'table', [
               el('cart-caption', 'caption', [words('cart-caption-text', { en: 'Your cart', nl: 'Je winkelwagen' })]),
@@ -291,7 +256,7 @@ const cart = {
                 each('cart-vat', path('state', 'view', 'vat'), 'vat', path('vat', 'rate'), [
                   el('cart-vat-row', 'tr', [cell('cart-vat-label', 'th', [words('cart-vat-text', { en: 'Of which VAT ', nl: 'Waarvan btw ' }), show('cart-vat-rate', path('vat', 'rate'))], { scope: literal('row'), colspan: literal(2) }), cell('cart-vat-amount', 'td', [show('cart-vat-value', path('vat', 'amount'))], { colspan: literal(2) })])
                 ]),
-                when('cart-reverse', flag(path('state', 'view', 'reverseCharge')), [
+                when('cart-reverse', asFlag(path('state', 'view', 'reverseCharge')), [
                   el('cart-reverse-row', 'tr', [cell('cart-reverse-label', 'th', [words('cart-reverse-text', { en: 'VAT reverse-charged', nl: 'Btw verlegd' })], { scope: literal('row'), colspan: literal(4) })])
                 ])
               ])
@@ -302,29 +267,29 @@ const cart = {
             }),
             el('cart-form', 'form', [
               el('cart-details', 'h3', [words('cart-details-text', { en: 'Delivery details', nl: 'Bezorggegevens' })]),
-              field('cart-name', { en: 'Name', nl: 'Naam' }, input('cart-name-control', 'fullName', { required: true, maxlength: 120, autocomplete: 'name' })),
-              field('cart-email', { en: 'Email', nl: 'E-mail' }, input('cart-email-control', 'email', { type: 'email', required: true, maxlength: 254, autocomplete: 'email' })),
-              field('cart-line1', { en: 'Street and number', nl: 'Straat en huisnummer' }, input('cart-line1-control', 'line1', { required: true, maxlength: 200, autocomplete: 'address-line1' })),
-              field('cart-line2', { en: 'Address line 2', nl: 'Adresregel 2' }, input('cart-line2-control', 'line2', { maxlength: 200, autocomplete: 'address-line2' })),
-              field('cart-postal', { en: 'Postal code', nl: 'Postcode' }, input('cart-postal-control', 'postalCode', { required: true, maxlength: 20, autocomplete: 'postal-code' })),
-              field('cart-city', { en: 'City', nl: 'Plaats' }, input('cart-city-control', 'city', { required: true, maxlength: 100, autocomplete: 'address-level2' })),
-              field('cart-country', { en: 'Country', nl: 'Land' }, el('cart-country-control', 'select', [
+              labelledField('cart-name', { en: 'Name', nl: 'Naam' }, input('cart-name-control', 'fullName', { required: true, maxlength: 120, autocomplete: 'name' })),
+              labelledField('cart-email', { en: 'Email', nl: 'E-mail' }, input('cart-email-control', 'email', { type: 'email', required: true, maxlength: 254, autocomplete: 'email' })),
+              labelledField('cart-line1', { en: 'Street and number', nl: 'Straat en huisnummer' }, input('cart-line1-control', 'line1', { required: true, maxlength: 200, autocomplete: 'address-line1' })),
+              labelledField('cart-line2', { en: 'Address line 2', nl: 'Adresregel 2' }, input('cart-line2-control', 'line2', { maxlength: 200, autocomplete: 'address-line2' })),
+              labelledField('cart-postal', { en: 'Postal code', nl: 'Postcode' }, input('cart-postal-control', 'postalCode', { required: true, maxlength: 20, autocomplete: 'postal-code' })),
+              labelledField('cart-city', { en: 'City', nl: 'Plaats' }, input('cart-city-control', 'city', { required: true, maxlength: 100, autocomplete: 'address-level2' })),
+              labelledField('cart-country', { en: 'Country', nl: 'Land' }, el('cart-country-control', 'select', [
                 each('cart-countries', path('state', 'view', 'countries'), 'country', path('country', 'code'), [
                   el('cart-country-option', 'option', [show('cart-country-option-text', path('country', 'name'))], { value: bound(path('country', 'code')) })
                 ])
               ], { name: literal('country'), autocomplete: literal('country') }, [on('change', set('country', path('event', 'value')), viewCart)])),
-              when('cart-business-if', flag(path('state', 'view', 'businessCustomers')), [
+              when('cart-business-if', asFlag(path('state', 'view', 'businessCustomers')), [
                 el('cart-business', 'label', [
                   el('cart-business-control', 'input', [], { type: literal('checkbox'), name: literal('isBusiness') }, [on('change', { action: 'toggleState', state: 'business' })]),
                   el('cart-business-words', 'span', [words('cart-business-text', { en: 'I order for a business', nl: 'Ik bestel voor een bedrijf' })])
                 ]),
                 when('cart-business-fields', path('state', 'business'), [
-                  field('cart-company', { en: 'Company', nl: 'Bedrijfsnaam' }, input('cart-company-control', 'company', { maxlength: 200, autocomplete: 'organization' })),
-                  field('cart-vat-number', { en: 'VAT number', nl: 'Btw-nummer' }, el('cart-vat-number-control', 'input', [], { name: literal('vatNumber'), maxlength: literal(20) }, [on('change', set('vat', path('event', 'value')), viewCart)]))
+                  labelledField('cart-company', { en: 'Company', nl: 'Bedrijfsnaam' }, input('cart-company-control', 'company', { maxlength: 200, autocomplete: 'organization' })),
+                  labelledField('cart-vat-number', { en: 'VAT number', nl: 'Btw-nummer' }, el('cart-vat-number-control', 'input', [], { name: literal('vatNumber'), maxlength: literal(20) }, [on('change', set('vat', path('event', 'value')), viewCart)]))
                 ])
               ]),
-              el('cart-honeypot', 'div', [field('cart-website', { en: 'Website', nl: 'Website' }, input('cart-website-control', 'website', { tabindex: -1, autocomplete: 'off' }))]),
-              when('cart-terms-if', flag(path('state', 'view', 'requireTerms')), [
+              el('cart-honeypot', 'div', [labelledField('cart-website', { en: 'Website', nl: 'Website' }, input('cart-website-control', 'website', { tabindex: -1, autocomplete: 'off' }))]),
+              when('cart-terms-if', asFlag(path('state', 'view', 'requireTerms')), [
                 el('cart-terms', 'label', [
                   el('cart-terms-control', 'input', [], { type: literal('checkbox'), name: literal('consent'), required: literal(true) }),
                   el('cart-terms-words', 'span', [show('cart-terms-text', path('props', 'terms'))])
@@ -364,18 +329,18 @@ const cart = {
     }
   },
   local: {
-    ...headStyles('cart'),
+    ...themeIntroStyles('cart'),
     'cart-root': style({ ...stack('space-6'), 'max-width': rem(48) }),
     'cart-table': style({ width: pct(100) }),
     'cart-caption': style({ 'text-align': kw('left'), 'font-weight': num(600) }),
-    'cart-line-quantity-control': style({ ...control(), 'width': rem(5) }),
-    'cart-line-remove-button': style(button(false)),
+    'cart-line-quantity-control': style({ ...themeControl(), 'width': rem(5) }),
+    'cart-line-remove-button': style(themeButton(false)),
     'cart-form': style(stack('space-3')),
     ...fieldStyles('cart-name', 'cart-email', 'cart-line1', 'cart-line2', 'cart-postal', 'cart-city', 'cart-country', 'cart-company', 'cart-vat-number'),
     'cart-business': style({ 'display': kw('flex'), 'align-items': kw('start'), 'column-gap': v('space-2') }),
     'cart-terms': style({ 'display': kw('flex'), 'align-items': kw('start'), 'column-gap': v('space-2') }),
     'cart-honeypot': hidden,
-    'cart-pay': style({ ...button(true), 'justify-self': kw('start') }),
+    'cart-pay': style({ ...themeButton(true), 'justify-self': kw('start') }),
     'cart-pay-status': style({ 'font-weight': num(600) })
   },
   classes: []
@@ -403,9 +368,9 @@ const orderStatus = {
           loading: { type: 'text', initial: literal('') }
         },
         children: [el('order-root', 'div', [
-          intro('order'),
+          introHead('order'),
           el('order-state', 'output', [
-            when('order-none', binary('||', is('loading', 'refused'), binary('&&', is('loading', 'done'), call('isEmpty', path('state', 'order')))), [words('order-none-text', { en: 'We could not find your order in this browser. Its confirmation is in your email.', nl: 'We vinden je bestelling niet in deze browser. De bevestiging staat in je e-mail.' })]),
+            when('order-none', binary('||', stateIs('loading', 'refused'), binary('&&', stateIs('loading', 'done'), call('isEmpty', path('state', 'order')))), [words('order-none-text', { en: 'We could not find your order in this browser. Its confirmation is in your email.', nl: 'We vinden je bestelling niet in deze browser. De bevestiging staat in je e-mail.' })]),
             when('order-paid', binary('||', binary('==', path('state', 'status', 'status'), lit('paid')), binary('==', path('state', 'status', 'status'), lit('fulfilled'))), [
               show('order-paid-text', path('props', 'paid')),
               words('order-number-label', { en: ' Order number: ', nl: ' Bestelnummer: ' }),
@@ -439,7 +404,7 @@ const orderStatus = {
     }
   },
   local: {
-    ...headStyles('order'),
+    ...themeIntroStyles('order'),
     'order-root': style({ ...stack('space-4'), 'max-width': rem(40) }),
     'order-state': style({ 'font-size': v('text-lg') })
   },
