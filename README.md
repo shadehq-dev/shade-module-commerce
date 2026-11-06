@@ -53,9 +53,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
   routes, payment handler, admin page with its badge, permissions, guards, publish check, job). See
   [plugins](https://docs.shadehq.dev/developers/plugins).
-- Shared: `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`,
-  `StockQuery`…), `shared/collections.ts`, `shared/actions.ts`.
-- Services: `server/service.ts` — `checkout`, `cartLines`, `shippingCents`, `orderStatus`, `getStockLevels`
+- Shared: `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
+- Services: `server/service.ts` — `checkout`, `orderStatus`, `getStockLevels`
   (public); `onPaymentStatus`, `releaseExpiredReservations`; `listOrders`, `getOrder`, `updateOrderStatus`,
   `refundOrder`, `listStock`, `setStock`; `publishedVariants` reads the published product versions' variants.
 - Data source: `server/products.ts` (`commerce.products`, reads public entries as the system actor).
@@ -91,10 +90,6 @@ API routes (`server/routes.ts`):
 
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
-| `POST /api/v1/user/commerce/checkout` | public, idempotent, 10/min/IP | Cart to order, start payment |
-| `GET /api/v1/user/commerce/stock?skus=` | public, 120/min/IP | Stock signals (1–100 SKUs) |
-| `GET /api/v1/user/commerce/cart?skus=` | public, 120/min/IP | Titles, prices, VAT rates and weights, plus shipping (per country and weight band) and the free-shipping amount |
-| `GET /api/v1/user/commerce/orders/:id/status` | public, 60/min/IP | Number and status |
 | `GET /api/v1/user/commerce/cart/view?cart&locale&country&vatNumber` | public, 240/min/IP | A cart's lines and totals in the page's language (`CartAnswer`) |
 | `POST /api/v1/user/commerce/cart/add`, `/cart/set` (`{ cart, sku, quantity }`) | public, 60 and 120/min/IP | A new cart or the same: `{ id, count }` |
 | `POST /api/v1/user/commerce/cart/checkout` | public, idempotent, 10/min/IP | A cart and its form to an order: `{ order, number, pay }` |

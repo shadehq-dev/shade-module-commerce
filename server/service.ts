@@ -35,7 +35,7 @@ import type { ShopSettingValues } from '../shared/settings'
 import { CheckoutInput, OrderListQuery, RefundInput, SetStockInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus, type StockLevel } from '../shared/schema'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
 import { invoiceAttachment, invoicesOf, issueCredit, issueInvoice, type IssuedInvoice, type Seller } from './invoices'
-import { shippingFor, toVatRate, totalVat, type VatRate, type WeightBand } from '../shared/vat'
+import { shippingFor, toVatRate, totalVat, type VatRate } from '../shared/vat'
 import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from '../shared/eu-vat'
 import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql'
 
@@ -350,24 +350,6 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     await orderChanged(ctx, order.id)
     throw error
   }
-}
-
-/**
- * What is in a cart, as the shop sells it now: title and price per SKU (published variants only; others are
- * left out, so the cart can drop them). **Public.**
- */
-export async function cartLines(ctx: ServiceContext, skus: readonly string[]): Promise<{ sku: string, title: string, priceCents: number, vatRate: VatRate, weightGrams: number }[]> {
-  const variants = await publishedVariants(ctx.db, skus)
-  return skus.flatMap((sku) => {
-    const variant = variants.get(sku)
-    return variant ? [{ sku, title: variant.title, priceCents: variant.priceCents, vatRate: variant.vatRate, weightGrams: variant.weightGrams }] : []
-  })
-}
-
-/** The shop's shipping, from which amount it is free, and whether the terms must be accepted, for the cart. **Public.** */
-export async function shippingCents(ctx: ServiceContext): Promise<{ shippingCents: number, freeShippingFromCents: number, shippingByCountry: Record<string, number>, shippingByWeight: WeightBand[], requireTerms: boolean, oss: boolean, businessCustomers: boolean }> {
-  const settings = await shopSettings(ctx)
-  return { shippingCents: settings.shippingCents, freeShippingFromCents: settings.freeShippingFromCents, shippingByCountry: settings.byCountry, shippingByWeight: settings.byWeight, requireTerms: settings.requireTerms, oss: settings.oss, businessCustomers: settings.businessCustomers }
 }
 
 /** Number and status of an order, for the confirmation page. **Public**: the order id is an unguessable uuid. */

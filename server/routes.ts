@@ -1,8 +1,8 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, CheckoutInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, StockQuery, UpdateOrderStatusInput } from '../shared/schema'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput } from '../shared/schema'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart'
 import { invoiceFile } from './invoices'
-import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, orderStatus, refundOrder, setStock, shippingCents, toShipCount, updateOrderStatus } from './service'
+import { getOrder, listOrders, listStock, orderStatus, refundOrder, setStock, toShipCount, updateOrderStatus } from './service'
 
 /**
  * Thin: parse, call the service, return. Public routes (`auth: 'public'`) are served at
@@ -11,34 +11,6 @@ import { cartLines, checkout, getOrder, getStockLevels, listOrders, listStock, o
  * what they answer (SHADE decision 0014): SHADE sends only that.
  */
 export const routes: PluginRoute[] = [
-  // ─── visitors ───
-  {
-    method: 'POST',
-    path: '/checkout',
-    auth: 'public',
-    idempotent: true,
-    rateLimit: { limit: 10, windowMs: 60_000, key: 'ip' },
-    handler: (ctx, request) => {
-      const key = request.headers['idempotency-key']
-      if (!key) throw validation('Idempotency-Key header is required')
-      return checkout(ctx, parseInput(CheckoutInput, request.body), { idempotencyKey: key })
-    }
-  },
-  {
-    method: 'GET',
-    path: '/stock',
-    auth: 'public',
-    rateLimit: { limit: 120, windowMs: 60_000, key: 'ip' },
-    handler: (ctx, request) => getStockLevels(ctx, parseInput(StockQuery, request.query).skus)
-  },
-  {
-    // The cart shows what is in it at today's prices (the browser keeps only SKUs and quantities).
-    method: 'GET',
-    path: '/cart',
-    auth: 'public',
-    rateLimit: { limit: 120, windowMs: 60_000, key: 'ip' },
-    handler: async (ctx, request) => ({ lines: await cartLines(ctx, parseInput(StockQuery, request.query).skus), ...await shippingCents(ctx) })
-  },
   // ─── the cart on the server, for the shop's starter components ───
   {
     method: 'GET',
@@ -104,14 +76,6 @@ export const routes: PluginRoute[] = [
       return id ? `order:${id}` : null
     },
     handler: (ctx, request) => orderStatus(ctx, typeof request.query.order === 'string' ? request.query.order : '')
-  },
-  {
-    // The confirmation page polls this until the payment is through.
-    method: 'GET',
-    path: '/orders/:id/status',
-    auth: 'public',
-    rateLimit: { limit: 60, windowMs: 60_000, key: 'ip' },
-    handler: (ctx, request) => orderStatus(ctx, request.params.id ?? '')
   },
 
   // ─── the business ───

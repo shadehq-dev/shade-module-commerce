@@ -38,7 +38,7 @@ export const Address = z.object({
 })
 export type Address = z.infer<typeof Address>
 
-/** Body of `POST /api/v1/user/commerce/checkout` (with an `Idempotency-Key` header). */
+/** What `checkout` takes: lines, the customer and the delivery address. */
 export const CheckoutInput = z.object({
   lines: z.array(CartLine).min(1).max(50),
   email: z.email().max(254),
@@ -139,11 +139,6 @@ export const SetStockInput = z.object({
   onHand: z.number().int().min(0).max(1_000_000)
 })
 export type SetStockInput = z.infer<typeof SetStockInput>
-
-export const StockQuery = z.object({
-  skus: z.string().transform(value => value.split(',').map(sku => sku.trim()).filter(Boolean)).pipe(z.array(z.string().max(64)).min(1).max(100))
-})
-export type StockQuery = z.infer<typeof StockQuery>
 
 /** Public stock signal for product pages — never exact counts beyond "low". */
 export interface StockLevel {

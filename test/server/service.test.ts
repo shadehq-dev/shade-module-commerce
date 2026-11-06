@@ -37,7 +37,7 @@ import {
   type TestDatabase
 } from '@shadestack/plugin-sdk/testing'
 import { categories, products } from '../../shared/collections'
-import { cartLines, checkout, getStockLevels, shippingCents, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, toShipCount, updateOrderStatus } from '../../server/service'
+import { checkout, getStockLevels, listOrders, orderStatus, refundOrder, releaseExpiredReservations, setStock, toShipCount, updateOrderStatus } from '../../server/service'
 import { commerceProducts } from '../../server/collections.generated.sql'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
@@ -339,13 +339,6 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     ])
   })
 
-  it('prices a cart at the current prices, leaving out what is no longer sold', async () => {
-    expect(await cartLines(ctx(null), ['POS-L', 'SECRET', 'MOK'])).toEqual([
-      { sku: 'POS-L', title: 'Poster — Groot', priceCents: 2500, vatRate: 9, weightGrams: 0 },
-      { sku: 'MOK', title: 'Mok', priceCents: 1250, vatRate: 21, weightGrams: 0 }
-    ])
-  })
-
   it('keeps the terms the customer accepted with the order', async () => {
     await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann de Vries', shippingAddress: address, locale: 'nl', terms: 'Ik ga akkoord met de voorwaarden.' }, { idempotencyKey: 'terms-1' })
     const { items } = await listOrders(ctx(), {})
@@ -356,7 +349,6 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] }
     await test.db.update(tables.plugins).set({ settings: { ...settings, freeShippingFromCents: 5000 } }).where(eq(tables.plugins.name, 'commerce'))
     try {
-      expect(await shippingCents(ctx(null))).toEqual({ shippingCents: 495, freeShippingFromCents: 5000, shippingByCountry: {}, shippingByWeight: [], requireTerms: false, oss: false, businessCustomers: false })
       await order([{ sku: 'POS-L', quantity: 1 }])
       await order([{ sku: 'POS-L', quantity: 2 }])
       const rows = await test.db.select().from(commerceOrders).orderBy(commerceOrders.subtotalCents)
@@ -429,7 +421,6 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   it('requires the terms when the shop says so, and ships only to its countries (decision 11)', async () => {
     await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true } }).where(eq(tables.plugins.name, 'commerce'))
     try {
-      expect((await shippingCents(ctx(null))).requireTerms).toBe(true)
       await expect(order([{ sku: 'POS-S', quantity: 1 }])).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'terms' }] })
       const placed = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'nl', terms: 'Ik ga akkoord met de algemene voorwaarden.' }, { idempotencyKey: 'terms-required' })
       expect(placed.orderNumber).toBeTruthy()
@@ -495,7 +486,6 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   it('charges a country its own shipping when the shop sets one', async () => {
     await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingCountries: [{ country: 'BE', cents: 995 }] } }).where(eq(tables.plugins.name, 'commerce'))
     try {
-      expect((await shippingCents(ctx(null))).shippingByCountry).toEqual({ BE: 995 })
       const belgium = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'BE' }, locale: 'nl' }, { idempotencyKey: 'belgium-1' })
       const netherlands = await order([{ sku: 'POS-S', quantity: 1 }])
       const rows = await test.db.select().from(commerceOrders)
@@ -511,8 +501,6 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await publishEntry(ctx(), 'commerce-products', heavy.id, {})
     await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingWeights: [{ fromGrams: 5000, cents: 700 }] } }).where(eq(tables.plugins.name, 'commerce'))
     try {
-      expect((await shippingCents(ctx(null))).shippingByWeight).toEqual([{ fromGrams: 5000, cents: 700 }])
-      expect((await cartLines(ctx(null), ['BANK'])).map(line => line.weightGrams)).toEqual([3000])
       // One bench weighs 3 kg (under the band), two weigh 6 kg; the poster weighs nothing.
       const one = await order([{ sku: 'BANK', quantity: 1 }, { sku: 'POS-S', quantity: 1 }])
       const two = await order([{ sku: 'BANK', quantity: 2 }])
