@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import commerce from '../plugin'
+import commerce from '../../plugin'
 // Item pages and redirects are the website plugin's (decision 0013): loaded beside this one.
 import website from 'shade-plugin-website'
 import { PAGES, websiteCollections } from 'shade-plugin-website/collections'
@@ -36,10 +36,10 @@ import {
   setPluginSwitch,
   type TestDatabase
 } from '@shadestack/plugin-sdk/testing'
-import { categories, products } from '../shared/collections'
-import { commerceProducts } from './collections.generated.sql'
+import { categories, products } from '../../shared/collections'
+import { commerceProducts } from '../../server/collections.generated.sql'
 
-const pluginsDir = fileURLToPath(new URL('../..', import.meta.url))
+const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 
 describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin with item pages', () => {
   let test: TestDatabase

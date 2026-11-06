@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { checkPluginTexts, validatePlugin } from '@shadestack/plugin-sdk/testing'
 import { describe, expect, it } from 'vitest'
-import commerce from './plugin'
+import commerce from '../plugin'
 
 describe('commerce manifest', () => {
   it('passes the loader checks', () => {
@@ -9,6 +9,6 @@ describe('commerce manifest', () => {
   })
 
   it('has its texts in English and Dutch: admin texts, labels of its collections, error messages', () => {
-    expect(checkPluginTexts(commerce, fileURLToPath(new URL('.', import.meta.url)))).toEqual([])
+    expect(checkPluginTexts(commerce, fileURLToPath(new URL('..', import.meta.url)))).toEqual([])
   })
 })

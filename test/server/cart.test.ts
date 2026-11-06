@@ -1,0 +1,191 @@
+import { fileURLToPath } from 'node:url'
+import { eq } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import commerce from '../../plugin'
+import { commerceCarts, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql'
+import { changeCart, checkoutCart, productForCart, viewCart } from '../../server/cart'
+import { CartAnswer, CartCheckoutAnswer, ProductAnswer } from '../../shared/schema'
+import { createEntry, publishEntry, purgeExpired, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
+import { SYSTEM_ACTOR_ID, type PaymentStatus, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import {
+  TEST_DATABASE_URL,
+  builtinCollections,
+  clearCollections,
+  createTestDatabase,
+  createVault,
+  loadPlugins,
+  noopHooks,
+  registerCollectionActions,
+  registerCollections,
+  pluginContext,
+  resetPermissions,
+  setPluginSwitch,
+  type EmailDriver,
+  type PaymentProvider,
+  type TestDatabase
+} from '@shadestack/plugin-sdk/testing'
+import { categories, products } from '../../shared/collections'
+import { orderStatus, setStock } from '../../server/service'
+
+const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+
+describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
+  let test: TestDatabase
+  let sent: Parameters<EmailDriver['send']>[0][]
+  /** The channels of the messages between containers: live updates (decision 0010 point 24). */
+  let published: string[]
+  let provider: ReturnType<typeof fakeProvider>
+
+  /** A payment provider in memory: tests set what "Mollie" reports. */
+  function fakeProvider() {
+    const remote = new Map<string, { status: PaymentStatus, amountCents: number, currency: string }>()
+    const refunds: number[] = []
+    const cancelled: string[] = []
+    const value: PaymentProvider = {
+      name: 'mollie',
+      mode: 'test',
+      createPayment: async (input) => {
+        const id = `tr_${remote.size + 1}abcd`
+        remote.set(id, { status: 'open', amountCents: input.amountCents, currency: 'EUR' })
+        return { providerPaymentId: id, checkoutUrl: `https://mollie.test/${id}?back=${encodeURIComponent(input.redirectUrl)}` }
+      },
+      getPayment: async id => remote.get(id)!,
+      cancel: async (id) => {
+        cancelled.push(id)
+        remote.set(id, { ...remote.get(id)!, status: 'canceled' })
+        return { status: 'canceled' as const }
+      },
+      refund: async (_id, amountCents) => {
+        // Takes a moment, like a real call, so refunds started together really overlap.
+        await new Promise(resolve => setTimeout(resolve, 20))
+        refunds.push(amountCents)
+        return { providerRefundId: 're_1' }
+      },
+      parseWebhook: ({ rawBody }) => ({ providerPaymentId: new URLSearchParams(rawBody).get('id')! })
+    }
+    return { value, remote, refunds, cancelled }
+  }
+
+  beforeAll(async () => {
+    registerCollections([...builtinCollections, categories, products])
+    registerCollectionActions([...builtinCollections, categories, products])
+    test = await createTestDatabase()
+    await loadPlugins([commerce], { db: test.db, migrate: true, pluginsDir })
+    setPluginSwitch(['commerce'], ['commerce'])
+    await test.db.insert(tables.settings).values({
+      id: 1,
+      values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never
+    })
+    await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
+    await test.db.insert(tables.plugins).values({ name: 'commerce', enabled: true, settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } })
+    // Two products: a mug with tracked stock (no rate set: standard 21% VAT), a poster in two sizes without, at 9%.
+    const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
+    await publishEntry(ctx(), 'commerce-products', mug.id, {})
+    const poster = await createEntry(ctx(), 'commerce-products', { data: { title: 'Poster', slug: 'poster', vatRate: '9', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500, trackStock: false }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, trackStock: false }] } })
+    await publishEntry(ctx(), 'commerce-products', poster.id, {})
+    const draft = await createEntry(ctx(), 'commerce-products', { data: { title: 'Geheim', slug: 'geheim', variants: [{ sku: 'SECRET', priceCents: 100 }] } })
+    void draft
+    // A fresh database, migrations and products: more than the default 10 seconds on a busy machine.
+  }, 60_000)
+  afterAll(async () => {
+    setPluginSwitch([], [])
+    clearCollections()
+    resetPermissions()
+    await test.drop()
+  })
+  beforeEach(async () => {
+    sent = []
+    published = []
+    provider = fakeProvider()
+    await test.db.delete(commerceReservations)
+    await test.db.delete(commerceOrderLines)
+    await test.db.delete(commerceOrders)
+    await test.db.delete(tables.payments)
+    await test.db.delete(commerceStock)
+    await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3, reserved: 0 })
+  })
+
+  // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
+  function ctx(role: 'admin' | 'editor' | 'ai' | null = 'admin'): ServiceContext {
+    return pluginContext({
+      db: test.db,
+      actor: role ? { id: SYSTEM_ACTOR_ID, role, name: 'CLI' } : null,
+      via: role ? 'admin' : 'api',
+      get files(): never {
+        throw new Error('unused')
+      },
+      rebuild: { request: () => {}, flush: async () => {} },
+      hooks: noopHooks,
+      vault: createVault('a-test-secret-that-is-long-enough-to-use'),
+      apiUrl: 'https://admin.example.org',
+      mail: { send: async message => void sent.push(message) },
+      messages: { publish: async channel => void published.push(channel), subscribe: async () => async () => {} },
+      ...(provider ? { payments: provider.value } : {})
+    }, 'commerce')
+  }
+
+  describe('the cart on the server (the shop\'s starter components)', () => {
+    const view = (cart: string, extra: Record<string, string> = {}) => viewCart(ctx(null), { cart, locale: 'nl', ...extra })
+    /** Money as `Intl` writes it, with a no-break space after the euro sign in Dutch. */
+    const eur = (text: string) => text.replace(' ', '\u00a0')
+
+    it('adds to a new cart, then the same one, and shows it at today\'s prices with shipping and VAT', async () => {
+      const first = await changeCart(ctx(null), { cart: '', sku: 'MOK', quantity: '2' }, true)
+      expect(first).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), count: 2 })
+      expect(await changeCart(ctx(null), { cart: first.id, sku: 'POS-L' }, true)).toEqual({ id: first.id, count: 3 })
+      expect(await changeCart(ctx(null), { cart: first.id, sku: 'MOK', quantity: 1 }, true)).toEqual({ id: first.id, count: 4 })
+      const shown = await view(first.id)
+      expect(CartAnswer.safeParse(shown).error?.issues ?? []).toEqual([])
+      expect(shown).toMatchObject({
+        id: first.id,
+        count: 4,
+        lines: [{ sku: 'MOK', title: 'Mok', quantity: 3, amount: eur('€ 37,50') }, { sku: 'POS-L', title: 'Poster — Groot', quantity: 1, amount: eur('€ 25,00') }],
+        shipping: eur('€ 4,95'),
+        total: eur('€ 67,45'),
+        vat: [{ rate: '21%' }, { rate: '9%' }],
+        reverseCharge: false
+      })
+      expect(shown.countries[0]).toEqual({ code: 'NL', name: 'Nederland' })
+      // Set to 0, a line goes; an unknown or empty cart shows empty.
+      expect(await changeCart(ctx(null), { cart: first.id, sku: 'POS-L', quantity: 0 }, false)).toEqual({ id: first.id, count: 3 })
+      expect(await view('')).toMatchObject({ id: '', count: 0, lines: [] })
+      expect(await view('3f1c2b9e-5a4d-4e6f-8a7b-1c2d3e4f5a6b')).toMatchObject({ id: '', count: 0 })
+    })
+
+    it('takes only what is for sale, at most 99 of one', async () => {
+      await expect(changeCart(ctx(null), { cart: '', sku: 'SECRET' }, true)).rejects.toMatchObject({ code: 'VALIDATION' })
+      const cart = await changeCart(ctx(null), { cart: '', sku: 'POS-S', quantity: 60 }, true)
+      expect((await changeCart(ctx(null), { cart: cart.id, sku: 'POS-S', quantity: 60 }, true)).count).toBe(99)
+      await expect(changeCart(ctx(null), { cart: cart.id, sku: 'POS-S', quantity: 100 }, false)).rejects.toMatchObject({ code: 'VALIDATION' })
+    })
+
+    it('checks out a cart with its form, as checkout does with lines, and then removes it', async () => {
+      const cart = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
+      const form = { cart: cart.id, fullName: 'Ann de Vries', email: 'ann@example.org', line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL', locale: 'nl', website: '', elapsedMs: 5000 }
+      await expect(checkoutCart(ctx(null), { ...form, website: 'spam.example' }, { idempotencyKey: 'bot' })).rejects.toMatchObject({ code: 'VALIDATION' })
+      const placed = await checkoutCart(ctx(null), form, { idempotencyKey: 'cart-1' })
+      expect(CartCheckoutAnswer.safeParse(placed).success).toBe(true)
+      expect(await orderStatus(ctx(null), placed.order)).toEqual({ number: placed.number, status: 'pending' })
+      const [row] = await test.db.select().from(commerceOrders)
+      expect(row).toMatchObject({ name: 'Ann de Vries', totalCents: 1250 + 495 })
+      expect(await test.db.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])
+      await expect(checkoutCart(ctx(null), form, { idempotencyKey: 'cart-2' })).rejects.toMatchObject({ code: 'VALIDATION' })
+    })
+
+    it('gives a product\'s variants with their prices and whether they can be bought now', async () => {
+      await setStock(ctx(), 'MOK', { onHand: 2 })
+      const mug = await productForCart(ctx(null), { slug: 'mok', locale: 'nl' })
+      expect(ProductAnswer.safeParse(mug).success).toBe(true)
+      expect(mug).toMatchObject({ title: 'Mok', choose: false, sku: 'MOK', price: eur('€ 12,50'), variants: [{ sku: 'MOK', available: true, low: true }] })
+      expect(await productForCart(ctx(null), { slug: 'poster' })).toMatchObject({ choose: true, variants: [{ sku: 'POS-S', label: 'Klein', price: eur('€ 15,00') }, { sku: 'POS-L' }] })
+      await expect(productForCart(ctx(null), { slug: 'geheim' })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    })
+
+    it('leaves carts behind 30 days after their last change', async () => {
+      const cart = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
+      await test.db.update(commerceCarts).set({ updatedAt: new Date(Date.now() - 31 * 86_400_000) }).where(eq(commerceCarts.id, cart.id))
+      await purgeExpired(ctx())
+      expect(await test.db.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])
+    })
+  })
+})

@@ -48,7 +48,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Paths are from this repository's root.
 - Collections' tables: `server/collections.generated.sql.ts` (`pnpm collections`), created by its own migration
   (`0000_commerce.sql`, with its other tables); its code queries them from there.
-- Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `plugin.test.ts`
+- Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/plugin.test.ts`
   (`checkPluginTexts`).
 - Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
   routes, payment handler, admin page with its badge, permissions, guards, publish check, job). See
@@ -117,15 +117,15 @@ Webhooks.
 
 ### Tests
 
-- `plugins/commerce/plugin.test.ts`: the manifest passes the loader checks.
-- `plugins/commerce/server/pdf.test.ts`: a valid PDF (every object where the cross-reference table says), € and Dutch
+- `plugins/commerce/test/plugin.test.ts`: the manifest passes the loader checks.
+- `plugins/commerce/test/server/pdf.test.ts`: a valid PDF (every object where the cross-reference table says), € and Dutch
   letters in WinAnsi, widths, right alignment and wrapping.
-- `plugins/commerce/server/service.test.ts`: "makes an invoice when an order is paid, numbered without gaps, attached
+- `plugins/commerce/test/server/invoices.test.ts`: "makes an invoice when an order is paid, numbered without gaps, attached
   to the customer's email, and a credit invoice for a refund" (what the PDF says, the download's permission, the
   person's data).
-- `plugins/commerce/server/service.test.ts`: "tells other systems about its orders": nothing while the capability is
+- `plugins/commerce/test/server/service.test.ts`: "tells other systems about its orders": nothing while the capability is
   off; then placed, paid, refunded and a failed payment's cancel, each with the order's data.
-- `plugins/commerce/server/service.test.ts` (Postgres, fake Mollie provider): checkout with server prices,
+- `plugins/commerce/test/server/service.test.ts` (Postgres, fake Mollie provider): checkout with server prices,
   merging lines, reservations and idempotent retry; unknown, unpublished and sold-out items refused; the last item
   never sold twice under concurrency; stock taken once on payment and both emails sent; release on failed payment
   and on expiry; late payment taken when stock is there, oversold when not; ship, cancel and refund with
@@ -134,16 +134,16 @@ Webhooks.
   cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count; the compare-at price;
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number
   of another country refused; the weight surcharge once the parcel reaches a band, and the cart's weights.
-- `plugins/commerce/shared/vat.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
+- `plugins/commerce/test/shared/vat.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
   reached.
-- `plugins/commerce/shared/eu-vat.test.ts`: rates per country and category, VAT number formats, the same price
+- `plugins/commerce/test/shared/eu-vat.test.ts`: rates per country and category, VAT number formats, the same price
   with another country's VAT, a business abroad charged without VAT.
-- `plugins/commerce/server/turn-off.test.ts` (Postgres): product pages redirected while off and restored when
+- `plugins/commerce/test/server/turn-off.test.ts` (Postgres): product pages redirected while off and restored when
   on; uninstall backs up and deletes the products.
 - `plugins/commerce/e2e/commerce.spec.ts` (Playwright): switching the shop on and setting stock on the Stock tab; a
   duplicate SKU refused on publish; the *Require accepting the terms* and *Shipping by weight* settings; switching it
   off with redirects for product pages.
-- `server/service.test.ts` also: the cart on the server (a new cart then the same, lines kept in place, at today's
+- `test/server/cart.test.ts`: the cart on the server (a new cart then the same, lines kept in place, at today's
   prices with shipping and VAT; only what is for sale, at most 99; checked out with its form and removed; a bot's
   honeypot refused; a product's variants with prices and stock; carts gone after 30 days).
 - `plugins/commerce/e2e/site/shop.spec.ts` ("a customer buys from the shop and pays"), on the pages the website

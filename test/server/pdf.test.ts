@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PdfDocument, textWidth, wrapText } from './pdf'
+import { PdfDocument, textWidth, wrapText } from '../../server/pdf'
 
 /** The file as text (it is all ASCII). */
 const text = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes)
