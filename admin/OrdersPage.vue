@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// Its actions, for `useCan` (the ActionRegistry augmentation).
+import '../shared/actions'
 import type { Order, OrderStatus } from '../shared/schema'
 
 /**
