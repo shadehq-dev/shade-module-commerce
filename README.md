@@ -153,7 +153,7 @@ Webhooks.
   order page shows paid and the cart id is cleared; the order and stock in the admin API. "The cart adds the weight
   surcharge …": two large posters (2 kg each) ship for € 4,95, three for € 7,95; removed, the cart is empty.
 - The browser tests run against SHADE's test instance with commerce installed as a package (`pnpm test:e2e`,
-  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins#its-browser-tests)).
+  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins/sdk-and-tooling#its-browser-tests)).
 
 **By design**: orders from before VAT was recorded show no VAT breakdown; there is nothing to show it from.
 
