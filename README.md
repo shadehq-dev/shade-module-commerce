@@ -37,6 +37,126 @@ The private key never goes in this repository. Raise `version` in `plugin.ts` an
 
 See *Writing a plugin* in the SHADE docs, and *Shop* for what it does.
 
+## Code and tests
+
+Keep this section true in the same pull request as the code it describes.
+
+What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) in the docs is made of in the code, and its tests.
+
+### Code
+
+- Paths are from this repository's root.
+- Collections' tables: `server/collections.generated.sql.ts` (`pnpm collections`), created by its own migration
+  (`0000_commerce.sql`, with its other tables); its code queries them from there.
+- Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `plugin.test.ts`
+  (`checkPluginTexts`).
+- Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
+  routes, payment handler, admin page with its badge, permissions, guards, publish check, job). See
+  [plugins](https://docs.shadehq.dev/developers/plugins).
+- Shared: `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`,
+  `StockQuery`…), `shared/collections.ts`, `shared/actions.ts`.
+- Services: `server/service.ts` — `checkout`, `cartLines`, `shippingCents`, `orderStatus`, `getStockLevels`
+  (public); `onPaymentStatus`, `releaseExpiredReservations`; `listOrders`, `getOrder`, `updateOrderStatus`,
+  `refundOrder`, `listStock`, `setStock`; `publishedVariants` reads the published product versions' variants.
+- Data source: `server/products.ts` (`commerce.products`, reads public entries as the system actor).
+- Publish check: `uniqueSkus` (manifest `publishChecks`, `shade/features/entries/server/publish-checks.ts`).
+- Tables (`server/commerce.sql.ts`, migration `migrations/0000_commerce.sql`; VAT: `vat_cents` and `vat` on orders,
+  `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
+  `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`. Database checks keep
+  totals consistent (total = subtotal + shipping, refunded ≤ total, line total = unit × quantity, 0 ≤ reserved ≤ on
+  hand). Products and categories are generated collection tables.
+- The cart on the server (the shop's starter components): `server/cart.ts` (`changeCart`, `viewCart`,
+  `productForCart`, `checkoutCart`), the table `commerce_carts` (migration `0001_carts.sql`; lines by SKU and quantity,
+  no prices, no personal data), retention `carts` (30 days after the last change); `shared/schema.ts`'s
+  `CartChangeInput`, `CartViewQuery`, `CartCheckoutInput` (flat fields, `fullName`, a ticked `consent` as the terms)
+  and the answers the routes declare (`CartAnswer`, `CartChangeAnswer`, `ProductAnswer`, `CartCheckoutAnswer`,
+  `OrderStatusAnswer`, SHADE decision 0014).
+- `server/starters.ts`: the Product grid, Add to cart, Cart and Order status starter components as data (`STARTERS`),
+  given to the website editor with `contributes: { website: { starters } }` (SHADE decision 0009). Add to cart and Cart
+  keep the cart's id in a kept state `cart`; Cart checks out idempotently and keeps the order's id in a kept state
+  `order`, which Order status asks about while it is pending: as soon as the order changes (live, SHADE decision 0010
+  point 24) and every 30 seconds in case it missed one.
+- Invoices: `server/invoices.ts` (`issueInvoice` in the payment's transaction, `issueCredit`
+  in the refund's, `invoiceFile` for the team, `invoicesOf`), tables `commerce_invoices` (number, kind, order, the
+  invoice a credit names, amounts, file key) and `commerce_invoice_numbers` (the last number per year), migration
+  `0002_invoices`. The PDF is made by `server/pdf.ts`, a small writer of the shop's own (A4, standard Helvetica,
+  WinAnsi, text, lines and boxes; no dependency), and kept in the shop's private files (`files` capability, retention
+  `orders`; Private files). The customer's paid email and refund email attach it
+  (`invoiceAttachment`). Settings `invoiceSeller`, `kvkNumber`, `sellerVatNumber`; personal data source `files`.
+- Admin: `admin/OrdersPage.vue`, `admin/locales/{en,nl}.json`.
+- Audit actions: `commerce.checkout`, `commerce.payment`, `commerce.orders.manage`, `commerce.stock.manage`
+  ([audit](https://docs.shadehq.dev/guide/users-and-security/audit)).
+
+API routes (`server/routes.ts`):
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `POST /api/v1/user/commerce/checkout` | public, idempotent, 10/min/IP | Cart to order, start payment |
+| `GET /api/v1/user/commerce/stock?skus=` | public, 120/min/IP | Stock signals (1–100 SKUs) |
+| `GET /api/v1/user/commerce/cart?skus=` | public, 120/min/IP | Titles, prices, VAT rates and weights, plus shipping (per country and weight band) and the free-shipping amount |
+| `GET /api/v1/user/commerce/orders/:id/status` | public, 60/min/IP | Number and status |
+| `GET /api/v1/user/commerce/cart/view?cart&locale&country&vatNumber` | public, 240/min/IP | A cart's lines and totals in the page's language (`CartAnswer`) |
+| `POST /api/v1/user/commerce/cart/add`, `/cart/set` (`{ cart, sku, quantity }`) | public, 60 and 120/min/IP | A new cart or the same: `{ id, count }` |
+| `POST /api/v1/user/commerce/cart/checkout` | public, idempotent, 10/min/IP | A cart and its form to an order: `{ order, number, pay }` |
+| `GET /api/v1/user/commerce/product?slug&locale` | public, 240/min/IP | A product's variants with prices and whether they can be bought (`ProductAnswer`) |
+| `GET /api/v1/user/commerce/order-status?order` | public, 60/min/IP | Number and status, the order in the address; live on `order:<id>`, told after each change of the order's status (`sendLiveUpdate`) |
+| `GET /api/plugins/commerce/orders` | session | List (page, perPage, search, status) |
+| `GET /api/plugins/commerce/orders/:id` | session | One order |
+| `PATCH /api/plugins/commerce/orders/:id/status` | session | Shipped or cancelled, optional note |
+| `POST /api/plugins/commerce/orders/:id/refund` | session | Refund (amount, reason); makes its credit invoice |
+| `GET /api/plugins/commerce/orders/:id/invoices/:invoice` | session, `commerce.orders.read` | The invoice or credit invoice as a PDF to download |
+| `GET /api/plugins/commerce/orders/to-ship-count` | session | Paid orders not shipped yet: the sidebar badge |
+| `GET /api/plugins/commerce/stock-levels` | session | Tracked SKUs with stock |
+| `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count |
+
+**Order events** (decision 0010 point 20): `capabilities.webhooks` in `plugin.ts` (optional) lists `order.created`,
+`order.paid`, `order.cancelled` and `order.refunded`; `sendOrderEvent` in `server/service.ts` sends one in the
+transaction of the change (checkout, a payment's status, the reservation's expiry, a cancel, a refund) through the SDK's
+`sendWebhookEvent`, and nothing while the capability is skipped (`hasCapability`). See
+Webhooks.
+
+### Tests
+
+- `plugins/commerce/plugin.test.ts`: the manifest passes the loader checks.
+- `plugins/commerce/server/pdf.test.ts`: a valid PDF (every object where the cross-reference table says), € and Dutch
+  letters in WinAnsi, widths, right alignment and wrapping.
+- `plugins/commerce/server/service.test.ts`: "makes an invoice when an order is paid, numbered without gaps, attached
+  to the customer's email, and a credit invoice for a refund" (what the PDF says, the download's permission, the
+  person's data).
+- `plugins/commerce/server/service.test.ts`: "tells other systems about its orders": nothing while the capability is
+  off; then placed, paid, refunded and a failed payment's cancel, each with the order's data.
+- `plugins/commerce/server/service.test.ts` (Postgres, fake Mollie provider): checkout with server prices,
+  merging lines, reservations and idempotent retry; unknown, unpublished and sold-out items refused; the last item
+  never sold twice under concurrency; stock taken once on payment and both emails sent; release on failed payment
+  and on expiry; late payment taken when stock is there, oversold when not; ship, cancel and refund with
+  permissions (AI refused); stock never below reserved and rough public signals; cart pricing; the data source;
+  required terms and the shipping countries; the order page in the customer's language; SKUs unique on publish;
+  cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count; the compare-at price;
+  One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number
+  of another country refused; the weight surcharge once the parcel reaches a band, and the cart's weights.
+- `plugins/commerce/shared/vat.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
+  reached.
+- `plugins/commerce/shared/eu-vat.test.ts`: rates per country and category, VAT number formats, the same price
+  with another country's VAT, a business abroad charged without VAT.
+- `plugins/commerce/server/turn-off.test.ts` (Postgres): product pages redirected while off and restored when
+  on; uninstall backs up and deletes the products.
+- `plugins/commerce/e2e/commerce.spec.ts` (Playwright): switching the shop on and setting stock on the Stock tab; a
+  duplicate SKU refused on publish; the *Require accepting the terms* and *Shipping by weight* settings; switching it
+  off with redirects for product pages.
+- `server/service.test.ts` also: the cart on the server (a new cart then the same, lines kept in place, at today's
+  prices with shipping and VAT; only what is for sale, at most 99; checked out with its form and removed; a bot's
+  honeypot refused; a product's variants with prices and stock; carts gone after 30 days).
+- `plugins/commerce/e2e/site/shop.spec.ts` ("a customer buys from the shop and pays"), on the pages the website
+  plugin's site seed made for the starters and the products' template this plugin's `e2e/site-seed.ts` adds
+  (/winkel/<slug>, Add to cart bound to the slug): grid prices, axe; the mug added, the poster's large size chosen,
+  the cart's id kept in the browser; the cart total with shipping and VAT, axe; checkout through a fake Mollie; the
+  order page shows paid and the cart id is cleared; the order and stock in the admin API. "The cart adds the weight
+  surcharge …": two large posters (2 kg each) ship for € 4,95, three for € 7,95; removed, the cart is empty.
+- The browser tests run against SHADE's test instance with commerce installed as a package (`pnpm test:e2e`,
+  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins#its-browser-tests)).
+
+**By design**: orders from before VAT was recorded show no VAT breakdown; there is nothing to show it from.
+
 ## Licence
 
 Apache-2.0, like SHADE: see `LICENSE` and `NOTICE`.
