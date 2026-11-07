@@ -3,9 +3,9 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import commerce from '../../plugin'
 // Item pages and redirects are the website plugin's (decision 0013): loaded beside this one.
-import website from 'shade-plugin-website'
-import { PAGES, websiteCollections } from 'shade-plugin-website/collections'
-import { websiteRedirects } from 'shade-plugin-website/tables'
+import website from '@shadestack/plugin-website'
+import { PAGES, websiteCollections } from '@shadestack/plugin-website/collections'
+import { websiteRedirects } from '@shadestack/plugin-website/tables'
 import {
   createEntry,
   getPluginBackup,

@@ -72,7 +72,10 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   and the answers the routes declare (`CartAnswer`, `CartChangeAnswer`, `ProductAnswer`, `CartCheckoutAnswer`,
   `OrderStatusAnswer`, SHADE decision 0014).
 - `server/starters.ts`: the Product grid, Add to cart, Cart and Order status starter components as data (`STARTERS`),
-  given to the website editor with `contributes: { website: { starters } }` (SHADE decision 0009). Add to cart and Cart
+  given to the website editor with `contributes: { website: { starters } }` (SHADE decision 0009), built with the
+  website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional peer it bundles: without the website plugin
+  installed the starters are simply not registered, and the shop still works; SHADE decision 0013 point 13) and
+  checked in `test/server/starters.test.ts` with its `checkComponent` (`@shadestack/plugin-website/sdk/testing`). Add to cart and Cart
   keep the cart's id in a kept state `cart`; Cart checks out idempotently and keeps the order's id in a kept state
   `order`, which Order status asks about while it is pending: as soon as the order changes (live, SHADE decision 0010
   point 24) and every 30 seconds in case it missed one.

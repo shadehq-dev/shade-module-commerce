@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
-import { checkComponent, loadPlugins } from '@shadestack/plugin-sdk/testing'
+import { loadPlugins } from '@shadestack/plugin-sdk/testing'
+import { checkComponent } from '@shadestack/plugin-website/sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
 import plugin from '../../plugin'
 import { STARTERS } from '../../server/starters'

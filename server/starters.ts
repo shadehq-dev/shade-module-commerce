@@ -1,6 +1,6 @@
-import type { TreeNode } from '@shadestack/plugin-sdk/shared'
-import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, lit, literal, not, num, on, outcomes, path, pct, px, radius, rem, routeCall, show, sides, stack, stateIs, style, themeBorder, themeButton, themeControl, themeIntroStyles, v, when, words } from '@shadestack/plugin-sdk/build'
-import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations } from '@shadestack/plugin-sdk/build'
+import type { TreeNode } from '@shadestack/plugin-website/sdk'
+import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, lit, literal, not, num, on, outcomes, path, pct, px, radius, rem, routeCall, show, sides, stack, stateIs, style, themeBorder, themeButton, themeControl, themeIntroStyles, v, when, words } from '@shadestack/plugin-website/sdk'
+import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations } from '@shadestack/plugin-website/sdk'
 
 /*
  * The shop's starter components for the website editor (SHADE decisions 0009 and 0013; Dimitri, 29 October 2026): the
