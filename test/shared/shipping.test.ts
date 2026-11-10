@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shippingFor } from '../../shared/shipping'
+import { shippingFor } from '../../shared/shipping.ts'
 
 describe('shipping', () => {
   it('gives free shipping from the threshold, never when it is 0', () => {

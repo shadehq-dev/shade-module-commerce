@@ -6,7 +6,7 @@ import {
   tables,
   updatePaymentSettings
 } from '@shadestack/plugin-sdk/testing'
-import { commerceStock } from '../server/commerce.sql'
+import { commerceStock } from '../server/commerce.sql.ts'
 
 const text = (value: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }] })
 

@@ -1,10 +1,10 @@
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { assertCan, inTransaction, parseInput, recordAudit, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import * as z from 'zod'
-import { SetStockInput, type StockLevel } from '../shared/schema'
-import { commerceReservations, commerceStock } from './commerce.sql'
-import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql'
-import { toVatRate, type VatRate } from './vat'
+import { SetStockInput, type StockLevel } from '../shared/schema.ts'
+import { commerceReservations, commerceStock } from './commerce.sql.ts'
+import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql.ts'
+import { toVatRate, type VatRate } from './vat.ts'
 
 /*
  * Stock (decision 0010): what can be bought and how much of it is left, the reservations of orders being paid, and

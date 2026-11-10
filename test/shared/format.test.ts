@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney, formatVatRate } from '../../shared/format'
+import { formatMoney, formatVatRate } from '../../shared/format.ts'
 
 describe('formatVatRate', () => {
   it('writes the rates in use the same way everywhere, with the decimal sign of the language', () => {

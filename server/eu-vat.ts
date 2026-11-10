@@ -1,5 +1,5 @@
-import type { SHIPPING_COUNTRIES } from '../shared/schema'
-import { STANDARD_VAT_RATE, vatBreakdown, type VatLine } from './vat'
+import type { SHIPPING_COUNTRIES } from '../shared/schema.ts'
+import { STANDARD_VAT_RATE, vatBreakdown, type VatLine } from './vat.ts'
 
 /*
  * EU VAT for a Dutch shop (decision 0018). Only server code uses it: the cart is rendered by the server, with what the

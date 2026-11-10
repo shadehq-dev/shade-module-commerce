@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { formatVatRate } from '../../shared/format'
+import { formatVatRate } from '../../shared/format.ts'
 
 // The order screen's VAT line: the page passes the rate through formatVatRate (which adds the %), so the locale text
 // must not add another one.

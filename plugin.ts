@@ -1,8 +1,8 @@
 import { and, count, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { definePlugin } from '@shadestack/plugin-sdk/server'
-import { COMMERCE_ACTIONS } from './shared/actions'
-import { categories, products } from './shared/collections'
-import { SETTINGS_FIELDS } from './shared/settings'
+import { COMMERCE_ACTIONS } from './shared/actions.ts'
+import { categories, products } from './shared/collections.ts'
+import { SETTINGS_FIELDS } from './shared/settings.ts'
 import {
   commerceOrderLines,
   commerceOrderNumbers,
@@ -12,16 +12,16 @@ import {
   commerceCarts,
   commerceInvoiceNumbers,
   commerceInvoices
-} from './server/commerce.sql'
-import { collectionTables } from './server/collections.generated.sql'
-import { productsSource } from './server/products'
-import { routes } from './server/routes'
-import { STARTERS } from './server/starters'
-import { onPaymentStatus, releaseExpiredReservations, uniqueSkus } from './server/service'
+} from './server/commerce.sql.ts'
+import { collectionTables } from './server/collections.generated.sql.ts'
+import { productsSource } from './server/products.ts'
+import { routes } from './server/routes.ts'
+import { STARTERS } from './server/starters.ts'
+import { onPaymentStatus, releaseExpiredReservations, uniqueSkus } from './server/service.ts'
 
-export * from './shared/actions'
-export * from './shared/collections'
-export * from './shared/schema'
+export * from './shared/actions.ts'
+export * from './shared/collections.ts'
+export * from './shared/schema.ts'
 
 /**
  * The shop (decision 0010): products and categories as content, checkout with stock reservations, payment

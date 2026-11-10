@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { checkPluginTexts, validatePlugin } from '@shadestack/plugin-sdk/testing'
 import { describe, expect, it } from 'vitest'
-import commerce from '../plugin'
+import commerce from '../plugin.ts'
 
 describe('commerce manifest', () => {
   it('passes the loader checks', () => {

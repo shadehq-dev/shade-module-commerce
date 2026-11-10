@@ -2,8 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { loadPlugins } from '@shadestack/plugin-sdk/testing'
 import { checkComponent } from '@shadestack/plugin-website/sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
-import plugin from '../../plugin'
-import { STARTERS } from '../../server/starters'
+import plugin from '../../plugin.ts'
+import { STARTERS } from '../../server/starters.ts'
 
 // Each starter is a component the website editor takes as it is, with the starters it requires (review rendering 3):
 // checked here, not first when an admin adds it.

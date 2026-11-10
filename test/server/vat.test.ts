@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toVatRate, totalVat, vatBreakdown } from '../../server/vat'
+import { toVatRate, totalVat, vatBreakdown } from '../../server/vat.ts'
 
 describe('VAT', () => {
   it('works out the VAT in prices that include it', () => {

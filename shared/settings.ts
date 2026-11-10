@@ -1,5 +1,5 @@
 import type { FieldDescriptor, InferSettings } from '@shadestack/plugin-sdk/shared'
-import { SHIPPING_COUNTRIES } from './schema'
+import { SHIPPING_COUNTRIES } from './schema.ts'
 
 /**
  * The shop's settings (the Plugins page's form), in one constant: the manifest shows them, and the server reads them

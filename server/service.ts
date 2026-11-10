@@ -28,15 +28,15 @@ import {
   type PublishCheck,
   type ServiceContext
 } from '@shadestack/plugin-sdk/server'
-import { CheckoutInput, OrderListQuery, RefundInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema'
-import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql'
-import { invoicesOf, issueCredit, issueInvoice, type IssuedInvoice } from './invoices'
-import { shippingFor } from '../shared/shipping'
-import { totalVat } from './vat'
-import { notifyPaid, notifyRefunded, notifyShipped } from './notify'
-import { shopSettings } from './settings'
-import { publishedVariants, releaseReservations } from './stock'
-import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat'
+import { CheckoutInput, OrderListQuery, RefundInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
+import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
+import { invoicesOf, issueCredit, issueInvoice, type IssuedInvoice } from './invoices.ts'
+import { shippingFor } from '../shared/shipping.ts'
+import { totalVat } from './vat.ts'
+import { notifyPaid, notifyRefunded, notifyShipped } from './notify.ts'
+import { shopSettings } from './settings.ts'
+import { publishedVariants, releaseReservations } from './stock.ts'
+import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
 
 /*
  * The shop (decision 0010): checkout with stock reservations, payment through the payments service,

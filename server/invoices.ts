@@ -1,9 +1,9 @@
 import { assertCan, attachmentContent, normalizeUuid, notFound, pluginFiles, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { and, asc, eq, sql } from 'drizzle-orm'
-import { commerceInvoiceNumbers, commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql'
-import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf'
-import type { VatLine } from './vat'
-import { formatMoney, formatVatRate } from '../shared/format'
+import { commerceInvoiceNumbers, commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
+import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf.ts'
+import type { VatLine } from './vat.ts'
+import { formatMoney, formatVatRate } from '../shared/format.ts'
 
 /*
  * The shop's invoices (Dimitri, 31 October 2026): when an order is paid it gets an invoice, and each refund a credit

@@ -1,9 +1,9 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput } from '../shared/schema'
-import { changeCart, checkoutCart, productForCart, viewCart } from './cart'
-import { invoiceFile } from './invoices'
-import { getOrder, listOrders, orderStatus, refundOrder, toShipCount, updateOrderStatus } from './service'
-import { listStock, setStock } from './stock'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput } from '../shared/schema.ts'
+import { changeCart, checkoutCart, productForCart, viewCart } from './cart.ts'
+import { invoiceFile } from './invoices.ts'
+import { getOrder, listOrders, orderStatus, refundOrder, toShipCount, updateOrderStatus } from './service.ts'
+import { listStock, setStock } from './stock.ts'
 
 /**
  * Thin: parse, call the service, return. Public routes (`auth: 'public'`) are served at

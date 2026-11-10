@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import commerce from '../../plugin'
-import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql'
-import { invoiceFile } from '../../server/invoices'
+import commerce from '../../plugin.ts'
+import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
+import { invoiceFile } from '../../server/invoices.ts'
 import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
 import type { PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
@@ -13,7 +13,7 @@ import {
   type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { checkout, listOrders, refundOrder } from '../../server/service'
+import { checkout, listOrders, refundOrder } from '../../server/service.ts'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }

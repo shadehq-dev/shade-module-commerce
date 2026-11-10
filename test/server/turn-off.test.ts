@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import commerce from '../../plugin'
+import commerce from '../../plugin.ts'
 // Item pages and redirects are the website plugin's (decision 0013): loaded beside this one.
 import website from '@shadestack/plugin-website'
 import { PAGES, websiteCollections } from '@shadestack/plugin-website/collections'
@@ -27,7 +27,7 @@ import {
   updatePaymentSettings
 } from '@shadestack/plugin-sdk/testing'
 import type { ServiceContext } from '@shadestack/plugin-sdk/server'
-import { commerceProducts } from '../../server/collections.generated.sql'
+import { commerceProducts } from '../../server/collections.generated.sql.ts'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 

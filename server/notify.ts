@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm'
 import { readSiteSettings, sendEmail, sendEmailInLanguages, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { formatMoney, formatVatRate } from '../shared/format'
-import type { Order } from '../shared/schema'
-import { commerceOrders } from './commerce.sql'
-import { invoiceAttachment, type IssuedInvoice } from './invoices'
-import { shopSettings } from './settings'
+import { formatMoney, formatVatRate } from '../shared/format.ts'
+import type { Order } from '../shared/schema.ts'
+import { commerceOrders } from './commerce.sql.ts'
+import { invoiceAttachment, type IssuedInvoice } from './invoices.ts'
+import { shopSettings } from './settings.ts'
 
 /* The emails of an order, in the customer's language and in the shop's: paid, refunded and shipped (decision 0018). */
 

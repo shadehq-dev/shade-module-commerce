@@ -113,7 +113,11 @@ const rgb = (color: PdfColor) => color.map(num).join(' ')
 export class PdfDocument {
   private readonly pages: string[][] = []
 
-  constructor(private readonly info: { title: string, author?: string, createdAt?: Date }) {}
+  private readonly info: { title: string, author?: string, createdAt?: Date }
+
+  constructor(info: { title: string, author?: string, createdAt?: Date }) {
+    this.info = info
+  }
 
   /** A new A4 page; drawing goes on it from now on. */
   addPage(): this {

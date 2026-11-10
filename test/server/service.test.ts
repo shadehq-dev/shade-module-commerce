@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import commerce from '../../plugin'
-import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql'
+import commerce from '../../plugin.ts'
+import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
 import {
   createEntry,
   deliverMissedPaymentStatuses,
@@ -28,9 +28,9 @@ import {
   type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { checkout, listOrders, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service'
-import { getStockLevels, setStock } from '../../server/stock'
-import { commerceProducts } from '../../server/collections.generated.sql'
+import { checkout, listOrders, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service.ts'
+import { getStockLevels, setStock } from '../../server/stock.ts'
+import { commerceProducts } from '../../server/collections.generated.sql.ts'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }

@@ -1,5 +1,5 @@
 import { actAsPlugin, itemPathsOf, listPublicEntries, type DataSource } from '@shadestack/plugin-sdk/server'
-import { formatMoney } from '../shared/format'
+import { formatMoney } from '../shared/format.ts'
 
 /*
  * The products as a data source (decision 0005): what the product grid shows. A product's price lives in its

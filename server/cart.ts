@@ -1,13 +1,13 @@
 import { eq } from 'drizzle-orm'
 import { actAsPlugin, listPublicEntries, normalizeUuid, notFound, parseInput, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { CartChangeInput, CartCheckoutInput, CartViewQuery, SHIPPING_COUNTRIES, type CheckoutResult } from '../shared/schema'
-import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat'
-import { shippingFor } from '../shared/shipping'
-import { formatMoney, formatVatRate } from '../shared/format'
-import { commerceCarts } from './commerce.sql'
-import { checkout } from './service'
-import { shopSettings } from './settings'
-import { getStockLevels, publishedVariants } from './stock'
+import { CartChangeInput, CartCheckoutInput, CartViewQuery, SHIPPING_COUNTRIES, type CheckoutResult } from '../shared/schema.ts'
+import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
+import { shippingFor } from '../shared/shipping.ts'
+import { formatMoney, formatVatRate } from '../shared/format.ts'
+import { commerceCarts } from './commerce.sql.ts'
+import { checkout } from './service.ts'
+import { shopSettings } from './settings.ts'
+import { getStockLevels, publishedVariants } from './stock.ts'
 
 /*
  * The cart on the server (the shop's starter components, Dimitri, 29 October 2026): the browser keeps only the cart's

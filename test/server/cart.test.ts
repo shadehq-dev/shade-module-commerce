@@ -1,10 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import commerce from '../../plugin'
-import { commerceCarts, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql'
-import { changeCart, checkoutCart, productForCart, viewCart } from '../../server/cart'
-import { CartAnswer, CartCheckoutAnswer, ProductAnswer } from '../../shared/schema'
+import commerce from '../../plugin.ts'
+import { commerceCarts, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
+import { changeCart, checkoutCart, productForCart, viewCart } from '../../server/cart.ts'
+import { CartAnswer, CartCheckoutAnswer, ProductAnswer } from '../../shared/schema.ts'
 import { createEntry, publishEntry, purgeExpired, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
 import type { PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
@@ -14,8 +14,8 @@ import {
   type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { orderStatus } from '../../server/service'
-import { setStock } from '../../server/stock'
+import { orderStatus } from '../../server/service.ts'
+import { setStock } from '../../server/stock.ts'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 

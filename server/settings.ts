@@ -1,6 +1,6 @@
 import { getPluginSettings, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import type { ShopSettingValues } from '../shared/settings'
-import type { Seller } from './invoices'
+import type { ShopSettingValues } from '../shared/settings.ts'
+import type { Seller } from './invoices.ts'
 
 /** The plugin's settings, typed and with their defaults (SHADE's `getPluginSettings`), in the shapes the shop uses. */
 export async function shopSettings(ctx: ServiceContext) {
