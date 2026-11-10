@@ -72,7 +72,6 @@ test('switching the shop off can send its product pages elsewhere', async ({ pag
   const dialog = page.getByRole('dialog')
   const redirect = dialog.getByLabel(/Send visitors of its/)
   await expect(redirect).toHaveValue('/')
-  await dialog.getByLabel('Type commerce to switch Shop off').fill('commerce')
   await dialog.getByRole('button', { name: 'Switch off' }).click()
   await expect(page.getByTestId('plugin-commerce').getByText('Off, data kept', { exact: true })).toBeVisible()
   const redirects = await (await page.request.get('/api/plugins/website/redirects?perPage=100')).json() as { items: { from: string, to: string, status: number, source: string }[] }

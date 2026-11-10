@@ -65,9 +65,8 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     expect(await paths()).toEqual(expect.arrayContaining(['/winkel/mok', '/en/winkel/mok']))
     expect((await getPluginImpact(admin(), 'commerce')).itemPages).toBe(2)
 
-    // It holds data (a product), so its name must be typed.
-    await expect(turnOffPlugin(admin(), 'commerce', { redirectItemsTo: '/' })).rejects.toMatchObject({ code: 'VALIDATION' })
-    await turnOffPlugin(admin(), 'commerce', { confirm: 'commerce', redirectItemsTo: '/' })
+    // It holds data (a product), and switches off without its name typed: only uninstalling asks for it.
+    await turnOffPlugin(admin(), 'commerce', { redirectItemsTo: '/' })
     // The product page is gone from the site (and the site still builds), its addresses lead home for now.
     expect(await paths()).not.toContain('/winkel/mok')
     expect(await redirects()).toEqual(['/en/winkel/mok → / (302)', '/winkel/mok → / (302)'])
@@ -86,7 +85,7 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
     // As the editor adds one: through the website plugin's own route.
     const add = website.server!.routes.find(route => route.method === 'POST' && route.path === '/redirects')!
     await add.handler(pluginContext(admin(), 'website'), { params: {}, query: {}, body: { from: '/oude-mok', to: '/winkel/mok', status: 301 }, headers: {}, ip: null })
-    await turnOffPlugin(admin(), 'commerce', { confirm: 'commerce', redirectItemsTo: '/' })
+    await turnOffPlugin(admin(), 'commerce', { redirectItemsTo: '/' })
     // While it is off, the old address leads home (no chain through the product page).
     expect(await redirects()).toContain('/oude-mok → / (301)')
 
@@ -98,9 +97,9 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
 
   it('refuses a turn-off target that is not a redirect target, and normalises it', async () => {
     for (const target of ['/a?b', '/a/../b', 'winkel', 'ftp://x.nl']) {
-      await expect(turnOffPlugin(admin(), 'commerce', { confirm: 'commerce', redirectItemsTo: target })).rejects.toMatchObject({ code: 'VALIDATION' })
+      await expect(turnOffPlugin(admin(), 'commerce', { redirectItemsTo: target })).rejects.toMatchObject({ code: 'VALIDATION' })
     }
-    await turnOffPlugin(admin(), 'commerce', { confirm: 'commerce', redirectItemsTo: '/aanbod/' })
+    await turnOffPlugin(admin(), 'commerce', { redirectItemsTo: '/aanbod/' })
     expect(await redirects()).toEqual(['/en/winkel/mok → /aanbod (302)', '/winkel/mok → /aanbod (302)'])
     await refreshPluginSwitch(test.db)
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
@@ -108,7 +107,7 @@ describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin wit
   })
 
   it('uninstalls it with its collections: backed up first, then gone', async () => {
-    await turnOffPlugin(admin(), 'commerce', { confirm: 'commerce' })
+    await turnOffPlugin(admin(), 'commerce', {})
     expect(await redirects()).toEqual([])
     const backup = await uninstallPlugin(admin(), 'commerce', { confirm: 'commerce' })
     expect(await test.db.select().from(commerceProducts)).toEqual([])
