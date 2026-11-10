@@ -10,6 +10,7 @@ import type { Order, OrderStatus } from '../shared/schema'
  */
 const UBadge = resolveComponent('UBadge')
 const UButton = resolveComponent('UButton')
+const RelativeTime = resolveComponent('RelativeTime')
 const { t, locale } = useI18n()
 useSeoMeta({ title: () => t('commerce.orders.title') })
 const can = useCan()
@@ -54,7 +55,7 @@ const columns = computed(() => [
   { accessorKey: 'name', header: t('commerce.orders.columns.customer') },
   { accessorKey: 'status', header: t('commerce.orders.columns.status'), cell: ({ row }: Cell) => h(UBadge, { variant: 'subtle', color: statusColor[row.original.status] }, () => t(`commerce.status.${row.original.status}`)) },
   { accessorKey: 'totalCents', header: t('commerce.orders.columns.total'), cell: ({ row }: Cell) => money(row.original.totalCents) },
-  { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => formatDate(row.original.createdAt) }
+  { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => h(RelativeTime, { value: row.original.createdAt }) }
 ])
 
 async function act(run: () => Promise<unknown>, done: string) {
