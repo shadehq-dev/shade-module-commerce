@@ -210,6 +210,23 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(sent[0]!.text).toMatch(/waarvan btw 21%: €\s5,20/)
   })
 
+  it('does not undo a payment when the checkout fails after it, and refuses moves the table does not allow', async () => {
+    // The order is paid (its webhook handled) just before the answer that starts the payment fails.
+    provider.value.createPayment = async () => {
+      await test.db.update(commerceOrders).set({ status: 'paid', paidAt: new Date() })
+      throw new Error('Mollie is down')
+    }
+    await expect(order([{ sku: 'MOK', quantity: 1 }])).rejects.toThrow('Mollie is down')
+    const [paid] = await test.db.select().from(commerceOrders)
+    expect(paid!.status).toBe('paid')
+
+    // Shipped orders do not go back: not cancelled, not shipped twice.
+    await updateOrderStatus(ctx(), paid!.id, { status: 'fulfilled' })
+    await expect(updateOrderStatus(ctx(), paid!.id, { status: 'cancelled' })).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(updateOrderStatus(ctx(), paid!.id, { status: 'fulfilled' })).rejects.toMatchObject({ code: 'CONFLICT' })
+    expect((await test.db.select().from(commerceOrders))[0]!.status).toBe('fulfilled')
+  })
+
   it('gives the stock back when the payment fails, or the reservation lapses', async () => {
     const failed = await order([{ sku: 'MOK', quantity: 1 }])
     await report(failed.orderId, 'canceled')

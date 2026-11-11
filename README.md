@@ -116,6 +116,7 @@ Webhooks.
 
 ### Tests
 
+- `plugins/commerce/test/server/order-transitions.test.ts`: `ORDER_TRANSITIONS` (`server/order-transitions.ts`), the one table of the moves an order's status may make; every status write in `server/service.ts` follows it. `service.test.ts` "does not undo a payment when the checkout fails after it": the checkout failure branch leaves a paid order paid.
 - `plugins/commerce/test/plugin.test.ts`: the manifest passes the loader checks.
 - `plugins/commerce/test/server/pdf.test.ts`: a valid PDF (every object where the cross-reference table says), € and Dutch
   letters in WinAnsi, widths, right alignment and wrapping.

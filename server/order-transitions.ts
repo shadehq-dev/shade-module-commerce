@@ -1,0 +1,35 @@
+import { conflict } from '@shadestack/plugin-sdk/server'
+import type { OrderStatus } from '../shared/schema.ts'
+
+/**
+ * Where an order's status may go, from each status: the one table every write of `orders.status` follows.
+ * - `pending` ends by payment (`paid`), by the payment failing (`failed`), the reservation lapsing (`expired`) or the
+ *   business cancelling it (`cancelled`).
+ * - A late payment makes an ended order `paid` again (`expired`, `failed`, `cancelled`): the money is taken.
+ * - `paid` is shipped (`fulfilled`) or fully refunded (`refunded`); `fulfilled` can still be refunded.
+ * - `refunded` is final.
+ */
+export const ORDER_TRANSITIONS = {
+  pending: ['paid', 'failed', 'expired', 'cancelled'],
+  paid: ['fulfilled', 'refunded'],
+  failed: ['paid'],
+  expired: ['paid'],
+  fulfilled: ['refunded'],
+  cancelled: ['paid'],
+  refunded: []
+} as const satisfies Record<OrderStatus, readonly OrderStatus[]>
+
+/** Whether an order that is `from` may become `to`. */
+export function canMove(from: OrderStatus, to: OrderStatus): boolean {
+  return (ORDER_TRANSITIONS[from] as readonly OrderStatus[]).includes(to)
+}
+
+/** Throws CONFLICT when an order that is `from` may not become `to`. */
+export function assertTransition(from: OrderStatus, to: OrderStatus): void {
+  if (!canMove(from, to)) throw conflict(`An order that is ${from} cannot become ${to}`)
+}
+
+/** The statuses an order may move to `to` from: for `where status in (…)`, so a write never overwrites a status that moved on. */
+export function sourcesOf(to: OrderStatus): OrderStatus[] {
+  return (Object.keys(ORDER_TRANSITIONS) as OrderStatus[]).filter(from => canMove(from, to))
+}

@@ -31,6 +31,7 @@ import {
 import { CheckoutInput, OrderListQuery, RefundInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
 import { invoicesOf, issueCredit, issueInvoice, type IssuedInvoice } from './invoices.ts'
+import { assertTransition, canMove, sourcesOf } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
 import { totalVat } from './vat.ts'
 import { notifyPaid, notifyRefunded, notifyShipped } from './notify.ts'
@@ -262,9 +263,11 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     return { orderId: order.id, orderNumber: order.number, checkoutUrl }
   } catch (error) {
     await inTransaction(ctx, async ({ db: tx }) => {
-      const [failed] = await tx.update(commerceOrders).set({ status: 'failed' }).where(eq(commerceOrders.id, order.id)).returning()
+      // Only while the order is still waiting: a payment reported meanwhile is not undone.
+      const [failed] = await tx.update(commerceOrders).set({ status: 'failed' }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf('failed')))).returning()
+      if (!failed) return
       await releaseReservations(tx, order.id, now)
-      if (failed) await sendOrderEvent(ctx, tx, 'order.cancelled', failed)
+      await sendOrderEvent(ctx, tx, 'order.cancelled', failed)
     })
     await orderChanged(ctx, order.id)
     throw error
@@ -302,7 +305,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
   await inTransaction(ctx, async ({ db: tx }) => {
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, key)).for('update')
     if (!order) return
-    if (payment.status === 'paid' && ['pending', 'expired', 'failed', 'cancelled'].includes(order.status)) {
+    if (payment.status === 'paid' && canMove(order.status, 'paid')) {
       paidAfterCancel = order.status === 'cancelled'
       let oversold = false
       const reservations = await tx.select().from(commerceReservations).where(eq(commerceReservations.orderId, order.id)).orderBy(asc(commerceReservations.sku))
@@ -318,15 +321,15 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
         }
         await tx.update(commerceReservations).set({ consumedAt: now }).where(eq(commerceReservations.id, reservation.id))
       }
-      const [updated] = await tx.update(commerceOrders).set({ status: 'paid', paidAt: now, oversold }).where(eq(commerceOrders.id, order.id)).returning()
+      const [updated] = await tx.update(commerceOrders).set({ status: 'paid', paidAt: now, oversold }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf('paid')))).returning()
       paidOrder = updated ?? null
       changed = true
       // Its invoice, numbered now: an order never paid gets none, so the series has no gaps.
       if (updated) invoice = await issueInvoice(ctx, tx, updated, seller, now)
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} paid${paidAfterCancel ? ' after it was cancelled' : ''}${oversold ? ' (oversold: check stock)' : ''}` })
       if (updated) await sendOrderEvent(ctx, tx, 'order.paid', updated, { paidAfterCancel, oversold })
-    } else if (['failed', 'canceled', 'expired'].includes(payment.status) && order.status === 'pending') {
-      const [ended] = await tx.update(commerceOrders).set({ status: payment.status === 'expired' ? 'expired' : 'failed' }).where(eq(commerceOrders.id, order.id)).returning()
+    } else if (['failed', 'canceled', 'expired'].includes(payment.status) && canMove(order.status, payment.status === 'expired' ? 'expired' : 'failed')) {
+      const [ended] = await tx.update(commerceOrders).set({ status: payment.status === 'expired' ? 'expired' : 'failed' }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf(payment.status === 'expired' ? 'expired' : 'failed')))).returning()
       changed = true
       await releaseReservations(tx, order.id, now)
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Payment of order ${order.number} ${payment.status}` })
@@ -344,9 +347,9 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
   for (const { id } of due) {
     const ended = await inTransaction(ctx, async ({ db: tx }) => {
       const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, id)).for('update')
-      if (order?.status !== 'pending') return false
+      if (!order || !canMove(order.status, 'expired')) return false
       await releaseReservations(tx, id, now)
-      const [expired] = await tx.update(commerceOrders).set({ status: 'expired' }).where(eq(commerceOrders.id, id)).returning()
+      const [expired] = await tx.update(commerceOrders).set({ status: 'expired' }).where(and(eq(commerceOrders.id, id), inArray(commerceOrders.status, sourcesOf('expired')))).returning()
       await recordAudit(tx, ctx, { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: `Order ${order.number} expired unpaid; its stock was released` })
       if (expired) await sendOrderEvent(ctx, tx, 'order.cancelled', expired)
       released++
@@ -411,10 +414,10 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
   const { status, note } = parseInput(UpdateOrderStatusInput, input)
   const updated = await inTransaction(ctx, async ({ db: tx }) => {
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, (await orderRow(tx, id)).id)).for('update')
-    const allowed = (status === 'fulfilled' && order!.status === 'paid') || (status === 'cancelled' && order!.status === 'pending')
-    if (!allowed) throw conflict(status === 'cancelled' && order!.status === 'paid' ? 'A paid order is cancelled by refunding it' : `An order that is ${order!.status} cannot become ${status}`)
+    if (status === 'cancelled' && order!.status === 'paid') throw conflict('A paid order is cancelled by refunding it')
+    assertTransition(order!.status, status)
     if (status === 'cancelled') await releaseReservations(tx, order!.id, now)
-    const [row] = await tx.update(commerceOrders).set({ status, updatedBy: teamMemberIdOf(ctx) }).where(eq(commerceOrders.id, order!.id)).returning()
+    const [row] = await tx.update(commerceOrders).set({ status, updatedBy: teamMemberIdOf(ctx) }).where(and(eq(commerceOrders.id, order!.id), inArray(commerceOrders.status, sourcesOf(status)))).returning()
     await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${note ? `: ${note}` : ''}` })
     if (status === 'cancelled') await sendOrderEvent(ctx, tx, 'order.cancelled', row!)
     return row!
@@ -440,7 +443,7 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
   let credit: IssuedInvoice | null = null
   const [row] = await inTransaction(ctx, async ({ db: tx }) => {
     const order = await orderRow(tx, id, { lock: true })
-    if (!['paid', 'fulfilled'].includes(order.status) || !order.paymentId) throw conflict('Only paid orders can be refunded')
+    if (!canMove(order.status, 'refunded') || !order.paymentId) throw conflict('Only paid orders can be refunded')
     const left = order.totalCents - order.refundedCents
     const amountCents = parsed.amountCents ?? left
     if (amountCents > left) throw conflict(`At most ${left} cents can still be refunded`)

@@ -1,4 +1,5 @@
 {
+  "A paid order is cancelled by refunding it": "Een betaalde bestelling annuleer je door haar terug te betalen",
   "Accept the terms to order": "Ga akkoord met de voorwaarden om te bestellen",
   "Idempotency-Key header is required": "De Idempotency-Key-header is nodig",
   "Invalid input": "Controleer de invoer",
