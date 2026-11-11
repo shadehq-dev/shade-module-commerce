@@ -139,6 +139,18 @@
     },
     "email": {
       "source": "Winkel"
+    },
+    "actions": {
+      "orders": {
+        "read": "Bestellingen bekijken",
+        "manage": "Bestellingen beheren",
+        "expire": "Bestelling verlopen"
+      },
+      "stock": {
+        "manage": "Voorraad beheren"
+      },
+      "checkout": "Afrekenen",
+      "payment": "Betaling"
     }
   }
 }

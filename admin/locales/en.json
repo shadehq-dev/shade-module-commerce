@@ -139,6 +139,18 @@
     },
     "email": {
       "source": "Shop"
+    },
+    "actions": {
+      "orders": {
+        "read": "View orders",
+        "manage": "Manage orders",
+        "expire": "Order expired"
+      },
+      "stock": {
+        "manage": "Manage stock"
+      },
+      "checkout": "Checkout",
+      "payment": "Payment"
     }
   }
 }
