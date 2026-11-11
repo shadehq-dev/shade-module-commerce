@@ -156,6 +156,13 @@
       },
       "checkout": "Afrekenen",
       "payment": "Betaling"
+    },
+    "widgets": {
+      "toShip": "Te verzenden bestellingen",
+      "toShipDescription": "Betaalde bestellingen die nog niet als verzonden zijn gemarkeerd.",
+      "toShipCount": "bestelling te verzenden | bestellingen te verzenden",
+      "toShipEmpty": "Niets te verzenden.",
+      "toShipOpen": "Open de bestellingen"
     }
   }
 }

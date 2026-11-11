@@ -44,6 +44,8 @@ export default definePlugin({
     payments: {},
     email: {},
     personalData: {},
+    // Its dashboard module (decision 0038): the orders to ship.
+    adminPlaces: {},
     // The order status page hears when its order changes (decision 0010 point 24): only "ask again", nothing leaves.
     live: {},
     // Its invoices' PDFs (decision 0010 point 21; Dimitri, 31 October 2026): kept with their orders, seven years.
@@ -90,6 +92,9 @@ export default definePlugin({
     sidebar: [
       // The badge: paid orders not marked shipped yet (decision 12).
       { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count' }
+    ],
+    widgets: [
+      { id: 'to-ship', label: 'commerce.widgets.toShip', description: 'commerce.widgets.toShipDescription', file: 'admin/ToShipWidget.vue', requires: 'commerce.orders.read', size: 'small', sizes: ['small', 'medium'] }
     ]
   },
 
