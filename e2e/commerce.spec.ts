@@ -31,10 +31,10 @@ test('switches the shop on and keeps stock', async ({ page }) => {
 
   // The shop can require the terms (decision 11): a setting on the Plugins page.
   await page.goto('/plugins')
-  await page.getByTestId('plugin-commerce').getByRole('button', { name: /Settings/ }).click()
+  await page.getByTestId('plugin-commerce').getByRole('link', { name: /Settings/ }).click()
   await expect(page.getByText('Require accepting the terms', { exact: true })).toBeVisible()
   // In three sections (UI review 5e), and amounts in euros, kept as cents.
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByTestId('plugin-settings-form')
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['Shipping', 'Orders and checkout', 'Invoices and seller details'])
   const shipping = dialog.getByRole('spinbutton', { name: 'Shipping', exact: true })
   await shipping.fill('4.95')
@@ -44,11 +44,9 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   await expect(page.getByText('Settings saved').first()).toBeVisible()
   const catalog = await (await page.request.get('/api/plugins/catalog')).json() as { name: string, settings?: { values: Record<string, unknown> } }[]
   expect(catalog.find(plugin => plugin.name === 'commerce')?.settings?.values.shippingCents).toBe(495)
-  await page.getByTestId('plugin-commerce').getByRole('button', { name: /Settings/ }).click()
   // Shipping by weight (decision 0018): bands of a surcharge from a parcel weight.
   await expect(page.getByText('Shipping by weight', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add a weight band' })).toBeVisible()
-  await page.keyboard.press('Escape')
 
   await page.goto('/plugins/commerce/orders')
   await expect(page.getByRole('table')).toBeVisible()
