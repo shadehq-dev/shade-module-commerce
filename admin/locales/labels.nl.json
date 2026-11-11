@@ -5,13 +5,11 @@
   "Add variant": "Variant toevoegen",
   "Categories": "Categorieën",
   "Category": "Categorie",
-  "Compare-at price (cents)": "Vergelijkingsprijs (centen)",
   "Description": "Beschrijving",
   "Image": "Afbeelding",
   "Images": "Afbeeldingen",
   "Label": "Label",
   "Meta description": "Metabeschrijving",
-  "Price (cents)": "Prijs (centen)",
   "Prices include VAT. 9% for food, books and other reduced-rate goods.": "Prijzen zijn inclusief btw. 9% voor eten, boeken en andere goederen met het verlaagde tarief.",
   "Product": "Product",
   "Products": "Producten",
@@ -27,5 +25,7 @@
   "Variants": "Varianten",
   "Weight (grams)": "Gewicht (grammen)",
   "With the packaging, for shipping by weight. Empty: weighs nothing.": "Met verpakking, voor verzending op gewicht. Leeg: weegt niets.",
-  "e.g. \"Large / Blue\". Empty for single-variant products.": "bijvoorbeeld \"Groot / Blauw\". Leeg voor producten met één variant."
+  "e.g. \"Large / Blue\". Empty for single-variant products.": "bijvoorbeeld \"Groot / Blauw\". Leeg voor producten met één variant.",
+  "Price": "Prijs",
+  "Compare-at price": "Vergelijkingsprijs"
 }
