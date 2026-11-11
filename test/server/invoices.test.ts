@@ -151,4 +151,27 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const found = await findPersonalData(ctx(), { email: 'ann@example.org' })
     expect(JSON.stringify(found)).toContain(credit!.number)
   })
+
+  /** The Postgres error code of a refused write (drizzle wraps the driver's error as the cause). */
+  const codeOf = async (write: PromiseLike<unknown>) => {
+    try {
+      await write
+    } catch (error) {
+      const { code } = ((error as { cause?: unknown }).cause ?? error) as { code?: string }
+      return code
+    }
+    return undefined
+  }
+
+  it('keeps one invoice per order in the database, with as many credit invoices as refunds, and a paid order with its paid_at (the state machines audit, S2)', async () => {
+    const [placed] = await test.db.insert(commerceOrders).values({ number: '2026-9001', status: 'pending', email: 'ann@example.org', name: 'Ann', shippingAddress: address, subtotalCents: 1000, totalCents: 1000, expiresAt: new Date() }).returning()
+    const invoice = { orderId: placed!.id, totalCents: 1000, vatCents: 174, fileKey: 'invoices/x.pdf' }
+    await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9001', kind: 'invoice' })
+    await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9002', kind: 'credit', credits: '2026-9001' })
+    await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9003', kind: 'credit', credits: '2026-9001' })
+    expect(await codeOf(test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9004', kind: 'invoice' }))).toBe('23505')
+    // A paid order without paid_at is refused; with it, the same write is allowed.
+    expect(await codeOf(test.db.update(commerceOrders).set({ status: 'paid' }).where(eq(commerceOrders.id, placed!.id)))).toBe('23514')
+    await test.db.update(commerceOrders).set({ status: 'paid', paidAt: new Date() }).where(eq(commerceOrders.id, placed!.id))
+  })
 })

@@ -1,6 +1,6 @@
 import { teamMemberReference, type GivenConsent } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
-import { boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema.ts'
 import type { VatLine } from './vat.ts'
 
@@ -52,7 +52,9 @@ export const commerceOrders = pgTable('commerce_orders', {
   index('commerce_orders_status_idx').on(t.status),
   index('commerce_orders_created_at_idx').on(t.createdAt),
   index('commerce_orders_email_idx').on(t.email),
-  check('commerce_orders_amounts_check', sql`${t.totalCents} = ${t.subtotalCents} + ${t.shippingCents} and ${t.refundedCents} <= ${t.totalCents}`)
+  check('commerce_orders_amounts_check', sql`${t.totalCents} = ${t.subtotalCents} + ${t.shippingCents} and ${t.refundedCents} <= ${t.totalCents}`),
+  // A paid order says when it was paid, whichever status it came from (the state machines audit, S2).
+  check('commerce_orders_paid_check', sql`${t.status} <> 'paid' or ${t.paidAt} is not null`)
 ])
 
 export const commerceOrderLines = pgTable('commerce_order_lines', {
@@ -138,6 +140,8 @@ export const commerceInvoices = pgTable('commerce_invoices', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, t => [
   index('commerce_invoices_order_idx').on(t.orderId, t.createdAt),
+  // One invoice per order; its credit invoices are as many as its refunds (the state machines audit, S2).
+  uniqueIndex('commerce_invoices_one_invoice_idx').on(t.orderId).where(sql`${t.kind} = 'invoice'`),
   check('commerce_invoices_credits_check', sql`(${t.kind} = 'credit') = (${t.credits} is not null)`)
 ])
 

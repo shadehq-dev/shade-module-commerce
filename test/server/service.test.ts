@@ -373,7 +373,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(kinds.find(kind => kind.key === 'commerce.orders')).toMatchObject({ days: 2557, minDays: 2557 })
     const now = new Date()
     const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
-    const order = (number: string, createdAt: Date) => ({ number, status: 'paid' as const, email: 'ann@example.org', name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, createdAt, expiresAt: createdAt })
+    const order = (number: string, createdAt: Date) => ({ number, status: 'paid' as const, email: 'ann@example.org', name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, createdAt, expiresAt: createdAt, paidAt: createdAt })
     const [old] = await test.db.insert(commerceOrders).values([order('2018-000001', at(2560)), order('2020-000001', at(2200))]).returning()
     await test.db.insert(commerceOrderLines).values({ orderId: old!.id, position: 0, sku: 'X', title: 'X', unitCents: 1000, quantity: 1, totalCents: 1000 })
     expect(await purgeExpired(ctx(), now)).toMatchObject({ 'commerce.orders': 1 })

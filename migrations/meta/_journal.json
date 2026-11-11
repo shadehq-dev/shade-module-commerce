@@ -22,6 +22,13 @@
       "when": 1793456378169,
       "tag": "0002_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794381514632,
+      "tag": "0003_state_checks",
+      "breakpoints": true
     }
   ]
 }

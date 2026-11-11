@@ -1,0 +1,3 @@
+-- A paid order has a paid_at, and an order has one invoice (its credit invoices are many): the state machines audit, S2.
+CREATE UNIQUE INDEX "commerce_invoices_one_invoice_idx" ON "commerce_invoices" USING btree ("order_id") WHERE "commerce_invoices"."kind" = 'invoice';--> statement-breakpoint
+ALTER TABLE "commerce_orders" ADD CONSTRAINT "commerce_orders_paid_check" CHECK ("commerce_orders"."status" <> 'paid' or "commerce_orders"."paid_at" is not null);
