@@ -11,6 +11,7 @@ import {
   collectionReferences,
   entryId,
   localeColumns,
+  publishedVersionCheck,
   publishingColumns,
   versionColumns,
   versionUuidParent
@@ -29,6 +30,7 @@ export const commerceCategories = pgTable('commerce_categories', {
   ...publishingColumns((): AnyPgColumn => commerceCategoriesVersions.id),
   ...auditColumns()
 }, t => [
+  publishedVersionCheck('commerce_categories', t.status, t.publishedVersionId),
   index('commerce_categories_status_idx').on(t.status),
   index('commerce_categories_updated_at_idx').on(t.updatedAt)
 ])
@@ -81,6 +83,7 @@ export const commerceProducts = pgTable('commerce_products', {
   ...publishingColumns((): AnyPgColumn => commerceProductsVersions.id),
   ...auditColumns()
 }, t => [
+  publishedVersionCheck('commerce_products', t.status, t.publishedVersionId),
   index('commerce_products_title_idx').on(t.title),
   index('commerce_products_status_idx').on(t.status),
   index('commerce_products_updated_at_idx').on(t.updatedAt),

@@ -47,7 +47,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 
 - Paths are from this repository's root.
 - Collections' tables: `server/collections.generated.sql.ts` (`pnpm collections`), created by its own migration
-  (`0000_commerce.sql`, with its other tables); its code queries them from there.
+  (`0000_commerce.sql`, with its other tables; `0004_collections_published_version_check.sql`: a published product or
+  category always has its published version, SHADE's `publishedVersionCheck`); its code queries them from there.
 - Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/plugin.test.ts`
   (`checkPluginTexts`).
 - Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,

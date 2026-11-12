@@ -1,0 +1,2 @@
+ALTER TABLE "commerce_categories" ADD CONSTRAINT "commerce_categories_published_version" CHECK ("commerce_categories"."status" <> 'published' or "commerce_categories"."published_version_id" is not null);--> statement-breakpoint
+ALTER TABLE "commerce_products" ADD CONSTRAINT "commerce_products_published_version" CHECK ("commerce_products"."status" <> 'published' or "commerce_products"."published_version_id" is not null);
