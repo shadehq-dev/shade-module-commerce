@@ -66,6 +66,10 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`. Database checks keep
   totals consistent (total = subtotal + shipping, refunded ≤ total, line total = unit × quantity, 0 ≤ reserved ≤ on
   hand). Products and categories are generated collection tables.
+- A reservation is open (`consumed_at` and `released_at` both empty), consumed (paid), released (failed, expired or
+  cancelled), or **released, then paid late**: both set. A payment that comes after the release takes the units again
+  from free stock, or marks the order `oversold`, and keeps `released_at`, so the row shows that the stock went back
+  and was taken again. No check orders the two times: they come from different containers' clocks.
 - The cart on the server (the shop's starter components): `server/cart.ts` (`changeCart`, `viewCart`,
   `productForCart`, `checkoutCart`), the table `commerce_carts` (migration `0001_carts.sql`; lines by SKU and quantity,
   no prices, no personal data), retention `carts` (30 days after the last change); `shared/schema.ts`'s

@@ -92,7 +92,10 @@ export const commerceReservations = pgTable('commerce_reservations', {
   sku: text('sku').notNull(),
   quantity: integer('quantity').notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  /** Set when consumed (paid) or released (failed/expired); open reservations have both null. */
+  /**
+   * Set when consumed (paid) or released (failed/expired); open reservations have both null. Both set means released,
+   * then paid late: the units were taken again from free stock, or the order was marked oversold (`onPaymentStatus`).
+   */
   consumedAt: timestamp('consumed_at', { withTimezone: true }),
   releasedAt: timestamp('released_at', { withTimezone: true })
 }, t => [

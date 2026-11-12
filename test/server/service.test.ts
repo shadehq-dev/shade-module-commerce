@@ -243,6 +243,9 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await report(lapsed.orderId, 'paid')
     expect(await stock()).toMatchObject({ onHand: 1, reserved: 0 })
     expect((await listOrders(ctx(), { status: 'paid' })).items[0]).toMatchObject({ id: lapsed.orderId, oversold: false })
+    // Released, then paid late: the reservation keeps both times (the state machines audit, C3).
+    const [reservation] = await test.db.select().from(commerceReservations).where(eq(commerceReservations.orderId, lapsed.orderId))
+    expect(reservation).toMatchObject({ consumedAt: expect.any(Date), releasedAt: expect.any(Date) })
   })
 
   it('marks a late payment oversold when the stock is gone meanwhile', async () => {
