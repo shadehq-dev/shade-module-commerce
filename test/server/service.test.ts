@@ -416,13 +416,28 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
 
   it('sets stock, never below what is reserved, and tells visitors only roughly how much is left', async () => {
     await order([{ sku: 'MOK', quantity: 2 }])
-    await expect(setStock(ctx('editor'), 'MOK', { onHand: 1 })).rejects.toMatchObject({ code: 'VALIDATION' })
-    expect(await setStock(ctx('editor'), 'MOK', { onHand: 4 })).toEqual({ sku: 'MOK', onHand: 4, reserved: 2 })
+    await expect(setStock(ctx('editor'), 'MOK', { onHand: 1, expectedOnHand: 3 })).rejects.toMatchObject({ code: 'VALIDATION' })
+    expect(await setStock(ctx('editor'), 'MOK', { onHand: 4, expectedOnHand: 3 })).toEqual({ sku: 'MOK', onHand: 4, reserved: 2 })
     expect(await getStockLevels(ctx(null), ['MOK', 'POS-S', 'NOPE'])).toEqual([
       { sku: 'MOK', availability: 'low' },
       { sku: 'POS-S', availability: 'untracked' },
       { sku: 'NOPE', availability: 'untracked' }
     ])
+  })
+
+  it('refuses a stock count based on a number that changed meanwhile, so a paid order is not counted back (concurrency pass C1)', async () => {
+    // The Stock screen read 3; an order of 1 is paid while it is open.
+    const paid = await order([{ sku: 'MOK', quantity: 1 }])
+    await report(paid.orderId, 'paid')
+    expect(await stock()).toMatchObject({ onHand: 2, reserved: 0 })
+    await expect(setStock(ctx('editor'), 'MOK', { onHand: 8, expectedOnHand: 3 })).rejects.toMatchObject({ code: 'CONFLICT', message: 'The stock of MOK changed since you read it (now 2)' })
+    expect(await stock()).toMatchObject({ onHand: 2 })
+    // Two saves from one reading at the same moment: one counts, the other is told.
+    const saves = await Promise.allSettled([7, 9].map(onHand => setStock(ctx('editor'), 'MOK', { onHand, expectedOnHand: 2 })))
+    expect(saves.map(save => save.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(saves.find(save => save.status === 'rejected')).toMatchObject({ reason: { code: 'CONFLICT' } })
+    const kept = saves.find(save => save.status === 'fulfilled') as PromiseFulfilledResult<{ onHand: number }>
+    expect((await stock()).onHand).toBe(kept.value.onHand)
   })
 
   it('keeps the terms the customer accepted with the order', async () => {
@@ -559,6 +574,14 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     // Publishing the mug again with its own SKU is fine.
     const mug = (await test.db.select().from(commerceProducts)).find(row => row.slug === 'mok')!
     await expect(publishEntry(ctx(), 'commerce-products', mug.id, {})).resolves.toBeTruthy()
+  })
+
+  it('publishes only one of two products that sell one SKU, published at the same moment (concurrency pass C2)', async () => {
+    const [kop, beker] = await Promise.all(['Kop', 'Beker'].map(title =>
+      createEntry(ctx(), 'commerce-products', { data: { title, slug: `samen-${title.toLowerCase()}`, variants: [{ sku: 'SAMEN', label: '', priceCents: 900, trackStock: true }] } })))
+    const results = await Promise.allSettled([kop!, beker!].map(entry => publishEntry(ctx(), 'commerce-products', entry.id, {})))
+    expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: { code: 'VALIDATION', issues: [{ path: 'data.variants.0.sku' }] } })
   })
 
   it('cancels the payment at Mollie with the order, emails when shipped, and counts what is to ship (decision 12)', async () => {

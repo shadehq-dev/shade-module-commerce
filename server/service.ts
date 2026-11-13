@@ -55,11 +55,18 @@ function orderPagePrefix(site: { languages: { default: string, others: { code: s
 
 /**
  * Before a product is published: each SKU once in the product, and none that another published product sells
- * (stock is kept per SKU, so two products with one SKU would share it).
+ * (stock is kept per SKU, so two products with one SKU would share it). Two publishes with one SKU at the same moment
+ * take turns on that SKU's stock row (created when missing, locked in SKU order as checkout locks them), so the second
+ * sees the first (concurrency pass C2).
  */
 export const uniqueSkus: PublishCheck = async (tx, entry) => {
   const variants = Array.isArray(entry.data.variants) ? entry.data.variants as { sku?: unknown }[] : []
   const skus = variants.map(variant => (typeof variant.sku === 'string' ? variant.sku.trim() : ''))
+  const locked = [...new Set(skus.filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  if (locked.length) {
+    await tx.insert(commerceStock).values(locked.map(sku => ({ sku }))).onConflictDoNothing()
+    await tx.select({ sku: commerceStock.sku }).from(commerceStock).where(inArray(commerceStock.sku, locked)).orderBy(asc(commerceStock.sku)).for('update')
+  }
   const sold = await publishedVariants(tx, skus.filter(Boolean))
   return skus.flatMap((sku, index) => {
     if (!sku) return []

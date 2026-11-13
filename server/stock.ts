@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
-import { assertCan, inTransaction, parseInput, recordAudit, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { assertCan, conflict, inTransaction, parseInput, recordAudit, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import * as z from 'zod'
 import { SetStockInput, type StockLevel } from '../shared/schema.ts'
 import { commerceReservations, commerceStock } from './commerce.sql.ts'
@@ -96,15 +96,18 @@ export async function listStock(ctx: ServiceContext): Promise<{ sku: string, tit
 
 /**
  * Sets how many of a SKU are in stock (a count, a delivery, a return). Permission `commerce.stock.manage`.
- * VALIDATION below what pending orders have reserved. Audited with before and after.
+ * The input carries the count it replaces (`expectedOnHand`, as the Stock screen read it): CONFLICT when it changed
+ * meanwhile, say an order was paid, so that order is not counted back (concurrency pass C1). VALIDATION below what
+ * pending orders have reserved. Audited with before and after.
  */
 export async function setStock(ctx: ServiceContext, sku: string, input: z.input<typeof SetStockInput>): Promise<{ sku: string, onHand: number, reserved: number }> {
   assertCan(ctx.actor, 'commerce.stock.manage')
-  const { onHand } = parseInput(SetStockInput, input)
+  const { onHand, expectedOnHand } = parseInput(SetStockInput, input)
   if (!sku || sku.length > 64) throw validation('Invalid input', [{ path: 'sku', message: 'Not a SKU' }])
   return inTransaction(ctx, async ({ db: tx }) => {
     await tx.insert(commerceStock).values({ sku }).onConflictDoNothing()
     const [current] = await tx.select().from(commerceStock).where(eq(commerceStock.sku, sku)).for('update')
+    if (current!.onHand !== expectedOnHand) throw conflict(`The stock of ${sku} changed since you read it (now ${current!.onHand})`)
     if (onHand < current!.reserved) throw validation('Invalid input', [{ path: 'onHand', message: `${current!.reserved} are reserved for orders being paid` }])
     const [row] = await tx.update(commerceStock).set({ onHand }).where(eq(commerceStock.sku, sku)).returning()
     await recordAudit(tx, ctx, { action: 'commerce.stock.manage', targetType: 'commerce-stock', targetId: sku, summary: `Stock of ${sku}: ${current!.onHand} → ${onHand}` })

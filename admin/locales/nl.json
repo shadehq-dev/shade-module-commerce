@@ -58,7 +58,12 @@
       "onHand": "Op voorraad: {sku}",
       "saved": "Voorraad opgeslagen",
       "save": "Opslaan",
-      "saveFor": "Voorraad van {sku} opslaan"
+      "saveFor": "Voorraad van {sku} opslaan",
+      "conflict": {
+        "title": "De voorraad van {sku} is intussen gewijzigd",
+        "description": "Er is een bestelling betaald of iemand anders heeft hem opgeslagen sinds je hem las. Je aantal is niet opgeslagen, zodat niets dubbel wordt geteld. Laad opnieuw om de voorraad te zien zoals hij nu is; het aantal dat je hier voor deze voorraad typte gaat dan verloren.",
+        "reload": "Voorraad opnieuw laden"
+      }
     },
     "status": {
       "all": "Alle",

@@ -58,7 +58,12 @@
       "onHand": "In stock: {sku}",
       "saved": "Stock saved",
       "save": "Save",
-      "saveFor": "Save stock of {sku}"
+      "saveFor": "Save stock of {sku}",
+      "conflict": {
+        "title": "The stock of {sku} changed meanwhile",
+        "description": "An order was paid or someone else saved it since you read it. Your number is not saved, so nothing is counted twice. Reload to see the stock as it is now; the number you typed for it here goes.",
+        "reload": "Reload the stock"
+      }
     },
     "status": {
       "all": "All",

@@ -58,6 +58,19 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   await expect(page.getByText('Stock saved').first()).toBeVisible()
   const levels = await (await page.request.get('/api/plugins/commerce/stock-levels')).json() as { sku: string, onHand: number }[]
   expect(levels.find(level => level.sku === sku)?.onHand).toBe(5)
+
+  // Changed meanwhile (an order paid, another tab saving): the number typed here is refused, and the screen offers to
+  // reload (concurrency pass C1).
+  await amount.fill('9')
+  await amount.press('Enter')
+  expect((await page.request.put(`/api/plugins/commerce/stock/${sku}`, { data: { onHand: 7, expectedOnHand: 5 } })).ok()).toBe(true)
+  await page.getByRole('button', { name: `Save stock of ${sku}` }).click()
+  const conflict = page.getByTestId('commerce-stock-conflict')
+  await expect(conflict).toContainText(`The stock of ${sku} changed meanwhile`)
+  expect((await (await page.request.get('/api/plugins/commerce/stock-levels')).json() as { sku: string, onHand: number }[]).find(level => level.sku === sku)?.onHand).toBe(7)
+  await conflict.getByRole('button', { name: 'Reload the stock' }).click()
+  await expect(conflict).toHaveCount(0)
+  await expect(amount).toHaveValue('7')
 })
 
 test('switching the shop off can send its product pages elsewhere', async ({ page }) => {

@@ -99,12 +99,44 @@ async function refund(order: Order) {
 
 /** Stock typed but not saved yet, by SKU. */
 const edits = ref<Record<string, number>>({})
+/** The count each edit started from, by SKU: a save replaces only that one (concurrency pass C1). */
+const bases = ref<Record<string, number>>({})
+/** The SKU whose save found its count changed by someone else (an order paid, another save) meanwhile. */
+const stockConflict = ref<string | null>(null)
 // Asks before leaving stock that was typed and not saved.
 useUnsavedGuard(computed(() => Object.entries(edits.value).some(([sku, onHand]) => stock.value.find(row => row.sku === sku)?.onHand !== onHand)))
 
-async function saveStock(sku: string, onHand: number) {
-  await act(() => $fetch<unknown>(`/api/plugins/commerce/stock/${encodeURIComponent(sku)}` as string, { method: 'PUT', body: { onHand } }), t('commerce.stock.saved'))
+function editStock(row: { sku: string, onHand: number }, value: number) {
+  if (bases.value[row.sku] === undefined) bases.value[row.sku] = row.onHand
+  edits.value[row.sku] = value
+}
+
+function forgetEdit(sku: string) {
   edits.value = Object.fromEntries(Object.entries(edits.value).filter(([key]) => key !== sku))
+  bases.value = Object.fromEntries(Object.entries(bases.value).filter(([key]) => key !== sku))
+}
+
+async function saveStock(sku: string, onHand: number) {
+  const expectedOnHand = bases.value[sku] ?? stock.value.find(row => row.sku === sku)?.onHand ?? 0
+  busy.value = true
+  try {
+    await $fetch<unknown>(`/api/plugins/commerce/stock/${encodeURIComponent(sku)}` as string, { method: 'PUT', body: { onHand, expectedOnHand } })
+    forgetEdit(sku)
+    toast.add({ title: t('commerce.stock.saved'), color: 'success' })
+    await refreshStock()
+  } catch (caught) {
+    if (apiErrorOf(caught)?.code === 'CONFLICT') stockConflict.value = sku
+    else toast.add({ title: t('commerce.orders.actionFailed'), description: apiErrorMessage(caught), color: 'error' })
+  } finally {
+    busy.value = false
+  }
+}
+
+/** Reads the stock again after someone else changed it: the number typed for that SKU goes. */
+async function reloadStock() {
+  if (stockConflict.value) forgetEdit(stockConflict.value)
+  stockConflict.value = null
+  await refreshStock()
 }
 </script>
 
@@ -163,6 +195,16 @@ async function saveStock(sku: string, onHand: number) {
         <p class="text-sm text-muted">
           {{ t('commerce.stock.intro') }}
         </p>
+        <UAlert
+          v-if="stockConflict"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          :title="t('commerce.stock.conflict.title', { sku: stockConflict })"
+          :description="t('commerce.stock.conflict.description')"
+          :actions="[{ label: t('commerce.stock.conflict.reload'), color: 'warning', variant: 'solid', onClick: reloadStock }]"
+          data-testid="commerce-stock-conflict"
+        />
         <ListError v-if="stockError" :error="stockError" @retry="refreshStock()" />
         <ListEmpty v-else-if="!stock.length" icon="i-lucide-package" :description="t('commerce.stock.empty')" />
         <div v-for="row in stockError ? [] : stock" :key="row.sku" class="flex items-center gap-3 border-t border-default py-2 text-sm">
@@ -174,7 +216,7 @@ async function saveStock(sku: string, onHand: number) {
             :disabled="!can('commerce.stock.manage') || busy"
             :aria-label="t('commerce.stock.onHand', { sku: row.sku })"
             class="w-32"
-            @update:model-value="edits[row.sku] = Number($event)"
+            @update:model-value="editStock(row, Number($event))"
           />
           <UButton
             v-if="edits[row.sku] !== undefined && edits[row.sku] !== row.onHand"

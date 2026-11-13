@@ -136,7 +136,9 @@ export const RefundInput = z.object({
 export type RefundInput = z.infer<typeof RefundInput>
 
 export const SetStockInput = z.object({
-  onHand: z.number().int().min(0).max(1_000_000)
+  onHand: z.number().int().min(0).max(1_000_000),
+  /** The count this one replaces, as the screen read it: CONFLICT when it changed meanwhile (an order was paid). */
+  expectedOnHand: z.number().int().min(0)
 })
 export type SetStockInput = z.infer<typeof SetStockInput>
 

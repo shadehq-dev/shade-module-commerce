@@ -72,7 +72,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   not (made in Mollie's dashboard; core passes the payment on again when its refunded amount grows), through the same
   `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings.
 - Data source: `server/products.ts` (`commerce.products`, reads public entries as the system actor).
-- Publish check: `uniqueSkus` (manifest `publishChecks`, `shade/features/entries/server/publish-checks.ts`).
+- Publish check: `uniqueSkus` (manifest `publishChecks`, `shade/features/entries/server/publish-checks.ts`); it locks
+  the SKUs' stock rows (created when missing, in SKU order as checkout does), so two publishes with one SKU take turns.
 - Tables (`server/commerce.sql.ts`, migration `migrations/0000_commerce.sql`; VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
   `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`. Database checks keep
@@ -124,7 +125,7 @@ API routes (`server/routes.ts`):
 | `GET /api/plugins/commerce/orders/:id/invoices/:invoice` | session, `commerce.orders.read` | The invoice or credit invoice as a PDF to download |
 | `GET /api/plugins/commerce/orders/to-ship-count` | session | Paid orders not shipped yet: the sidebar badge |
 | `GET /api/plugins/commerce/stock-levels` | session | Tracked SKUs with stock |
-| `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count |
+| `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count (`{ onHand, expectedOnHand }`: CONFLICT when the count it replaces changed meanwhile) |
 
 **Order events** (decision 0010 point 20): `capabilities.webhooks` in `plugin.ts` (optional) lists `order.created`,
 `order.paid`, `order.cancelled` and `order.refunded`; `sendOrderEvent` in `server/service.ts` sends one in the

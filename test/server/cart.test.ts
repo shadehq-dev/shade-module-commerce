@@ -169,7 +169,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     })
 
     it('gives a product\'s variants with their prices and whether they can be bought now', async () => {
-      await setStock(ctx(), 'MOK', { onHand: 2 })
+      await setStock(ctx(), 'MOK', { onHand: 2, expectedOnHand: 3 })
       const mug = await productForCart(ctx(null), { slug: 'mok', locale: 'nl' })
       expect(ProductAnswer.safeParse(mug).success).toBe(true)
       expect(mug).toMatchObject({ title: 'Mok', choose: false, sku: 'MOK', price: eur('€ 12,50'), variants: [{ sku: 'MOK', available: true, low: true }] })
