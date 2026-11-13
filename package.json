@@ -16,8 +16,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test --config e2e/playwright.config.ts",
-    "test:site": "playwright test --config e2e/site.config.ts",
+    "test:e2e": "node node_modules/@shadestack/e2e/run.ts test --config e2e/playwright.config.ts",
+    "test:site": "node node_modules/@shadestack/e2e/run.ts test --config e2e/site.config.ts",
     "collections": "shade-plugin collections",
     "package": "shade-plugin build --out dist",
     "db:generate": "drizzle-kit generate"
