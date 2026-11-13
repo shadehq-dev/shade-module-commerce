@@ -1,5 +1,5 @@
 import { assertCan, attachmentContent, normalizeUuid, notFound, pluginFiles, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { commerceInvoiceNumbers, commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf.ts'
 import type { VatLine } from './vat.ts'
@@ -105,6 +105,15 @@ export function invoiceAttachment(issued: IssuedInvoice, dutch: boolean): EmailA
   return { filename: `${name}-${issued.row.number}.pdf`, contentType: 'application/pdf', content: attachmentContent(issued.pdf) }
 }
 
+/** An invoice or credit invoice with its PDF, for an email sent later (a queued job). Throws when either is gone. */
+export async function issuedInvoiceOf(ctx: ServiceContext, invoiceId: string): Promise<IssuedInvoice> {
+  const [row] = await ctx.db.select().from(commerceInvoices).where(eq(commerceInvoices.id, invoiceId))
+  if (!row) throw new Error('The invoice to attach is gone')
+  const file = await pluginFiles(ctx).get(row.fileKey)
+  if (!file) throw new Error(`The file of invoice ${row.number} is gone`)
+  return { row, pdf: file.body }
+}
+
 /** An order's invoice or credit invoice for the team (`commerce.orders.read`): its number and PDF. */
 export async function invoiceFile(ctx: ServiceContext, orderId: string, invoiceId: string): Promise<{ number: string, kind: 'invoice' | 'credit', pdf: Uint8Array }> {
   assertCan(ctx.actor, 'commerce.orders.read')
@@ -116,10 +125,20 @@ export async function invoiceFile(ctx: ServiceContext, orderId: string, invoiceI
   return { number: row.number, kind: row.kind, pdf: file.body }
 }
 
-/** An order's invoices, oldest first, for the order screen. */
-export async function invoicesOf(db: DbOrTx, orderId: string): Promise<{ id: string, number: string, kind: 'invoice' | 'credit', totalCents: number, createdAt: string }[]> {
-  const rows = await db.select().from(commerceInvoices).where(eq(commerceInvoices.orderId, orderId)).orderBy(asc(commerceInvoices.createdAt), asc(commerceInvoices.number))
-  return rows.map(row => ({ id: row.id, number: row.number, kind: row.kind, totalCents: row.totalCents, createdAt: row.createdAt.toISOString() }))
+/** An order's invoice as the order screen lists it. */
+export interface InvoiceItem { id: string, number: string, kind: 'invoice' | 'credit', totalCents: number, createdAt: string }
+
+/** The invoices of these orders, each order's oldest first, in one query: by order id (an order without any is absent). */
+export async function invoicesOf(db: DbOrTx, orderIds: readonly string[]): Promise<Map<string, InvoiceItem[]>> {
+  const byOrder = new Map<string, InvoiceItem[]>()
+  if (!orderIds.length) return byOrder
+  const rows = await db.select().from(commerceInvoices).where(inArray(commerceInvoices.orderId, [...orderIds])).orderBy(asc(commerceInvoices.createdAt), asc(commerceInvoices.number))
+  for (const row of rows) {
+    const items = byOrder.get(row.orderId) ?? []
+    items.push({ id: row.id, number: row.number, kind: row.kind, totalCents: row.totalCents, createdAt: row.createdAt.toISOString() })
+    byOrder.set(row.orderId, items)
+  }
+  return byOrder
 }
 
 async function isDutch(db: DbOrTx, order: OrderRow): Promise<boolean> {

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
@@ -15,10 +15,11 @@ import {
   publishEntry,
   purgeExpired,
   resolveDataSource,
+  runQueuedJobs,
   tables,
   updateEmailSettings
 } from '@shadestack/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, type PaymentStatus } from '@shadestack/plugin-sdk/server'
+import { SYSTEM_ACTOR_ID, withDb, type PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   createVault,
@@ -28,7 +29,7 @@ import {
   type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { checkout, listOrders, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service.ts'
+import { checkout, getOrder, listOrders, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, setStock } from '../../server/stock.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
 
@@ -44,7 +45,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
 
   /** A payment provider in memory: tests set what "Mollie" reports. */
   function fakeProvider() {
-    const remote = new Map<string, { status: PaymentStatus, amountCents: number, currency: string }>()
+    const remote = new Map<string, { status: PaymentStatus, amountCents: number, currency: string, refundedCents?: number }>()
     const refunds: number[] = []
     const cancelled: string[] = []
     const value: PaymentProvider = {
@@ -98,6 +99,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     sent = []
     published = []
     provider = fakeProvider()
+    await test.db.delete(tables.queueOutbox)
     await test.db.delete(commerceReservations)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
@@ -108,6 +110,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
 
   // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
   const ctx = (role: 'admin' | 'editor' | 'ai' | null = 'admin') => test.ctx(role)
+  /** Runs the queued jobs (the order emails), as the worker does. */
+  const deliver = () => runQueuedJobs(ctx())
   /** An editor with one of the shop's roles (plugin roles), as they sign in. */
   const as = (role: 'shop-manager' | 'order-handler' | 'stock-clerk') => test.ctx('editor', { extra: { actor: { id: SYSTEM_ACTOR_ID, role: 'editor', name: 'Mia', customRole: `commerce.${role}` } } })
 
@@ -182,17 +186,19 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   })
 
   it('tells the pages that show an order\'s status when it changes, once it is saved (live, decision 0010 point 24)', async () => {
+    // Only the live topics: queued work (the order emails) is announced on the queue's channel too.
+    const live = () => published.filter(channel => channel.startsWith('live:'))
     const { orderId } = await order([{ sku: 'MOK', quantity: 1 }])
-    expect(published).toEqual([])
+    expect(live()).toEqual([])
     await report(orderId, 'paid')
-    expect(published).toEqual([`live:commerce:order:${orderId}`])
+    expect(live()).toEqual([`live:commerce:order:${orderId}`])
     // A report that changes nothing tells no one.
     await report(orderId, 'paid')
-    expect(published).toHaveLength(1)
+    expect(live()).toHaveLength(1)
     await refundOrder(ctx(), orderId, {})
     const lapsed = await order([{ sku: 'MOK', quantity: 1 }])
     await releaseExpiredReservations(ctx(), new Date(Date.now() + 31 * 60_000))
-    expect(published).toEqual([`live:commerce:order:${orderId}`, `live:commerce:order:${orderId}`, `live:commerce:order:${lapsed.orderId}`])
+    expect(live()).toEqual([`live:commerce:order:${orderId}`, `live:commerce:order:${orderId}`, `live:commerce:order:${lapsed.orderId}`])
     // The status route names that topic for the page that asks with the order's id.
     const route = commerce.server!.routes!.find(entry => entry.path === '/order-status')!
     expect(route.live!({ params: {}, query: { order: orderId.toUpperCase() }, body: undefined, headers: {}, ip: null })).toBe(`order:${orderId}`)
@@ -205,6 +211,10 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await report(orderId, 'paid')
     expect(await stock()).toMatchObject({ onHand: 1, reserved: 0 })
     expect((await orderStatus(ctx(null), orderId)).status).toBe('paid')
+    // The emails are jobs written with the payment's change: none is lost when SHADE stops right after the commit.
+    expect(sent).toEqual([])
+    expect((await test.db.select({ queue: tables.queueOutbox.queue }).from(tables.queueOutbox)).map(row => row.queue)).toEqual(['plugin:commerce:emails', 'plugin:commerce:emails'])
+    await deliver()
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     expect(sent[0]!.subject).toMatch(/^Je bestelling \d{4}-\d{6} bij Voorbeeld$/)
     expect(sent[0]!.text).toContain('2 × Mok')
@@ -266,6 +276,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     // The customer pays on Mollie's page anyway: the money is taken, so the order is paid (never ignored).
     await report(cancelled.orderId, 'paid')
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === cancelled.orderId)).toMatchObject({ status: 'paid' })
+    await deliver()
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     // The site is Dutch, so the shop hears it in Dutch (decision 0018).
     expect(sent[1]!.text).toContain('BETAALD NA ANNULERING')
@@ -281,9 +292,39 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     setPluginSwitch(['commerce'], ['commerce'])
     expect(await deliverMissedPaymentStatuses(ctx(), 'commerce')).toBe(1)
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid' })
+    await deliver()
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     // Nothing left to pass on.
     expect(await deliverMissedPaymentStatuses(ctx(), 'commerce')).toBe(0)
+  })
+
+  it('lists a page of orders with a fixed number of queries, each as getOrder gives it', async () => {
+    const paid = await order([{ sku: 'POS-S', quantity: 2 }, { sku: 'MOK', quantity: 1 }])
+    await report(paid.orderId, 'paid')
+    await order([{ sku: 'MOK', quantity: 1 }])
+    await order([{ sku: 'POS-L', quantity: 1 }])
+    // Counts the queries the list runs, whatever the number of orders on the page.
+    let queries = 0
+    const base = ctx()
+    const db = new Proxy(base.db, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver) as unknown
+        if (key !== 'select' || typeof value !== 'function') return value
+        return (...args: unknown[]) => {
+          queries++
+          return (value as (...a: unknown[]) => unknown).apply(target, args)
+        }
+      }
+    })
+    expect((await listOrders(withDb(base, db), { perPage: 1 })).items).toHaveLength(1)
+    const forOne = queries
+    queries = 0
+    const listed = await listOrders(withDb(base, db), { perPage: 3 })
+    expect(listed.items).toHaveLength(3)
+    // The page and its total, then the lines, the invoices and the payments of all its orders: as many for three as for one.
+    expect(queries).toBe(forOne)
+    for (const item of listed.items) expect(item).toEqual(await getOrder(ctx(), item.id))
+    expect(listed.items.find(item => item.id === paid.orderId)).toMatchObject({ invoices: [{ kind: 'invoice' }], lines: [{ sku: 'POS-S' }, { sku: 'MOK' }] })
   })
 
   it('lets the business ship, cancel and refund, with their permissions', async () => {
@@ -349,6 +390,28 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(await refundOrder(as('shop-manager'), paid.orderId, {})).toMatchObject({ status: 'refunded', refundedCents: total })
     expect(provider.refunds).toEqual([total])
     expect(await test.db.$count(commerceInvoices, eq(commerceInvoices.kind, 'credit'))).toBe(1)
+  })
+
+  it('records a refund made in the dashboard of Mollie on the order once, with its credit invoice and email, and refunds only the rest later', async () => {
+    const paid = await order([{ sku: 'POS-S', quantity: 2 }])
+    await report(paid.orderId, 'paid')
+    await deliver()
+    sent = []
+    const total = 2 * 1500 + 495
+    // The business refunds €10 in Mollie's dashboard; Mollie calls the webhook (twice, as it may).
+    const [payment] = await test.db.select().from(tables.payments).where(eq(tables.payments.reference, paid.orderId))
+    provider.remote.set(payment!.providerPaymentId!, { ...provider.remote.get(payment!.providerPaymentId!)!, refundedCents: 1000 })
+    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}`, headers: {} })
+    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}`, headers: {} })
+    expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid', refundedCents: 1000 })
+    expect(await test.db.select({ totalCents: commerceInvoices.totalCents }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, paid.orderId), eq(commerceInvoices.kind, 'credit')))).toEqual([{ totalCents: -1000 }])
+    await deliver()
+    expect(sent.map(message => message.subject)).toEqual([expect.stringMatching(/^Terugbetaling van bestelling/)])
+    expect(provider.refunds).toEqual([])
+    // The rest, through SHADE: only what is left reaches Mollie, and the order ends refunded with two credit invoices.
+    expect(await refundOrder(as('shop-manager'), paid.orderId, {})).toMatchObject({ status: 'refunded', refundedCents: total })
+    expect(provider.refunds).toEqual([total - 1000])
+    expect(await test.db.$count(commerceInvoices, eq(commerceInvoices.kind, 'credit'))).toBe(2)
   })
 
   it('sets stock, never below what is reserved, and tells visitors only roughly how much is left', async () => {
@@ -508,9 +571,11 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await report(paid.orderId, 'paid')
     expect(await toShipCount(ctx('editor'))).toEqual({ count: 1 })
     await expect(toShipCount(ctx('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await deliver()
     sent = []
     const shipped = await updateOrderStatus(ctx(), paid.orderId, { status: 'fulfilled' })
     expect(shipped.providerPaymentId).toMatch(/^tr_/)
+    await deliver()
     expect(sent).toMatchObject([{ to: ['ann@example.org'], subject: `Je bestelling ${shipped.number} is onderweg` }])
     expect(sent[0]!.text).toContain('Voorbeeldstraat 1')
     expect(await toShipCount(ctx())).toEqual({ count: 0 })
@@ -575,6 +640,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       // The confirmation says so, for the bookkeeping.
       sent = []
       await report(business.orderId, 'paid')
+      await deliver()
       expect(sent[0]!.text).toContain('VAT reverse-charged (Article 196 VAT Directive): Firma GmbH, VAT number DE123456789')
       // A number that is not the delivery country's is refused, not silently charged VAT.
       await expect(checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'x@firma.de', name: 'X', shippingAddress: germany, business: { company: 'X', vatNumber: 'BE0123456789' } }, { idempotencyKey: 'rc-2' }))

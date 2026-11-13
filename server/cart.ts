@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { actAsPlugin, listPublicEntries, normalizeUuid, notFound, parseInput, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound, parseInput, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { CartChangeInput, CartCheckoutInput, CartViewQuery, SHIPPING_COUNTRIES, type CheckoutResult } from '../shared/schema.ts'
 import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
 import { shippingFor } from '../shared/shipping.ts'
@@ -22,11 +22,12 @@ const MAX_QUANTITY = 99
 
 type Line = { sku: string, quantity: number }
 
-/** The cart with this id, or null for an empty, unknown or removed one. */
-async function readCart(db: DbOrTx, id: string): Promise<{ id: string, lines: Line[] } | null> {
+/** The cart with this id, or null for an empty, unknown or removed one. `lock`: `for update`, until the transaction ends. */
+async function readCart(db: DbOrTx, id: string, options: { lock?: boolean } = {}): Promise<{ id: string, lines: Line[] } | null> {
   const key = id ? normalizeUuid(id) : null
   if (!key) return null
-  const [row] = await db.select({ id: commerceCarts.id, lines: commerceCarts.lines }).from(commerceCarts).where(eq(commerceCarts.id, key))
+  const query = db.select({ id: commerceCarts.id, lines: commerceCarts.lines }).from(commerceCarts).where(eq(commerceCarts.id, key))
+  const [row] = await (options.lock ? query.for('update') : query)
   return row ?? null
 }
 
@@ -41,20 +42,24 @@ export async function changeCart(ctx: ServiceContext, raw: unknown, add: boolean
   if (input.quantity > 0 && !(await publishedVariants(ctx.db, [input.sku])).has(input.sku)) {
     throw validation('Invalid input', [{ path: 'sku', message: `"${input.sku}" is not for sale` }])
   }
-  const current = await readCart(ctx.db, input.cart)
-  const before = current?.lines.find(line => line.sku === input.sku)?.quantity ?? 0
-  const quantity = Math.min(MAX_QUANTITY, add ? before + input.quantity : input.quantity)
-  // A line keeps its place; a new one goes last, and one set to 0 goes.
-  const lines = before
-    ? current!.lines.flatMap(line => (line.sku !== input.sku ? [line] : quantity > 0 ? [{ sku: line.sku, quantity }] : []))
-    : [...(current?.lines ?? []), ...(quantity > 0 ? [{ sku: input.sku, quantity }] : [])]
-  if (lines.length > MAX_CART_LINES) throw validation('Invalid input', [{ path: 'sku', message: `A cart holds at most ${MAX_CART_LINES} products` }])
-  if (current) {
-    await ctx.db.update(commerceCarts).set({ lines, updatedAt: new Date() }).where(eq(commerceCarts.id, current.id))
-    return { id: current.id, count: countOf(lines) }
-  }
-  const [created] = await ctx.db.insert(commerceCarts).values({ lines }).returning({ id: commerceCarts.id })
-  return { id: created!.id, count: countOf(lines) }
+  // Read and written under the cart's lock: two adds at the same moment (a double tap, two islands) take turns, so
+  // neither writes over the other's line.
+  return inTransaction(ctx, async ({ db: tx }) => {
+    const current = await readCart(tx, input.cart, { lock: true })
+    const before = current?.lines.find(line => line.sku === input.sku)?.quantity ?? 0
+    const quantity = Math.min(MAX_QUANTITY, add ? before + input.quantity : input.quantity)
+    // A line keeps its place; a new one goes last, and one set to 0 goes.
+    const lines = before
+      ? current!.lines.flatMap(line => (line.sku !== input.sku ? [line] : quantity > 0 ? [{ sku: line.sku, quantity }] : []))
+      : [...(current?.lines ?? []), ...(quantity > 0 ? [{ sku: input.sku, quantity }] : [])]
+    if (lines.length > MAX_CART_LINES) throw validation('Invalid input', [{ path: 'sku', message: `A cart holds at most ${MAX_CART_LINES} products` }])
+    if (current) {
+      await tx.update(commerceCarts).set({ lines, updatedAt: new Date() }).where(eq(commerceCarts.id, current.id))
+      return { id: current.id, count: countOf(lines) }
+    }
+    const [created] = await tx.insert(commerceCarts).values({ lines }).returning({ id: commerceCarts.id })
+    return { id: created!.id, count: countOf(lines) }
+  })
 }
 
 /** The page's language as `Intl` writes money and countries: Dutch for Dutch (and by default), English otherwise. */

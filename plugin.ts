@@ -17,6 +17,7 @@ import { collectionTables } from './server/collections.generated.sql.ts'
 import { productsSource } from './server/products.ts'
 import { routes } from './server/routes.ts'
 import { STARTERS } from './server/starters.ts'
+import { orderEmailJob } from './server/notify.ts'
 import { onPaymentStatus, releaseExpiredReservations, uniqueSkus } from './server/service.ts'
 
 export * from './shared/actions.ts'
@@ -52,6 +53,9 @@ export default definePlugin({
     live: {},
     // Its invoices' PDFs (decision 0010 point 21; Dimitri, 31 October 2026): kept with their orders, seven years.
     files: { maxBytes: 5 * 1024 * 1024 * 1024, data: { purpose: 'commerce.privacy.invoices', personal: 'person', retention: 'orders' } },
+    // The order emails (paid, refunded, shipped) as jobs queued with the order's change, so none is lost when SHADE
+    // stops between the change and the send. A job holds only ids; the email is written when it runs.
+    queue: { queues: { emails: { retries: 6, backoffMs: 60_000, concurrency: 2 } }, data: { purpose: 'commerce.privacy.emails', personal: 'none' } },
     // Its order events for other systems (decision 0010 point 20; Dimitri, 31 October 2026): optional, so a shop
     // without a bookkeeping or warehouse link skips it, and sends nothing.
     webhooks: {
@@ -85,6 +89,7 @@ export default definePlugin({
   // Order status, only while the website plugin is installed and on; another frontend calls the same routes.
   contributes: { website: { starters: STARTERS } },
   payments: { onStatus: (ctx, payment) => onPaymentStatus(ctx, payment) },
+  jobs: [orderEmailJob],
 
   admin: {
     locales: 'admin/locales',

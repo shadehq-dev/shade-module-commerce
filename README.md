@@ -62,9 +62,15 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   it only.
 - Shared: `shared/format.ts` (`formatMoney`, `formatVatRate`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
 - Services: `server/service.ts` — `checkout`, `orderStatus` (public); `onPaymentStatus`,
-  `releaseExpiredReservations`; `listOrders`, `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
+  `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments in one query each, SHADE's
+  `getPaymentsByIds`), `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
   `getStockLevels` (public), `listStock`, `setStock`, and `publishedVariants`, which reads the published product
-  versions' variants. `server/notify.ts` holds the order emails, `server/settings.ts` the shop's typed settings.
+  versions' variants. `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
+  `queue` capability's `emails` queue: 6 retries a minute apart, doubling); `server/order-emails.ts` queues one
+  (`queueOrderEmail`, ids only) in the order change's transaction: paid (customer, with the invoice; shop), refunded
+  (with the credit invoice) and shipped. `onPaymentStatus` also records a refund the payment holds and the order does
+  not (made in Mollie's dashboard; core passes the payment on again when its refunded amount grows), through the same
+  `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings.
 - Data source: `server/products.ts` (`commerce.products`, reads public entries as the system actor).
 - Publish check: `uniqueSkus` (manifest `publishChecks`, `shade/features/entries/server/publish-checks.ts`).
 - Tables (`server/commerce.sql.ts`, migration `migrations/0000_commerce.sql`; VAT: `vat_cents` and `vat` on orders,
@@ -76,7 +82,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   cancelled), or **released, then paid late**: both set. A payment that comes after the release takes the units again
   from free stock, or marks the order `oversold`, and keeps `released_at`, so the row shows that the stock went back
   and was taken again. No check orders the two times: they come from different containers' clocks.
-- The cart on the server (the shop's starter components): `server/cart.ts` (`changeCart`, `viewCart`,
+- The cart on the server (the shop's starter components): `server/cart.ts` (`changeCart`, which reads and writes the
+  cart under its row lock so two adds at once keep both lines, `viewCart`,
   `productForCart`, `checkoutCart`), the table `commerce_carts` (migration `0001_carts.sql`; lines by SKU and quantity,
   no prices, no personal data), retention `carts` (30 days after the last change); `shared/schema.ts`'s
   `CartChangeInput`, `CartViewQuery`, `CartCheckoutInput` (flat fields, `fullName`, a ticked `consent` as the terms)
@@ -138,10 +145,13 @@ Webhooks.
   off; then placed, paid, refunded and a failed payment's cancel, each with the order's data.
 - `plugins/commerce/test/server/service.test.ts` (Postgres, fake Mollie provider): checkout with server prices,
   merging lines, reservations and idempotent retry; unknown, unpublished and sold-out items refused; the last item
-  never sold twice under concurrency; stock taken once on payment and both emails sent; release on failed payment
+  never sold twice under concurrency; stock taken once on payment and both emails queued with it, sent by the job
+  (`runQueuedJobs`); a refund made in Mollie's dashboard recorded once, with its credit invoice and email, and only
+  the rest refunded later; release on failed payment
   and on expiry; late payment taken when stock is there, oversold when not; ship, cancel and refund with
   permissions (AI refused; refunding needs `commerce.orders.refund`, which the editor defaults, the order handler and
-  the stock clerk lack and the shop manager holds); stock never below reserved and rough public signals; cart pricing; the data source;
+  the stock clerk lack and the shop manager holds); the order list's queries the same for one order as for three,
+  each item as `getOrder` gives it; stock never below reserved and rough public signals; cart pricing; the data source;
   required terms and the shipping countries; the order page in the customer's language; SKUs unique on publish;
   cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count; the compare-at price;
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number
@@ -156,7 +166,7 @@ Webhooks.
   duplicate SKU refused on publish; the *Require accepting the terms* and *Shipping by weight* settings; switching it
   off with redirects for product pages.
 - `test/server/cart.test.ts`: the cart on the server (a new cart then the same, lines kept in place, at today's
-  prices with shipping and VAT; only what is for sale, at most 99; checked out with its form and removed; a bot's
+  prices with shipping and VAT; two adds to one cart at the same moment keep both; only what is for sale, at most 99; checked out with its form and removed; a bot's
   honeypot refused; a product's variants with prices and stock; carts gone after 30 days).
 - `plugins/commerce/e2e/site/shop.spec.ts` ("a customer buys from the shop and pays"), on the pages the website
   plugin's site seed made for the starters and the products' template this plugin's `e2e/site-seed.ts` adds

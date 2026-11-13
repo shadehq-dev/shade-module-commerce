@@ -82,6 +82,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     sent = []
     published = []
     provider = fakeProvider()
+    await test.db.delete(tables.queueOutbox)
     await test.db.delete(commerceReservations)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
@@ -119,6 +120,16 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       expect(await changeCart(ctx(null), { cart: first.id, sku: 'POS-L', quantity: 0 }, false)).toEqual({ id: first.id, count: 3 })
       expect(await view('')).toMatchObject({ id: '', count: 0, lines: [] })
       expect(await view('3f1c2b9e-5a4d-4e6f-8a7b-1c2d3e4f5a6b')).toMatchObject({ id: '', count: 0 })
+    })
+
+    it('keeps both products when two are added to one cart at the same moment', async () => {
+      const cart = await changeCart(ctx(null), { cart: '', sku: 'POS-S' }, true)
+      await Promise.all([
+        changeCart(ctx(null), { cart: cart.id, sku: 'MOK' }, true),
+        changeCart(ctx(null), { cart: cart.id, sku: 'POS-L' }, true)
+      ])
+      const [row] = await test.db.select({ lines: commerceCarts.lines }).from(commerceCarts).where(eq(commerceCarts.id, cart.id))
+      expect(row!.lines.map(line => line.sku).sort()).toEqual(['MOK', 'POS-L', 'POS-S'])
     })
 
     it('takes only what is for sale, at most 99 of one', async () => {

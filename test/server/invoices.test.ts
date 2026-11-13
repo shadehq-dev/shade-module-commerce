@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
 import { invoiceFile } from '../../server/invoices.ts'
-import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
+import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, runQueuedJobs, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
 import type { PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
@@ -81,6 +81,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     sent = []
     published = []
     provider = fakeProvider()
+    await test.db.delete(tables.queueOutbox)
     await test.db.delete(commerceReservations)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
@@ -121,6 +122,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await report(orderId, 'paid')
     expect(await test.db.select().from(commerceInvoices).where(eq(commerceInvoices.orderId, orderId))).toHaveLength(1)
     // The customer's email carries it; it says who sells and what, with the VAT.
+    await runQueuedJobs(ctx())
     const mail = sent.find(message => message.to.includes('ann@example.org') && message.attachments?.length)!
     expect(mail.text).toContain(`Je factuur ${first} zit in de bijlage.`)
     expect(mail.attachments).toMatchObject([{ filename: `factuur-${first}.pdf`, contentType: 'application/pdf' }])
@@ -139,6 +141,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     // A part refund: a credit invoice for that amount, naming the invoice, emailed.
     sent = []
     await refundOrder(ctx(), orderId, { amountCents: 1000 })
+    await runQueuedJobs(ctx())
     const [credit] = await test.db.select().from(commerceInvoices).where(and(eq(commerceInvoices.orderId, orderId), eq(commerceInvoices.kind, 'credit')))
     expect(credit).toMatchObject({ credits: first, totalCents: -1000 })
     // 21% of €10 including VAT is €1,74 VAT.

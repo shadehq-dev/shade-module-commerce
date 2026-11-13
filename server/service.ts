@@ -6,6 +6,7 @@ import {
   conflict,
   createCheckout,
   getPaymentById,
+  getPaymentsByIds,
   inTransaction,
   likePattern,
   normalizeUuid,
@@ -30,11 +31,11 @@ import {
 } from '@shadestack/plugin-sdk/server'
 import { CheckoutInput, OrderListQuery, RefundInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
-import { invoicesOf, issueCredit, issueInvoice, type IssuedInvoice } from './invoices.ts'
+import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
 import { assertTransition, canMove, sourcesOf } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
 import { totalVat } from './vat.ts'
-import { notifyPaid, notifyRefunded, notifyShipped } from './notify.ts'
+import { queueOrderEmail } from './order-emails.ts'
 import { shopSettings } from './settings.ts'
 import { publishedVariants, releaseReservations } from './stock.ts'
 import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
@@ -109,10 +110,23 @@ async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent
   })
 }
 
+/** One order as the admin shows it, with its lines, invoices and payment. */
 async function toOrder(ctx: ServiceContext, row: OrderRow): Promise<Order> {
-  const lines = await ctx.db.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
-  const payment = row.paymentId ? await getPaymentById(ctx, row.paymentId).catch(() => null) : null
-  return {
+  return (await toOrders(ctx, [row]))[0]!
+}
+
+/** Orders as the admin shows them: the lines, invoices and payments of all of them in one query each (a list's page). */
+async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise<Order[]> {
+  if (!rows.length) return []
+  const ids = rows.map(row => row.id)
+  const paymentIds = rows.flatMap(row => (row.paymentId ? [row.paymentId] : []))
+  const [lineRows, invoices, payments] = await Promise.all([
+    ctx.db.select().from(commerceOrderLines).where(inArray(commerceOrderLines.orderId, ids)).orderBy(asc(commerceOrderLines.position)),
+    invoicesOf(ctx.db, ids),
+    paymentIds.length ? getPaymentsByIds(ctx, paymentIds) : Promise.resolve([])
+  ])
+  const providerIds = new Map(payments.map(payment => [payment.id, payment.providerPaymentId]))
+  return rows.map(row => ({
     id: row.id,
     number: row.number,
     status: row.status,
@@ -132,13 +146,13 @@ async function toOrder(ctx: ServiceContext, row: OrderRow): Promise<Order> {
     terms: row.terms ?? null,
     refundedCents: row.refundedCents,
     oversold: row.oversold,
-    lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
-    invoices: await invoicesOf(ctx.db, row.id),
+    lines: lineRows.filter(line => line.orderId === row.id).map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
+    invoices: invoices.get(row.id) ?? [],
     paymentId: row.paymentId,
-    providerPaymentId: payment?.providerPaymentId ?? null,
+    providerPaymentId: (row.paymentId ? providerIds.get(row.paymentId) : null) ?? null,
     createdAt: toIso(row.createdAt),
     paidAt: toIsoOrNull(row.paidAt)
-  }
+  }))
 }
 
 // ─── visitors ────────────────────────────────────────────────────────────────────────────────────
@@ -293,14 +307,16 @@ export async function orderStatus(ctx: ServiceContext, id: string): Promise<{ nu
  *   business cancelled while its payment was still open: the money is taken, so the order is paid again and the
  *   shop's email says it was paid after it was cancelled (ship it or refund it).
  * - `failed`, `canceled`, `expired`: a pending order fails or expires and its stock is released.
+ * - A refund the payment holds that the order does not (made in Mollie's dashboard: the payments service passes the
+ *   payment on when its refunded amount grows) is recorded on the order, with its credit invoice and email. Only the
+ *   difference counts, so a repeated webhook, or the refund later asked through SHADE, never counts twice.
+ * The emails are jobs queued in the same transaction (`server/order-emails.ts`).
  */
 export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now = new Date()): Promise<void> {
   const key = normalizeUuid(payment.reference)
   if (!key) return
-  let paidOrder: OrderRow | null = null
   let paidAfterCancel = false
   let changed = false
-  let invoice: IssuedInvoice | null = null
   const { seller } = await shopSettings(ctx)
   await inTransaction(ctx, async ({ db: tx }) => {
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, key)).for('update')
@@ -322,12 +338,16 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
         await tx.update(commerceReservations).set({ consumedAt: now }).where(eq(commerceReservations.id, reservation.id))
       }
       const [updated] = await tx.update(commerceOrders).set({ status: 'paid', paidAt: now, oversold }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf('paid')))).returning()
-      paidOrder = updated ?? null
       changed = true
       // Its invoice, numbered now: an order never paid gets none, so the series has no gaps.
-      if (updated) invoice = await issueInvoice(ctx, tx, updated, seller, now)
+      const invoice = updated ? await issueInvoice(ctx, tx, updated, seller, now) : null
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} paid${paidAfterCancel ? ' after it was cancelled' : ''}${oversold ? ' (oversold: check stock)' : ''}` })
-      if (updated) await sendOrderEvent(ctx, tx, 'order.paid', updated, { paidAfterCancel, oversold })
+      if (updated) {
+        await sendOrderEvent(ctx, tx, 'order.paid', updated, { paidAfterCancel, oversold })
+        // The customer's confirmation and the shop's notification, sent once this commits.
+        await queueOrderEmail(ctx, tx, { kind: 'paid', orderId: updated.id, invoiceId: invoice?.row.id ?? null })
+        await queueOrderEmail(ctx, tx, { kind: 'paid-shop', orderId: updated.id, paidAfterCancel })
+      }
     } else if (['failed', 'canceled', 'expired'].includes(payment.status) && canMove(order.status, payment.status === 'expired' ? 'expired' : 'failed')) {
       const [ended] = await tx.update(commerceOrders).set({ status: payment.status === 'expired' ? 'expired' : 'failed' }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf(payment.status === 'expired' ? 'expired' : 'failed')))).returning()
       changed = true
@@ -335,9 +355,34 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Payment of order ${order.number} ${payment.status}` })
       if (ended) await sendOrderEvent(ctx, tx, 'order.cancelled', ended)
     }
+    // A refund the payment holds and the order does not: made outside SHADE (Mollie's dashboard).
+    const current = await orderRow(tx, order.id)
+    const outside = Math.min(payment.refundedCents, current.totalCents) - current.refundedCents
+    if (outside > 0 && canMove(current.status, 'refunded')) {
+      await recordRefund(ctx, tx, current, outside, seller, { action: 'commerce.payment', summary: `Recorded a refund of ${outside} cents of order ${current.number} made at the payment provider` })
+      changed = true
+    }
   })
   if (changed) await orderChanged(ctx, key)
-  if (paidOrder) await notifyPaid(ctx, await toOrder(ctx, paidOrder), { paidAfterCancel, invoice })
+}
+
+/**
+ * Records a refund of `amountCents` on a locked order row, in the refund's transaction `tx`: the amount, `refunded`
+ * once nothing is left, the audit entry, the `order.refunded` event, its credit invoice (naming the order's invoice,
+ * Dimitri, 31 October 2026) and the customer's email with it, queued. The money itself moved already.
+ */
+async function recordRefund(ctx: ServiceContext, tx: DbOrTx, order: OrderRow, amountCents: number, seller: Seller, audit: { action: string, summary: string, reason?: string }): Promise<OrderRow> {
+  const left = order.totalCents - order.refundedCents
+  const [row] = await tx.update(commerceOrders).set({
+    refundedCents: sql`${commerceOrders.refundedCents} + ${amountCents}`,
+    ...(amountCents === left ? { status: 'refunded' as const } : {}),
+    updatedBy: teamMemberIdOf(ctx)
+  }).where(eq(commerceOrders.id, order.id)).returning()
+  await recordAudit(tx, ctx, { action: audit.action, targetType: 'commerce-order', targetId: order.id, summary: audit.summary, ...(audit.reason ? { meta: { reason: audit.reason } } : {}) })
+  await sendOrderEvent(ctx, tx, 'order.refunded', row!, { amountCents })
+  const credit = await issueCredit(ctx, tx, row!, amountCents, seller)
+  await queueOrderEmail(ctx, tx, { kind: 'refunded', orderId: row!.id, creditId: credit.row.id })
+  return row!
 }
 
 /** Schedule: releases the stock of unpaid orders past their reservation and marks them expired. Idempotent. */
@@ -385,7 +430,7 @@ export async function listOrders(ctx: ServiceContext, query: z.input<typeof Orde
     ctx.db.select().from(commerceOrders).where(where).orderBy(desc(commerceOrders.createdAt), desc(commerceOrders.id)).limit(limit).offset(offset),
     ctx.db.select({ value: count() }).from(commerceOrders).where(where)
   ])
-  return { items: await Promise.all(rows.map(row => toOrder(ctx, row))), total: total?.value ?? 0, page: parsed.page, perPage: parsed.perPage }
+  return { items: await toOrders(ctx, rows), total: total?.value ?? 0, page: parsed.page, perPage: parsed.perPage }
 }
 
 /** One order row, NOT_FOUND. `lock`: `for update`, held until the caller's transaction ends. */
@@ -420,14 +465,14 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
     const [row] = await tx.update(commerceOrders).set({ status, updatedBy: teamMemberIdOf(ctx) }).where(and(eq(commerceOrders.id, order!.id), inArray(commerceOrders.status, sourcesOf(status)))).returning()
     await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${note ? `: ${note}` : ''}` })
     if (status === 'cancelled') await sendOrderEvent(ctx, tx, 'order.cancelled', row!)
+    // The customer's "on its way" email, sent once this commits.
+    if (status === 'fulfilled') await queueOrderEmail(ctx, tx, { kind: 'shipped', orderId: row!.id })
     return row!
   })
   await orderChanged(ctx, updated.id)
   // So the customer can no longer pay it (where Mollie allows it; otherwise a late payment makes it paid again).
   if (status === 'cancelled' && updated.paymentId) await cancelPayment(ctx, updated.paymentId)
-  const order = await toOrder(ctx, updated)
-  if (status === 'fulfilled') await notifyShipped(ctx, order, updated.locale)
-  return order
+  return toOrder(ctx, updated)
 }
 
 /**
@@ -441,8 +486,7 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
   assertCan(ctx.actor, 'commerce.orders.refund')
   const parsed = parseInput(RefundInput, input)
   const { seller } = await shopSettings(ctx)
-  let credit: IssuedInvoice | null = null
-  const [row] = await inTransaction(ctx, async ({ db: tx }) => {
+  const row = await inTransaction(ctx, async ({ db: tx }) => {
     const order = await orderRow(tx, id, { lock: true })
     if (!canMove(order.status, 'refunded') || !order.paymentId) throw conflict('Only paid orders can be refunded')
     const left = order.totalCents - order.refundedCents
@@ -454,19 +498,14 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
     const toRefund = Math.max(0, asked - recorded)
     const amountCents = recorded + toRefund
     if (toRefund > 0) await refundPayment(ctx, order.paymentId, { amountCents: toRefund, ...(parsed.reason ? { reason: parsed.reason } : {}) })
-    const result = await tx.update(commerceOrders).set({
-      refundedCents: sql`${commerceOrders.refundedCents} + ${amountCents}`,
-      ...(amountCents === left ? { status: 'refunded' as const } : {}),
-      updatedBy: teamMemberIdOf(ctx)
-    }).where(eq(commerceOrders.id, order.id)).returning()
-    await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order.id, summary: `Refunded ${amountCents} cents of order ${order.number}`, ...(parsed.reason ? { meta: { reason: parsed.reason } } : {}) })
-    await sendOrderEvent(ctx, tx, 'order.refunded', result[0]!, { amountCents })
-    // Its credit invoice, naming the order's invoice (Dimitri, 31 October 2026).
-    credit = await issueCredit(ctx, tx, result[0]!, amountCents, seller)
-    return result
+    return recordRefund(ctx, tx, order, amountCents, seller, { action: 'commerce.orders.manage', summary: `Refunded ${amountCents} cents of order ${order.number}`, ...(parsed.reason ? { reason: parsed.reason } : {}) })
   })
-  await orderChanged(ctx, row!.id)
-  const order = await toOrder(ctx, row!)
-  if (credit) await notifyRefunded(ctx, order, row!.locale, credit)
-  return order
+  await orderChanged(ctx, row.id)
+  return toOrder(ctx, row)
+}
+
+/** An order and its language for an email sent later (a queued job), as the plugin's own actor; null once it is gone. */
+export async function orderForEmail(ctx: ServiceContext, id: string): Promise<{ order: Order, locale: string | null } | null> {
+  const [row] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.id, id))
+  return row ? { order: await toOrder(ctx, row), locale: row.locale } : null
 }

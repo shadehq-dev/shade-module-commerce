@@ -128,7 +128,8 @@
     "privacy": {
       "orders": "Orders",
       "ordersKept": "Kept: orders are bookkeeping records, which the law requires keeping for seven years. They are deleted after that.",
-      "invoices": "Invoices"
+      "invoices": "Invoices",
+      "emails": "Order emails waiting to be sent: only which order and which email, never what it says"
     },
     "countries": {
       "NL": "Netherlands",

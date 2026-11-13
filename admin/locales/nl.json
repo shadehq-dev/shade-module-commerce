@@ -128,7 +128,8 @@
     "privacy": {
       "orders": "Bestellingen",
       "ordersKept": "Bewaard: bestellingen horen bij de administratie, die de wet zeven jaar laat bewaren. Daarna worden ze verwijderd.",
-      "invoices": "Facturen"
+      "invoices": "Facturen",
+      "emails": "Bestelmails die nog verstuurd worden: alleen welke bestelling en welke mail, nooit wat erin staat"
     },
     "countries": {
       "NL": "Nederland",
