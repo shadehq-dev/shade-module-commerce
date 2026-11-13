@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Orders to ship on the dashboard (decision 0038): the paid orders not marked shipped yet, the same count as the
+ * Orders to ship on the dashboard (decision 0009 point 22): the paid orders not marked shipped yet, the same count as the
  * sidebar's badge, and the way to the orders.
  */
 const { t } = useI18n()

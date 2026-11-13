@@ -44,7 +44,7 @@ export default definePlugin({
     payments: {},
     email: {},
     personalData: {},
-    // Its dashboard module (decision 0038): the orders to ship.
+    // Its dashboard module (decision 0009 point 22): the orders to ship.
     adminPlaces: {},
     // The order status page hears when its order changes (decision 0010 point 24): only "ask again", nothing leaves.
     live: {},
