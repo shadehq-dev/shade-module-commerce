@@ -445,9 +445,14 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
     const order = await orderRow(tx, id, { lock: true })
     if (!canMove(order.status, 'refunded') || !order.paymentId) throw conflict('Only paid orders can be refunded')
     const left = order.totalCents - order.refundedCents
-    const amountCents = parsed.amountCents ?? left
-    if (amountCents > left) throw conflict(`At most ${left} cents can still be refunded`)
-    await refundPayment(ctx, order.paymentId, { amountCents, ...(parsed.reason ? { reason: parsed.reason } : {}) })
+    const asked = parsed.amountCents ?? left
+    if (asked > left) throw conflict(`At most ${left} cents can still be refunded`)
+    // The payment can hold refunds the order lost (a failure after the refund at Mollie rolled the order back). They
+    // count toward what is asked, so a retry records them instead of being refused for refunding twice.
+    const recorded = Math.max(0, (await getPaymentById(ctx, order.paymentId)).refundedCents - order.refundedCents)
+    const toRefund = Math.max(0, asked - recorded)
+    const amountCents = recorded + toRefund
+    if (toRefund > 0) await refundPayment(ctx, order.paymentId, { amountCents: toRefund, ...(parsed.reason ? { reason: parsed.reason } : {}) })
     const result = await tx.update(commerceOrders).set({
       refundedCents: sql`${commerceOrders.refundedCents} + ${amountCents}`,
       ...(amountCents === left ? { status: 'refunded' as const } : {}),

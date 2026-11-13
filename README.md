@@ -92,7 +92,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `orders`; Private files). The customer's paid email and refund email attach it
   (`invoiceAttachment`). Settings `invoiceSeller`, `kvkNumber`, `sellerVatNumber`; personal data source `files`.
 - Admin: `admin/OrdersPage.vue`, `admin/locales/{en,nl}.json`.
-- Audit actions: `commerce.checkout`, `commerce.payment`, `commerce.orders.manage`, `commerce.stock.manage`
+- Audit actions: `commerce.checkout`, `commerce.payment`, `commerce.orders.manage`, `commerce.orders.expire`, `commerce.stock.manage`
   ([audit](https://docs.shadehq.dev/guide/users-and-security/audit)).
 
 API routes (`server/routes.ts`):

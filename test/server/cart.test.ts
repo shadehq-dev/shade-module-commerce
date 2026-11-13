@@ -141,6 +141,22 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       await expect(checkoutCart(ctx(null), form, { idempotencyKey: 'cart-2' })).rejects.toMatchObject({ code: 'VALIDATION' })
     })
 
+    it('checks out what is still for sale when a product left the sale, and refuses a cart with nothing left', async () => {
+      const cart = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
+      const gone = await changeCart(ctx(null), { cart: '', sku: 'POS-S' }, true)
+      // A poster's SKU was renamed after it was added: the cart still holds the old one.
+      await test.db.update(commerceCarts).set({ lines: [{ sku: 'MOK', quantity: 1 }, { sku: 'OLD-SKU', quantity: 2 }] }).where(eq(commerceCarts.id, cart.id))
+      await test.db.update(commerceCarts).set({ lines: [{ sku: 'OLD-SKU', quantity: 2 }] }).where(eq(commerceCarts.id, gone.id))
+      const form = { fullName: 'Ann de Vries', email: 'ann@example.org', line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL', locale: 'nl', website: '', elapsedMs: 5000 }
+      const shown = await viewCart(ctx(null), { cart: cart.id, locale: 'nl' })
+      await checkoutCart(ctx(null), { ...form, cart: cart.id }, { idempotencyKey: 'cart-dead' })
+      const [row] = await test.db.select().from(commerceOrders)
+      expect(shown.lines.map(line => line.sku)).toEqual(['MOK'])
+      expect(row).toMatchObject({ totalCents: 1250 + 495 })
+      expect(await test.db.select({ sku: commerceOrderLines.sku }).from(commerceOrderLines)).toEqual([{ sku: 'MOK' }])
+      await expect(checkoutCart(ctx(null), { ...form, cart: gone.id }, { idempotencyKey: 'cart-none' })).rejects.toMatchObject({ code: 'VALIDATION' })
+    })
+
     it('gives a product\'s variants with their prices and whether they can be bought now', async () => {
       await setStock(ctx(), 'MOK', { onHand: 2 })
       const mug = await productForCart(ctx(null), { slug: 'mok', locale: 'nl' })

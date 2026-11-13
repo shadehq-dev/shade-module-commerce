@@ -25,7 +25,7 @@ const debouncedSearch = refDebounced(search, 300)
 const { list: data, page, error, refresh } = useApiList<Order>('/api/plugins/commerce/orders', {
   query: () => ({ status: status.value === 'all' ? undefined : status.value, search: debouncedSearch.value })
 })
-const { data: stock, refresh: refreshStock } = await useFetch<{ sku: string, title: string, onHand: number, reserved: number }[]>('/api/plugins/commerce/stock-levels', { default: () => [] })
+const { data: stock, error: stockError, refresh: refreshStock } = await useFetch<{ sku: string, title: string, onHand: number, reserved: number }[]>('/api/plugins/commerce/stock-levels', { default: () => [] })
 
 const selectedId = ref<string | null>(null)
 const selected = computed(() => data.value.items.find(order => order.id === selectedId.value) ?? null)
@@ -71,10 +71,20 @@ async function act(run: () => Promise<unknown>, done: string) {
   }
 }
 
-const setStatus = (order: Order, next: 'fulfilled' | 'cancelled') => act(
-  () => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/status` as string, { method: 'PATCH', body: { status: next } }),
-  t(next === 'fulfilled' ? 'commerce.orders.shippedDone' : 'commerce.orders.cancelledDone')
-)
+async function setStatus(order: Order, next: 'fulfilled' | 'cancelled') {
+  // Cancelling cancels the Mollie payment, and shipping emails the customer: neither can be undone. Shipping asks only
+  // when the order was paid after its stock ran out.
+  if (next === 'cancelled' || order.oversold) {
+    const ok = await confirm(next === 'cancelled'
+      ? { title: t('commerce.orders.cancelTitle', { number: order.number }), description: t('commerce.orders.cancelDescription'), confirmLabel: t('commerce.orders.cancel'), danger: true }
+      : { title: t('commerce.orders.shipTitle', { number: order.number }), description: t('commerce.orders.shipDescription'), confirmLabel: t('commerce.orders.markShipped') })
+    if (!ok) return
+  }
+  await act(
+    () => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/status` as string, { method: 'PATCH', body: { status: next } }),
+    t(next === 'fulfilled' ? 'commerce.orders.shippedDone' : 'commerce.orders.cancelledDone')
+  )
+}
 
 async function refund(order: Order) {
   const cents = refundAmount.value ? Math.round(refundAmount.value * 100) : order.totalCents - order.refundedCents
@@ -153,8 +163,9 @@ async function saveStock(sku: string, onHand: number) {
         <p class="text-sm text-muted">
           {{ t('commerce.stock.intro') }}
         </p>
-        <ListEmpty v-if="!stock.length" icon="i-lucide-package" :description="t('commerce.stock.empty')" />
-        <div v-for="row in stock" :key="row.sku" class="flex items-center gap-3 border-t border-default py-2 text-sm">
+        <ListError v-if="stockError" :error="stockError" @retry="refreshStock()" />
+        <ListEmpty v-else-if="!stock.length" icon="i-lucide-package" :description="t('commerce.stock.empty')" />
+        <div v-for="row in stockError ? [] : stock" :key="row.sku" class="flex items-center gap-3 border-t border-default py-2 text-sm">
           <span class="flex-1">{{ row.title }} <span class="font-mono text-muted">{{ row.sku }}</span></span>
           <span class="text-muted">{{ t('commerce.stock.reserved', { count: row.reserved }) }}</span>
           <UInputNumber

@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { and, count, eq, gte, inArray, isNull, lt, notExists, sql } from 'drizzle-orm'
 import { definePlugin } from '@shadestack/plugin-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions.ts'
 import { categories, products } from './shared/collections.ts'
@@ -137,7 +137,10 @@ export default definePlugin({
       help: 'commerce.retention.ordersHelp',
       defaultDays: 2557,
       minDays: 2557,
-      purge: async (db, before) => (await db.delete(commerceOrders).where(lt(commerceOrders.createdAt, before)).returning({ id: commerceOrders.id })).length
+      // An order goes with its invoices: not before its newest one (a credit invoice, years after the order) is old enough too.
+      purge: async (db, before) => (await db.delete(commerceOrders)
+        .where(and(lt(commerceOrders.createdAt, before), notExists(db.select({ id: commerceInvoices.id }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, commerceOrders.id), gte(commerceInvoices.createdAt, before))))))
+        .returning({ id: commerceOrders.id })).length
     },
     // An order never paid (failed, expired, cancelled before payment) is no bookkeeping record: it goes much sooner
     // (decision 27). A pending order is still waiting for its payment, and anything paid stays seven years.
@@ -160,8 +163,28 @@ export default definePlugin({
       key: 'orders',
       label: 'commerce.privacy.orders',
       keepReason: 'commerce.privacy.ordersKept',
-      find: async (ctx, email) => (await ctx.db.select().from(commerceOrders).where(sql`lower(${commerceOrders.email}) = ${email}`))
-        .map(row => ({ number: row.number, status: row.status, name: row.name, email: row.email, shippingAddress: row.shippingAddress, totalCents: row.totalCents, vat: row.vat, terms: row.terms, createdAt: row.createdAt.toISOString(), paidAt: row.paidAt?.toISOString() ?? null }))
+      find: async (ctx, email) => {
+        const rows = await ctx.db.select().from(commerceOrders).where(sql`lower(${commerceOrders.email}) = ${email}`)
+        const lines = rows.length ? await ctx.db.select().from(commerceOrderLines).where(inArray(commerceOrderLines.orderId, rows.map(row => row.id))).orderBy(commerceOrderLines.position) : []
+        return rows.map(row => ({
+          number: row.number,
+          status: row.status,
+          name: row.name,
+          email: row.email,
+          company: row.company,
+          vatNumber: row.vatNumber,
+          locale: row.locale,
+          shippingAddress: row.shippingAddress,
+          lines: lines.filter(line => line.orderId === row.id).map(line => ({ sku: line.sku, title: line.title, quantity: line.quantity, totalCents: line.totalCents })),
+          shippingCents: row.shippingCents,
+          totalCents: row.totalCents,
+          refundedCents: row.refundedCents,
+          vat: row.vat,
+          terms: row.terms,
+          createdAt: row.createdAt.toISOString(),
+          paidAt: row.paidAt?.toISOString() ?? null
+        }))
+      }
     },
     // Their invoices (the shop's private files): bookkeeping records too, kept with their orders.
     {

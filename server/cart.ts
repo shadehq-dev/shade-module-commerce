@@ -131,9 +131,12 @@ export async function checkoutCart(ctx: ServiceContext, raw: unknown, meta: { id
   const input = parseInput(CartCheckoutInput, raw)
   if (input.website) throw validation('Invalid input', [{ path: 'website', message: 'Leave this field empty' }])
   const cart = await readCart(ctx.db, input.cart)
-  if (!cart?.lines.length) throw validation('Invalid input', [{ path: 'cart', message: 'The cart is empty' }])
+  // Only what is still for sale, as viewCart shows it: a product taken off sale since it was added is not the customer's to remove.
+  const variants = await publishedVariants(ctx.db, (cart?.lines ?? []).map(line => line.sku))
+  const lines = (cart?.lines ?? []).filter(line => variants.has(line.sku))
+  if (!cart || !lines.length) throw validation('Invalid input', [{ path: 'cart', message: 'The cart is empty' }])
   const result: CheckoutResult = await checkout(ctx, {
-    lines: cart.lines,
+    lines,
     email: input.email,
     name: input.fullName,
     shippingAddress: { line1: input.line1, ...(input.line2 ? { line2: input.line2 } : {}), postalCode: input.postalCode, city: input.city, country: input.country },

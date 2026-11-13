@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { setUpEmail } from '@shadestack/e2e/helpers'
 
 test('switches the shop on and keeps stock', async ({ page }) => {
@@ -98,4 +98,81 @@ test('its retention kinds are on the Settings screen, with their default periods
   await expect(page.getByText('Data retention', { exact: true })).toBeVisible()
   await expect(page.getByRole('spinbutton', { name: 'Orders', exact: true })).toHaveValue('2557')
   await expect(page.getByRole('spinbutton', { name: 'Orders never paid' })).toHaveValue('90')
+})
+
+/** An order as the list answers it, to show the order screen's buttons without placing a real one. */
+const order = (status: 'pending' | 'paid', oversold: boolean) => ({
+  id: '3f1c2b9e-5a4d-4e6f-8a7b-1c2d3e4f5a6b',
+  number: '2026-000001',
+  status,
+  email: 'ann@example.org',
+  name: 'Ann de Vries',
+  shippingAddress: { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' },
+  currency: 'EUR',
+  subtotalCents: 1500,
+  shippingCents: 495,
+  totalCents: 1995,
+  vatCents: 165,
+  vat: [{ rate: 9, grossCents: 1995, vatCents: 165 }],
+  vatCountry: 'NL',
+  reverseCharge: false,
+  company: null,
+  vatNumber: null,
+  refundedCents: 0,
+  terms: null,
+  oversold,
+  lines: [],
+  invoices: [],
+  paymentId: null,
+  providerPaymentId: null,
+  createdAt: '2026-11-01T10:00:00.000Z',
+  paidAt: status === 'paid' ? '2026-11-01T10:05:00.000Z' : null
+})
+
+/** The shop needs payments and email before it can be switched on (a made-up Mollie test key: nothing calls Mollie). */
+async function switchShopOn(page: Page) {
+  await setUpEmail(page.request)
+  expect((await page.request.put('/api/payments/settings', { data: { provider: 'mollie', mollieApiKey: `test_${'x'.repeat(30)}` } })).ok()).toBe(true)
+  expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
+}
+
+test('a Stock tab that could not be loaded says so, and loads again on retry', async ({ page }) => {
+  await switchShopOn(page)
+  let fail = true
+  await page.route('**/api/plugins/commerce/stock-levels', route => (fail ? route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'Something went wrong' } } }) : route.fallback()))
+  await page.goto('/plugins/commerce/orders')
+  await page.getByRole('tab', { name: 'Stock' }).click()
+  await expect(page.getByTestId('commerce-stock').getByRole('alert').filter({ hasText: 'This could not be loaded.' })).toBeVisible()
+  await expect(page.getByText('No products track their stock.')).toHaveCount(0)
+  fail = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByTestId('commerce-stock').getByRole('alert')).toHaveCount(0)
+})
+
+test('cancelling an order, and shipping one paid after its stock ran out, ask first', async ({ page }) => {
+  await switchShopOn(page)
+  let shown = order('pending', false)
+  const changes: string[] = []
+  await page.route('**/api/plugins/commerce/orders?*', route => route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } }))
+  await page.route('**/api/plugins/commerce/orders/*/status', async (route) => {
+    changes.push((route.request().postDataJSON() as { status: string }).status)
+    await route.fulfill({ json: shown })
+  })
+  await page.goto('/plugins/commerce/orders')
+  await page.getByRole('cell', { name: '2026-000001' }).click()
+  await page.getByRole('button', { name: 'Cancel order' }).click()
+  // Backing out sends nothing; confirming does.
+  const dialog = page.getByRole('dialog', { name: 'Cancel order 2026-000001?' })
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  expect(changes).toEqual([])
+  await page.getByRole('button', { name: 'Cancel order' }).click()
+  await page.getByRole('dialog', { name: 'Cancel order 2026-000001?' }).getByRole('button', { name: 'Cancel order' }).click()
+  await expect.poll(() => changes).toEqual(['cancelled'])
+
+  shown = order('paid', true)
+  await page.reload()
+  await page.getByRole('cell', { name: '2026-000001' }).click()
+  await page.getByRole('button', { name: 'Mark shipped' }).click()
+  await page.getByRole('dialog', { name: 'Mark order 2026-000001 shipped?' }).getByRole('button', { name: 'Mark shipped' }).click()
+  await expect.poll(() => changes).toEqual(['cancelled', 'fulfilled'])
 })

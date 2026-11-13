@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
-import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
+import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
 import {
   createEntry,
   deliverMissedPaymentStatuses,
@@ -319,6 +319,23 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'refunded', refundedCents: total })
   })
 
+  it('takes over a refund the payment holds but the order lost, when its retry comes', async () => {
+    const paid = await order([{ sku: 'POS-S', quantity: 2 }])
+    await report(paid.orderId, 'paid')
+    const total = 2 * 1500 + 495
+    // The credit invoice cannot be made (the order's invoice is missing): the order rolls back after Mollie refunded.
+    const [invoice] = await test.db.select().from(commerceInvoices).where(eq(commerceInvoices.orderId, paid.orderId))
+    await test.db.delete(commerceInvoices).where(eq(commerceInvoices.id, invoice!.id))
+    await expect(refundOrder(ctx('editor'), paid.orderId, {})).rejects.toThrow('has no invoice')
+    expect(provider.refunds).toEqual([total])
+    expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid', refundedCents: 0 })
+    await test.db.insert(commerceInvoices).values(invoice!)
+    // The retry records what Mollie already refunded, and asks Mollie for nothing more.
+    expect(await refundOrder(ctx('editor'), paid.orderId, {})).toMatchObject({ status: 'refunded', refundedCents: total })
+    expect(provider.refunds).toEqual([total])
+    expect(await test.db.$count(commerceInvoices, eq(commerceInvoices.kind, 'credit'))).toBe(1)
+  })
+
   it('sets stock, never below what is reserved, and tells visitors only roughly how much is left', async () => {
     await order([{ sku: 'MOK', quantity: 2 }])
     await expect(setStock(ctx('editor'), 'MOK', { onHand: 1 })).rejects.toMatchObject({ code: 'VALIDATION' })
@@ -384,6 +401,22 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(await test.db.$count(commerceOrderLines)).toBe(0)
   })
 
+  it('keeps an order until its newest invoice is seven years old too, and takes the credit invoice with it', async () => {
+    const now = new Date()
+    const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
+    const base = { status: 'paid' as const, email: 'ann@example.org', name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, expiresAt: at(2600), paidAt: at(2600) }
+    const [partly, whole] = await test.db.insert(commerceOrders).values([{ ...base, number: '2019-000001', createdAt: at(2600) }, { ...base, number: '2019-000002', createdAt: at(2600) }]).returning()
+    const invoice = { totalCents: 1000, vatCents: 174, fileKey: 'invoices/x.pdf' }
+    await test.db.insert(commerceInvoices).values([
+      { ...invoice, orderId: partly!.id, number: '2019-000001', kind: 'invoice', createdAt: at(2600) },
+      { ...invoice, orderId: partly!.id, number: '2021-000001', kind: 'credit', credits: '2019-000001', totalCents: -500, fileKey: 'invoices/y.pdf', createdAt: at(2000) },
+      { ...invoice, orderId: whole!.id, number: '2019-000002', kind: 'invoice', fileKey: 'invoices/z.pdf', createdAt: at(2600) }
+    ])
+    expect(await purgeExpired(ctx(), now)).toMatchObject({ 'commerce.orders': 1 })
+    expect((await test.db.select().from(commerceOrders)).map(row => row.number)).toEqual(['2019-000001'])
+    expect(await test.db.$count(commerceInvoices)).toBe(2)
+  })
+
   it('deletes orders never paid after 90 days, never a paid or pending one (decision 27)', async () => {
     const { kinds } = await getRetention(ctx())
     expect(kinds.find(kind => kind.key === 'commerce.unpaid-orders')).toMatchObject({ days: 90, minDays: 30 })
@@ -405,6 +438,12 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await order([{ sku: 'POS-S', quantity: 1 }])
     const found = await findPersonalData(ctx(), { email: 'ANN@example.org' })
     expect(found.kinds.find(kind => kind.key === 'commerce.orders')).toMatchObject({ erasable: false, keepReason: 'commerce.privacy.ordersKept', records: [{ name: 'Ann de Vries', totalCents: 1500 + 495 }] })
+    // What was bought and the business details are in it.
+    await test.db.update(commerceOrders).set({ company: 'Ann Design', vatNumber: 'NL123456789B01' })
+    const [record] = found.kinds.find(kind => kind.key === 'commerce.orders')!.records
+    expect(record).toMatchObject({ lines: [{ sku: 'POS-S', quantity: 1, totalCents: 1500 }], shippingCents: 495, refundedCents: 0, locale: 'nl' })
+    const business = await findPersonalData(ctx(), { email: 'ann@example.org' })
+    expect(business.kinds.find(kind => kind.key === 'commerce.orders')!.records[0]).toMatchObject({ company: 'Ann Design', vatNumber: 'NL123456789B01' })
     expect((await erasePersonalData(ctx(), { email: 'ann@example.org' })).kept).toMatchObject({ 'commerce.orders': 1 })
     expect(await test.db.$count(commerceOrders)).toBe(1)
   })
