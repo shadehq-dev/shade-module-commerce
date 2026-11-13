@@ -431,13 +431,14 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
 }
 
 /**
- * Refunds (part of) a paid or shipped order through Mollie. Permission `commerce.orders.manage`. Default: what is
+ * Refunds (part of) a paid or shipped order through Mollie. Permission `commerce.orders.refund`, which
+ * the editor defaults don't hold: the shop manager role does (plugin roles). Default: what is
  * left. Fully refunded orders become `refunded`. Stock is not put back (returns are counted with Set stock).
  * The order row stays locked from the check until the refund is recorded, so refunds of one order made at the same
  * moment wait for each other and each sees what the previous one refunded (the payment is locked the same way).
  */
 export async function refundOrder(ctx: ServiceContext, id: string, input: z.input<typeof RefundInput>): Promise<Order> {
-  assertCan(ctx.actor, 'commerce.orders.manage')
+  assertCan(ctx.actor, 'commerce.orders.refund')
   const parsed = parseInput(RefundInput, input)
   const { seller } = await shopSettings(ctx)
   let credit: IssuedInvoice | null = null

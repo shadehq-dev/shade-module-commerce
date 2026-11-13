@@ -283,22 +283,23 @@ async function saveStock(sku: string, onHand: number) {
                 </li>
               </ul>
             </section>
-            <div v-if="can('commerce.orders.manage')" class="flex flex-wrap gap-2">
+            <div v-if="can('commerce.orders.manage') || can('commerce.orders.refund')" class="flex flex-wrap gap-2">
               <UButton
-                v-if="selected.status === 'paid'"
+                v-if="selected.status === 'paid' && can('commerce.orders.manage')"
                 :label="t('commerce.orders.markShipped')"
                 :loading="busy"
                 @click="setStatus(selected, 'fulfilled')"
               />
               <UButton
-                v-if="selected.status === 'pending'"
+                v-if="selected.status === 'pending' && can('commerce.orders.manage')"
                 :label="t('commerce.orders.cancel')"
                 color="neutral"
                 variant="outline"
                 :loading="busy"
                 @click="setStatus(selected, 'cancelled')"
               />
-              <template v-if="['paid', 'fulfilled'].includes(selected.status)">
+              <!-- Refunding is its own action (plugin roles): the shop manager's, not the editor defaults'. -->
+              <template v-if="['paid', 'fulfilled'].includes(selected.status) && can('commerce.orders.refund')">
                 <UInputNumber
                   v-model="refundAmount"
                   :min="0.01"

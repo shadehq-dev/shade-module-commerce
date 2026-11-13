@@ -18,7 +18,7 @@ import {
   tables,
   updateEmailSettings
 } from '@shadestack/plugin-sdk/testing'
-import type { PaymentStatus } from '@shadestack/plugin-sdk/server'
+import { SYSTEM_ACTOR_ID, type PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
   TEST_DATABASE_URL,
   createVault,
@@ -108,6 +108,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
 
   // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
   const ctx = (role: 'admin' | 'editor' | 'ai' | null = 'admin') => test.ctx(role)
+  /** An editor with one of the shop's roles (plugin roles), as they sign in. */
+  const as = (role: 'shop-manager' | 'order-handler' | 'stock-clerk') => test.ctx('editor', { extra: { actor: { id: SYSTEM_ACTOR_ID, role: 'editor', name: 'Mia', customRole: `commerce.${role}` } } })
 
   const order = (lines: { sku: string, quantity: number }[], key = `key-${Math.random()}`) =>
     checkout(ctx(null), { lines, email: 'ann@example.org', name: 'Ann de Vries', shippingAddress: address, locale: 'nl' }, { idempotencyKey: key })
@@ -292,8 +294,10 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
 
     await expect(updateOrderStatus(ctx('editor'), paid.orderId, { status: 'cancelled' })).rejects.toMatchObject({ code: 'CONFLICT' })
     expect((await updateOrderStatus(ctx('editor'), paid.orderId, { status: 'fulfilled' })).status).toBe('fulfilled')
-    expect((await refundOrder(ctx('editor'), paid.orderId, { amountCents: 1000 })).refundedCents).toBe(1000)
-    const refunded = await refundOrder(ctx('editor'), paid.orderId, {})
+    // Refunding is its own action, which the editor defaults don't hold (plugin roles).
+    await expect(refundOrder(ctx('editor'), paid.orderId, { amountCents: 1000 })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect((await refundOrder(as('shop-manager'), paid.orderId, { amountCents: 1000 })).refundedCents).toBe(1000)
+    const refunded = await refundOrder(ctx(), paid.orderId, {})
     expect(refunded).toMatchObject({ status: 'refunded', refundedCents: 2 * 1500 + 495 })
     expect(provider.refunds).toEqual([1000, 2 * 1500 + 495 - 1000])
 
@@ -302,17 +306,28 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(await stock()).toMatchObject({ reserved: 0 })
   })
 
+  it('gives its roles exactly their actions: only the shop manager refunds; the order handler and stock clerk do not (plugin roles)', async () => {
+    const paid = await order([{ sku: 'POS-S', quantity: 1 }])
+    await report(paid.orderId, 'paid')
+    await expect(refundOrder(as('order-handler'), paid.orderId, { amountCents: 100 })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(refundOrder(as('stock-clerk'), paid.orderId, { amountCents: 100 })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(listOrders(as('stock-clerk'), {})).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect((await listOrders(as('order-handler'), {})).total).toBeGreaterThan(0)
+    expect((await updateOrderStatus(as('order-handler'), paid.orderId, { status: 'fulfilled' })).status).toBe('fulfilled')
+    expect((await refundOrder(as('shop-manager'), paid.orderId, { amountCents: 100 })).refundedCents).toBe(100)
+  })
+
   it('records refunds of one order made at the same moment', async () => {
     const paid = await order([{ sku: 'POS-S', quantity: 2 }])
     await report(paid.orderId, 'paid')
     const before = provider.refunds.length
     // Two partial refunds at once: both reach Mollie, and the order and the payment record both.
     await Promise.all([
-      refundOrder(ctx('editor'), paid.orderId, { amountCents: 1000 }),
-      refundOrder(ctx('editor'), paid.orderId, { amountCents: 500 })
+      refundOrder(as('shop-manager'), paid.orderId, { amountCents: 1000 }),
+      refundOrder(as('shop-manager'), paid.orderId, { amountCents: 500 })
     ])
     // Two "refund the rest" at once: one refunds what is left, the other finds nothing left to refund.
-    const results = await Promise.allSettled([refundOrder(ctx('editor'), paid.orderId, {}), refundOrder(ctx('editor'), paid.orderId, {})])
+    const results = await Promise.allSettled([refundOrder(as('shop-manager'), paid.orderId, {}), refundOrder(as('shop-manager'), paid.orderId, {})])
     expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected'])
     expect(provider.refunds.slice(before)).toHaveLength(3)
     const total = 2 * 1500 + 495
@@ -326,12 +341,12 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     // The credit invoice cannot be made (the order's invoice is missing): the order rolls back after Mollie refunded.
     const [invoice] = await test.db.select().from(commerceInvoices).where(eq(commerceInvoices.orderId, paid.orderId))
     await test.db.delete(commerceInvoices).where(eq(commerceInvoices.id, invoice!.id))
-    await expect(refundOrder(ctx('editor'), paid.orderId, {})).rejects.toThrow('has no invoice')
+    await expect(refundOrder(as('shop-manager'), paid.orderId, {})).rejects.toThrow('has no invoice')
     expect(provider.refunds).toEqual([total])
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid', refundedCents: 0 })
     await test.db.insert(commerceInvoices).values(invoice!)
     // The retry records what Mollie already refunded, and asks Mollie for nothing more.
-    expect(await refundOrder(ctx('editor'), paid.orderId, {})).toMatchObject({ status: 'refunded', refundedCents: total })
+    expect(await refundOrder(as('shop-manager'), paid.orderId, {})).toMatchObject({ status: 'refunded', refundedCents: total })
     expect(provider.refunds).toEqual([total])
     expect(await test.db.$count(commerceInvoices, eq(commerceInvoices.kind, 'credit'))).toBe(1)
   })

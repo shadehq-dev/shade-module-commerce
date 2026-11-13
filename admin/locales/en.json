@@ -153,7 +153,8 @@
       "orders": {
         "read": "View orders",
         "manage": "Manage orders",
-        "expire": "Order expired"
+        "expire": "Order expired",
+        "refund": "Refund orders"
       },
       "stock": {
         "manage": "Manage stock"
@@ -167,6 +168,20 @@
       "toShipCount": "order to ship | orders to ship",
       "toShipEmpty": "Nothing to ship.",
       "toShipOpen": "Open the orders"
+    },
+    "roles": {
+      "shopManager": {
+        "label": "Shop manager",
+        "description": "Runs the shop: orders, refunds and stock, and manages the shop’s team members."
+      },
+      "orderHandler": {
+        "label": "Order handler",
+        "description": "Handles orders: ships and cancels them, without refunds."
+      },
+      "stockClerk": {
+        "label": "Stock clerk",
+        "description": "Keeps the stock up to date."
+      }
     }
   }
 }

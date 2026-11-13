@@ -54,6 +54,12 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
   routes, payment handler, admin page with its badge, permissions, guards, publish check, job). See
   [plugins](https://docs.shadehq.dev/developers/plugins).
+- Permissions: `shared/actions.ts` (`commerce.orders.read`, `.manage`, `.refund`, `commerce.stock.manage`). Editors get
+  all but `commerce.orders.refund` by default. Its team roles (`permissions.roles` in `plugin.ts`, labels under
+  `commerce.roles` in `admin/locales`): *Shop manager* (always `orders.read` and `orders.refund`; `orders.manage` and
+  `stock.manage` by default; manages the members of all three), *Order handler* (`orders.read`, `orders.manage`) and
+  *Stock clerk* (`stock.manage`). `refundOrder` checks `commerce.orders.refund`; the Orders page shows the refund with
+  it only.
 - Shared: `shared/format.ts` (`formatMoney`, `formatVatRate`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
 - Services: `server/service.ts` — `checkout`, `orderStatus` (public); `onPaymentStatus`,
   `releaseExpiredReservations`; `listOrders`, `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
@@ -134,7 +140,8 @@ Webhooks.
   merging lines, reservations and idempotent retry; unknown, unpublished and sold-out items refused; the last item
   never sold twice under concurrency; stock taken once on payment and both emails sent; release on failed payment
   and on expiry; late payment taken when stock is there, oversold when not; ship, cancel and refund with
-  permissions (AI refused); stock never below reserved and rough public signals; cart pricing; the data source;
+  permissions (AI refused; refunding needs `commerce.orders.refund`, which the editor defaults, the order handler and
+  the stock clerk lack and the shop manager holds); stock never below reserved and rough public signals; cart pricing; the data source;
   required terms and the shipping countries; the order page in the customer's language; SKUs unique on publish;
   cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count; the compare-at price;
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number

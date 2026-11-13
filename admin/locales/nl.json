@@ -153,7 +153,8 @@
       "orders": {
         "read": "Bestellingen bekijken",
         "manage": "Bestellingen beheren",
-        "expire": "Bestelling verlopen"
+        "expire": "Bestelling verlopen",
+        "refund": "Bestellingen terugbetalen"
       },
       "stock": {
         "manage": "Voorraad beheren"
@@ -167,6 +168,20 @@
       "toShipCount": "bestelling te verzenden | bestellingen te verzenden",
       "toShipEmpty": "Niets te verzenden.",
       "toShipOpen": "Open de bestellingen"
+    },
+    "roles": {
+      "shopManager": {
+        "label": "Winkelbeheerder",
+        "description": "Beheert de winkel: bestellingen, terugbetalingen en voorraad, en de teamleden van de winkel."
+      },
+      "orderHandler": {
+        "label": "Orderverwerker",
+        "description": "Verwerkt bestellingen: verzendt en annuleert ze, zonder terugbetalingen."
+      },
+      "stockClerk": {
+        "label": "Voorraadbeheerder",
+        "description": "Houdt de voorraad bij."
+      }
     }
   }
 }

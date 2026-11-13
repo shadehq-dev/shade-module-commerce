@@ -46,6 +46,8 @@ export default definePlugin({
     personalData: {},
     // Its dashboard module (decision 0009 point 22): the orders to ship.
     adminPlaces: {},
+    // Its team roles: shop manager, order handler and stock clerk (plugin roles).
+    teamRoles: {},
     // The order status page hears when its order changes (decision 0010 point 24): only "ask again", nothing leaves.
     live: {},
     // Its invoices' PDFs (decision 0010 point 21; Dimitri, 31 October 2026): kept with their orders, seven years.
@@ -100,8 +102,30 @@ export default definePlugin({
 
   permissions: {
     actions: COMMERCE_ACTIONS,
+    // Refunding is not among the editor defaults: the shop manager role holds it (plugin roles).
     grants: {
       editor: ['commerce.orders.read', 'commerce.orders.manage', 'commerce.stock.manage']
+    },
+    // Its team roles, given to editors on the Team screen; admins keep everything. The shop manager manages the
+    // members of all three (invites, removes, moves them between these roles).
+    roles: {
+      'shop-manager': {
+        label: 'commerce.roles.shopManager.label',
+        description: 'commerce.roles.shopManager.description',
+        required: ['commerce.orders.read', 'commerce.orders.refund'],
+        actions: ['commerce.orders.manage', 'commerce.stock.manage'],
+        manages: ['shop-manager', 'order-handler', 'stock-clerk']
+      },
+      'order-handler': {
+        label: 'commerce.roles.orderHandler.label',
+        description: 'commerce.roles.orderHandler.description',
+        required: ['commerce.orders.read', 'commerce.orders.manage']
+      },
+      'stock-clerk': {
+        label: 'commerce.roles.stockClerk.label',
+        description: 'commerce.roles.stockClerk.description',
+        required: ['commerce.stock.manage']
+      }
     }
   },
 
