@@ -40,6 +40,11 @@ export const commerceOrders = pgTable('commerce_orders', {
   paymentId: uuid('payment_id').unique(),
   /** Paid after the reservation had lapsed and stock ran out: someone must decide (never refunded silently). */
   oversold: boolean('oversold').notNull().default(false),
+  /**
+   * Keyed hash of the IP the checkout came from (never the IP itself): at most three unpaid orders per IP (security review
+   * S2). Only while the order is pending: every status write that ends it sets it to null.
+   */
+  ipHash: text('ip_hash'),
   /** The checkout's Idempotency-Key, so a retried checkout finds its order. */
   idempotencyKey: text('idempotency_key').unique(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

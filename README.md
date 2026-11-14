@@ -87,7 +87,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   cart under its row lock so two adds at once keep both lines, `viewCart`,
   `productForCart`, `checkoutCart`), the table `commerce_carts` (migration `0001_carts.sql`; lines by SKU and quantity,
   no prices, no personal data), retention `carts` (30 days after the last change); `shared/schema.ts`'s
-  `CartChangeInput`, `CartViewQuery`, `CartCheckoutInput` (flat fields, `fullName`, a ticked `consent` as the terms)
+  `CartChangeInput`, `CartViewQuery`, `CartCheckoutInput` (flat fields, `fullName`, a ticked `consent` as the terms;
+  `CartAnswer.termsText` is the setting `termsTexts` in the page's language, `textFor` in `server/settings.ts`)
   and the answers the routes declare (`CartAnswer`, `CartChangeAnswer`, `ProductAnswer`, `CartCheckoutAnswer`,
   `OrderStatusAnswer`, SHADE decision 0014).
 - `server/starters.ts`: the Product grid, Add to cart, Cart and Order status starter components as data (`STARTERS`),
@@ -105,6 +106,12 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   WinAnsi, text, lines and boxes; no dependency), and kept in the shop's private files (`files` capability, retention
   `orders`; Private files). The customer's paid email and refund email attach it
   (`invoiceAttachment`). Settings `invoiceSeller`, `kvkNumber`, `sellerVatNumber`; personal data source `files`.
+- Unpaid orders (security review S2): `checkout` refuses a fourth pending order whose hold still runs for one email
+  address (trimmed, small letters) or one IP (`MAX_UNPAID_ORDERS`, `assertFewUnpaid`), under the plugin's locks
+  (`lockKey`, `unpaid:email:…` and `unpaid:ip:…`, taken in order before the stock rows) so two checkouts at once
+  take turns. `commerce_orders.ip_hash` (migration `0005_unpaid_cap`) keeps the keyed hash of the IP (the vault's
+  `hash`), never the IP, only while the order is pending: every status write that ends it (paid, failed, expired,
+  cancelled) sets it to null in the same statement. It is in the person's data. The hold (`reservationMinutes`) is 10 minutes by default.
 - Admin: `admin/OrdersPage.vue`, `admin/locales/{en,nl}.json`.
 - Audit actions: `commerce.checkout`, `commerce.payment`, `commerce.orders.manage`, `commerce.orders.expire`, `commerce.stock.manage`
   ([audit](https://docs.shadehq.dev/guide/users-and-security/audit)).
@@ -115,7 +122,7 @@ API routes (`server/routes.ts`):
 | --- | --- | --- |
 | `GET /api/v1/user/commerce/cart/view?cart&locale&country&vatNumber` | public, 240/min/IP | A cart's lines and totals in the page's language (`CartAnswer`) |
 | `POST /api/v1/user/commerce/cart/add`, `/cart/set` (`{ cart, sku, quantity }`) | public, 60 and 120/min/IP | A new cart or the same: `{ id, count }` |
-| `POST /api/v1/user/commerce/cart/checkout` | public, idempotent, 10/min/IP | A cart and its form to an order: `{ order, number, pay }` |
+| `POST /api/v1/user/commerce/cart/checkout` | public, idempotent, 10/min/IP, at most 3 unpaid orders per email address and per IP (CONFLICT `commerce.errors.tooManyUnpaid`) | A cart and its form to an order: `{ order, number, pay }` |
 | `GET /api/v1/user/commerce/product?slug&locale` | public, 240/min/IP | A product's variants with prices and whether they can be bought (`ProductAnswer`) |
 | `GET /api/v1/user/commerce/order-status?order` | public, 60/min/IP | Number and status, the order in the address; live on `order:<id>`, told after each change of the order's status (`sendLiveUpdate`) |
 | `GET /api/plugins/commerce/orders` | session | List (page, perPage, search, status) |
@@ -153,7 +160,9 @@ Webhooks.
   permissions (AI refused; refunding needs `commerce.orders.refund`, which the editor defaults, the order handler and
   the stock clerk lack and the shop manager holds); the order list's queries the same for one order as for three,
   each item as `getOrder` gives it; stock never below reserved and rough public signals; cart pricing; the data source;
-  required terms and the shipping countries; the order page in the customer's language; SKUs unique on publish;
+  required terms and the shipping countries; the shop's terms text per language, a text of its own refused (S9); the IP
+  hash cleared once an order is paid, failed, expired or cancelled; at most three unpaid orders per email address and per IP, also for two
+  checkouts at once; the order page in the customer's language; SKUs unique on publish;
   cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count; the compare-at price;
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number
   of another country refused; the weight surcharge once the parcel reaches a band, and the cart's weights.
@@ -190,7 +199,8 @@ Facts the guide used to give, kept here for developers.
   order; a shortage is CONFLICT listing what is left. The order number is a sequence per UTC year taken inside the
   checkout transaction. Mollie's return address is `<site URL>/<order page>?order=<id>`. Shipping countries are
   `SHIPPING_COUNTRIES` in `shared/schema.ts` (14, the same list the cart offers). Missing terms with *Require accepting
-  the terms* is VALIDATION on `terms`; stock below reserved is VALIDATION; disallowed status changes are CONFLICT. The
+  the terms*, or a text that is none of `termsTexts` (the setting, per language; `DEFAULT_TERMS_TEXTS` when empty),
+  is VALIDATION on `terms`, and the shop's text is what is kept (security review S9); stock below reserved is VALIDATION; disallowed status changes are CONFLICT. The
   Shipped status is stored as `fulfilled`. During a refund the order and its payment stay locked from the check until
   the refund is recorded. Unpaid orders go after 90 days by the retention kind `commerce.unpaid-orders`. The
   reservation job is `commerce.release-reservations` (every minute, `releaseExpiredReservations`). VAT and shipping run

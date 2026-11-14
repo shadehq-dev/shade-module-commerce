@@ -51,7 +51,7 @@ export const routes: PluginRoute[] = [
     handler: (ctx, request) => {
       const key = request.headers['idempotency-key']
       if (!key) throw validation('Idempotency-Key header is required')
-      return checkoutCart(ctx, request.body, { idempotencyKey: key })
+      return checkoutCart(ctx, request.body, { idempotencyKey: key, ip: request.ip })
     }
   },
   {

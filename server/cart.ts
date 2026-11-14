@@ -1,12 +1,12 @@
 import { eq } from 'drizzle-orm'
-import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound, parseInput, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound, parseInput, readSiteSettings, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { CartChangeInput, CartCheckoutInput, CartViewQuery, SHIPPING_COUNTRIES, type CheckoutResult } from '../shared/schema.ts'
 import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
 import { shippingFor } from '../shared/shipping.ts'
 import { formatMoney, formatVatRate } from '../shared/format.ts'
 import { commerceCarts } from './commerce.sql.ts'
 import { checkout } from './service.ts'
-import { shopSettings } from './settings.ts'
+import { shopSettings, textFor } from './settings.ts'
 import { getStockLevels, publishedVariants } from './stock.ts'
 
 /*
@@ -68,7 +68,8 @@ const languageOf = (locale: string | undefined) => (!locale || locale.startsWith
 /**
  * A cart as a page shows it, in its language: each line (products no longer for sale left out) with its amount, and the
  * totals with shipping and the VAT in them for the delivery country and VAT number given, as checkout will charge
- * them (decision 0018); the countries the shop ships to, and whether it asks for business details and the terms.
+ * them (decision 0018); the countries the shop ships to, and whether it asks for business details and the terms, with
+ * the shop's terms text in the page's language.
  */
 export async function viewCart(ctx: ServiceContext, raw: unknown) {
   const query = parseInput(CartViewQuery, raw)
@@ -95,7 +96,8 @@ export async function viewCart(ctx: ServiceContext, raw: unknown) {
     reverseCharge: charged.reverseCharge,
     countries: SHIPPING_COUNTRIES.map(code => ({ code, name: countries.of(code) ?? code })),
     businessCustomers: settings.businessCustomers,
-    requireTerms: settings.requireTerms
+    requireTerms: settings.requireTerms,
+    termsText: textFor(settings.termsTexts, query.locale, (await readSiteSettings(ctx.db)).languages.default)
   }
 }
 
@@ -132,7 +134,7 @@ export async function productForCart(ctx: ServiceContext, raw: { slug?: unknown,
  * reservation and payment; the cart is removed once its order is placed. A filled-in honeypot or an empty cart is
  * refused (VALIDATION). Idempotent by the request's key.
  */
-export async function checkoutCart(ctx: ServiceContext, raw: unknown, meta: { idempotencyKey: string }): Promise<{ order: string, number: string, pay: string }> {
+export async function checkoutCart(ctx: ServiceContext, raw: unknown, meta: { idempotencyKey: string, ip: string | null }): Promise<{ order: string, number: string, pay: string }> {
   const input = parseInput(CartCheckoutInput, raw)
   if (input.website) throw validation('Invalid input', [{ path: 'website', message: 'Leave this field empty' }])
   const cart = await readCart(ctx.db, input.cart)

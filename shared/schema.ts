@@ -206,7 +206,9 @@ export const CartAnswer = z.object({
   reverseCharge: z.boolean(),
   countries: z.array(z.object({ code: z.string(), name: z.string() })),
   businessCustomers: z.boolean(),
-  requireTerms: z.boolean()
+  requireTerms: z.boolean(),
+  /** The shop's terms text in the page's language (security review S9): what the terms box shows, and what checkout keeps. */
+  termsText: z.string()
 })
 
 /**

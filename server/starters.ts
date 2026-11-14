@@ -292,14 +292,15 @@ const cart = {
               when('cart-terms-if', asFlag(path('state', 'view', 'requireTerms')), [
                 el('cart-terms', 'label', [
                   el('cart-terms-control', 'input', [], { type: literal('checkbox'), name: literal('consent'), required: literal(true) }),
-                  el('cart-terms-words', 'span', [show('cart-terms-text', path('props', 'terms'))])
+                  el('cart-terms-words', 'span', [show('cart-terms-text', path('state', 'view', 'termsText'))])
                 ])
               ]),
               el('cart-pay', 'button', [show('cart-pay-text', path('props', 'checkoutLabel'))], { type: literal('submit') }),
               outcomes('cart-pay-status', 'paying', {
                 sending: { en: 'Placing your order…', nl: 'Bezig met je bestelling…' },
                 done: { en: 'On to payment…', nl: 'Door naar betalen…' },
-                refused: { en: 'Your order could not be placed. Check your details; is something sold out?', nl: 'Je bestelling kon niet worden geplaatst. Controleer je gegevens; is er iets uitverkocht?' },
+                // Also when three orders of this address or connection still wait for payment (security review S2).
+                refused: { en: 'Your order could not be placed. Check your details; is something sold out? Or do you have orders waiting for payment? Pay those first.', nl: 'Je bestelling kon niet worden geplaatst. Controleer je gegevens; is er iets uitverkocht? Of heb je bestellingen die nog op betaling wachten? Betaal die eerst.' },
                 busy: { en: 'Too many at once. Please try again in a minute.', nl: 'Te veel tegelijk. Probeer het over een minuut opnieuw.' },
                 failed: { en: 'Ordering did not work. Please try again later.', nl: 'Bestellen is niet gelukt. Probeer het later opnieuw.' }
               })
@@ -317,15 +318,13 @@ const cart = {
     props: {
       ...introProps,
       empty: { type: 'text', label: { en: 'Text for an empty cart', nl: 'Tekst voor een lege winkelwagen' } },
-      checkoutLabel: { type: 'text', label: { en: 'Button label', nl: 'Tekst op de knop' } },
-      terms: { type: 'text', label: { en: 'Terms checkbox, when the shop asks for it', nl: 'Vinkje voor de voorwaarden, als de winkel erom vraagt' } }
+      checkoutLabel: { type: 'text', label: { en: 'Button label', nl: 'Tekst op de knop' } }
     },
     defaults: {
       headline: { en: 'Your cart', nl: 'Je winkelwagen' },
       intro: { en: '', nl: '' },
       empty: { en: 'Your cart is empty.', nl: 'Je winkelwagen is leeg.' },
-      checkoutLabel: { en: 'Check out', nl: 'Afrekenen' },
-      terms: { en: 'I agree to the terms and conditions.', nl: 'Ik ga akkoord met de algemene voorwaarden.' }
+      checkoutLabel: { en: 'Check out', nl: 'Afrekenen' }
     }
   },
   local: {

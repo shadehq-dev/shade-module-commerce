@@ -1,6 +1,15 @@
 import { getPluginSettings, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import type { ShopSettingValues } from '../shared/settings.ts'
+import { DEFAULT_TERMS_TEXTS, type ShopSettingValues } from '../shared/settings.ts'
 import type { Seller } from './invoices.ts'
+
+/**
+ * The text for a page in `locale` (`nl`, `en-GB`…): its language's, else the site's default language's, else the
+ * first. Language codes are compared without case and region.
+ */
+export function textFor(texts: readonly { language: string, text: string }[], locale: string | undefined, defaultLanguage: string): string {
+  const code = (value: string | undefined) => value?.split('-')[0]?.trim().toLowerCase()
+  return (texts.find(entry => code(entry.language) === code(locale)) ?? texts.find(entry => code(entry.language) === code(defaultLanguage)) ?? texts[0])?.text ?? ''
+}
 
 /** The plugin's settings, typed and with their defaults (SHADE's `getPluginSettings`), in the shapes the shop uses. */
 export async function shopSettings(ctx: ServiceContext) {
@@ -18,6 +27,8 @@ export async function shopSettings(ctx: ServiceContext) {
     notify: values.notify,
     /** Checkout needs the customer to accept the terms (decision 11). */
     requireTerms: values.requireTerms,
+    /** The terms text per language (*Terms text*; the defaults when none is set): the only texts checkout keeps. */
+    termsTexts: values.termsTexts.length ? values.termsTexts : DEFAULT_TERMS_TEXTS,
     /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0018). */
     oss: values.oss,
     /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0018). */

@@ -36,6 +36,13 @@
       "when": 1794440903204,
       "tag": "0004_collections_published_version_check",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794623243166,
+      "tag": "0005_unpaid_cap",
+      "breakpoints": true
     }
   ]
 }

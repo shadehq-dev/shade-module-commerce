@@ -31,6 +31,7 @@ import {
 } from '@shadestack/plugin-sdk/testing'
 import { checkout, getOrder, listOrders, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, setStock } from '../../server/stock.ts'
+import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
@@ -541,6 +542,38 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(await test.db.$count(commerceOrders)).toBe(1)
   })
 
+  it('refuses a fourth unpaid order per email address and per IP, also when they come at once (security review S2)', async () => {
+    const place = (email: string, ip: string | null, key = `cap-${Math.random()}`) =>
+      checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email, name: 'Ann', shippingAddress: address, locale: 'nl' }, { idempotencyKey: key, ip })
+    const first = await place('ann@example.org', '203.0.113.1', 'cap-first')
+    await place('Ann@example.org', '203.0.113.2')
+    await place('ann@example.org', null)
+    // The address as typed, in other letters, from another IP: still the same customer.
+    await expect(place('ANN@example.org', '203.0.113.3')).rejects.toMatchObject({ code: 'CONFLICT', key: 'commerce.errors.tooManyUnpaid' })
+    // A retry of an order placed before still answers with that order.
+    expect((await place('ann@example.org', '203.0.113.1', 'cap-first')).orderId).toBe(first.orderId)
+    // Only a keyed hash of the IP is kept.
+    const [row] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, first.orderId))
+    expect(row!.ipHash).toEqual(expect.any(String))
+    expect(row!.ipHash).not.toContain('203.0.113.1')
+
+    // Per IP, whatever the addresses.
+    for (const email of ['bea@example.org', 'cas@example.org', 'dirk@example.org']) await place(email, '198.51.100.7')
+    await expect(place('eva@example.org', '198.51.100.7')).rejects.toMatchObject({ code: 'CONFLICT', key: 'commerce.errors.tooManyUnpaid' })
+
+    // A paid order, or one whose hold has lapsed, is no longer unpaid and open.
+    await report(first.orderId, 'paid')
+    await place('ann@example.org', '203.0.113.4')
+    await test.db.update(commerceOrders).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(commerceOrders.email, 'bea@example.org'))
+    await place('eva@example.org', '198.51.100.7')
+
+    // Two at once with two unpaid already: only one gets through.
+    await place('fien@example.org', '192.0.2.1')
+    await place('fien@example.org', '192.0.2.2')
+    const both = await Promise.allSettled([place('fien@example.org', '192.0.2.3'), place('fien@example.org', '192.0.2.4')])
+    expect(both.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+  })
+
   it('requires the terms when the shop says so, and ships only to its countries (decision 11)', async () => {
     await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true } }).where(eq(tables.plugins.name, 'commerce'))
     try {
@@ -552,6 +585,45 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     }
     const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'US' as never }, locale: 'nl' }, { idempotencyKey: 'abroad' })
     await expect(abroad).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
+  })
+
+  it('forgets the IP hash once an order is no longer unpaid: paid, failed, expired or cancelled (security review S2)', async () => {
+    const place = (key: string) => checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: `${key}@example.org`, name: 'Ann', shippingAddress: address, locale: 'nl' }, { idempotencyKey: key, ip: '203.0.113.20' })
+    const ipHashOf = async (id: string) => (await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, id)))[0]!.ipHash
+    const [paid, failed, expired] = [await place('paid'), await place('failed'), await place('expired')]
+    expect(await ipHashOf(paid.orderId)).toEqual(expect.any(String))
+    await report(paid.orderId, 'paid')
+    await report(failed.orderId, 'canceled')
+    await test.db.update(commerceOrders).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(commerceOrders.id, expired.orderId))
+    await releaseExpiredReservations(ctx())
+    const cancelled = await place('cancelled')
+    await updateOrderStatus(ctx(), cancelled.orderId, { status: 'cancelled' })
+    const placed = [paid, failed, expired, cancelled]
+    expect(await Promise.all(placed.map(order => ipHashOf(order.orderId)))).toEqual([null, null, null, null])
+    expect((await Promise.all(placed.map(order => orderStatus(ctx(null), order.orderId)))).map(row => row.status)).toEqual(['paid', 'failed', 'expired', 'cancelled'])
+  })
+
+  it('asks for the shop\'s own terms text in the page\'s language, and keeps only a text it set (security review S9)', async () => {
+    const terms = (termsTexts?: { language: string, text: string }[]) => test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true, ...(termsTexts ? { termsTexts } : {}) } }).where(eq(tables.plugins.name, 'commerce'))
+    const place = (text: string, key: string) => checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: `${key}@example.org`, name: 'Ann', shippingAddress: address, locale: 'nl', terms: text }, { idempotencyKey: key })
+    try {
+      // The defaults, in Dutch and English.
+      await terms()
+      expect((await viewCart(ctx(null), { locale: 'nl' })).termsText).toBe('Ik ga akkoord met de algemene voorwaarden.')
+      expect((await viewCart(ctx(null), { locale: 'en' })).termsText).toBe('I agree to the terms and conditions.')
+      // The shop's own, in each language; a page in another language gets the site's default language's.
+      await terms([{ language: 'nl', text: 'Ik ken de voorwaarden van Voorbeeld.' }, { language: 'en', text: 'I know the terms of Voorbeeld.' }])
+      expect((await viewCart(ctx(null), { locale: 'en' })).termsText).toBe('I know the terms of Voorbeeld.')
+      expect((await viewCart(ctx(null), { locale: 'de' })).termsText).toBe('Ik ken de voorwaarden van Voorbeeld.')
+      // Any of its languages is taken (a customer may switch); another text is refused, and the shop's text is kept.
+      await expect(place('Ik ga akkoord met wat ik zelf schrijf.', 'own')).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'terms' }] })
+      await expect(place('Ik ga akkoord met de algemene voorwaarden.', 'old')).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'terms' }] })
+      const placed = await place('  I know the terms of Voorbeeld. ', 'english')
+      const [row] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, placed.orderId))
+      expect(row!.terms).toMatchObject({ text: 'I know the terms of Voorbeeld.' })
+    } finally {
+      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } }).where(eq(tables.plugins.name, 'commerce'))
+    }
   })
 
   it('sends the customer back to the order page in their language', async () => {

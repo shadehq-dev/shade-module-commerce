@@ -1,6 +1,12 @@
 import type { FieldDescriptor, InferSettings } from '@shadestack/plugin-sdk/shared'
 import { SHIPPING_COUNTRIES } from './schema.ts'
 
+/** The terms text per language until the shop sets its own (*Terms text*), and when it removes them all. */
+export const DEFAULT_TERMS_TEXTS = [
+  { language: 'nl', text: 'Ik ga akkoord met de algemene voorwaarden.' },
+  { language: 'en', text: 'I agree to the terms and conditions.' }
+]
+
 /**
  * The shop's settings (the Plugins page's form), in one constant: the manifest shows them, and the server reads them
  * typed (`ShopSettingValues`), each with its default, through SHADE's `getPluginSettings`. Amounts are money fields
@@ -38,12 +44,29 @@ export const SETTINGS_FIELDS = [
     ]
   },
   { kind: 'money', name: 'freeShippingFromCents', section: 'commerce.settings.sections.shipping', label: 'commerce.settings.freeShippingFromCents', help: 'commerce.settings.freeShippingFromCentsHelp', min: 0, max: 10_000_000, defaultValue: 0 },
-  { kind: 'number', name: 'reservationMinutes', section: 'commerce.settings.sections.orders', label: 'commerce.settings.reservationMinutes', help: 'commerce.settings.reservationMinutesHelp', min: 5, max: 1440, defaultValue: 30 },
+  { kind: 'number', name: 'reservationMinutes', section: 'commerce.settings.sections.orders', label: 'commerce.settings.reservationMinutes', help: 'commerce.settings.reservationMinutesHelp', min: 5, max: 1440, defaultValue: 10 },
   { kind: 'text', name: 'confirmationPath', section: 'commerce.settings.sections.orders', label: 'commerce.settings.confirmationPath', help: 'commerce.settings.confirmationPathHelp', maxLength: 200 },
   { kind: 'emails', name: 'notify', section: 'commerce.settings.sections.orders', label: 'commerce.settings.notify', help: 'commerce.settings.notifyHelp', max: 20 },
   { kind: 'toggle', name: 'oss', section: 'commerce.settings.sections.orders', label: 'commerce.settings.oss', help: 'commerce.settings.ossHelp', defaultValue: false },
   { kind: 'toggle', name: 'businessCustomers', section: 'commerce.settings.sections.orders', label: 'commerce.settings.businessCustomers', help: 'commerce.settings.businessCustomersHelp', defaultValue: false },
   { kind: 'toggle', name: 'requireTerms', section: 'commerce.settings.sections.orders', label: 'commerce.settings.requireTerms', help: 'commerce.settings.requireTermsHelp', defaultValue: false },
+  {
+    // The text the Cart block shows by its terms box, per site language; checkout keeps only one of these (security review S9).
+    kind: 'repeater',
+    name: 'termsTexts',
+    section: 'commerce.settings.sections.orders',
+    label: 'commerce.settings.termsTexts',
+    help: 'commerce.settings.termsTextsHelp',
+    showIf: { field: 'requireTerms', equals: true },
+    max: 20,
+    itemLabel: 'language',
+    addLabel: 'commerce.settings.addTermsText',
+    fields: [
+      { kind: 'text', name: 'language', label: 'commerce.settings.termsLanguage', required: true, maxLength: 10 },
+      { kind: 'text', name: 'text', label: 'commerce.settings.termsText', required: true, maxLength: 300 }
+    ],
+    defaultValue: DEFAULT_TERMS_TEXTS
+  },
   // Who sells, on the invoices (a Dutch invoice names the seller's address, KvK and VAT numbers).
   { kind: 'textarea', name: 'invoiceSeller', section: 'commerce.settings.sections.invoices', label: 'commerce.settings.invoiceSeller', help: 'commerce.settings.invoiceSellerHelp', maxLength: 500 },
   { kind: 'text', name: 'kvkNumber', section: 'commerce.settings.sections.invoices', label: 'commerce.settings.kvkNumber', help: 'commerce.settings.kvkNumberHelp', maxLength: 20 },

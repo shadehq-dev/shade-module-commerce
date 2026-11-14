@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, ilike, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
 import * as z from 'zod'
 import {
   assertCan,
@@ -9,6 +9,7 @@ import {
   getPaymentsByIds,
   inTransaction,
   likePattern,
+  lockKey,
   normalizeUuid,
   notFound,
   pageOf,
@@ -169,13 +170,16 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
  * `Idempotency-Key` and rate-limits.
  * - A retry with the same key returns the same order and checkout.
  * - Lines are matched to published variants (VALIDATION names unknown lines); prices come from the products.
- * - With the shop's *Require terms* on, an order without accepted terms is refused (VALIDATION on `terms`).
+ * - With the shop's *Require terms* on, an order without accepted terms, or with a text that is not the shop's *Terms
+ *   text* in one of its languages, is refused (VALIDATION on `terms`).
+ * - At most three unpaid orders at a time per email address and per IP (CONFLICT, `assertFewUnpaid`; security review
+ *   S2). Only a keyed hash of the IP is kept.
  * - In one transaction: stock of tracked SKUs is locked in SKU order (no deadlocks), checked (CONFLICT lists
  *   what is short; nothing is reserved), reserved until `reservationMinutes`; the next order number is taken.
  * - Then the payments service starts Mollie's checkout. If that fails, the order is marked failed and the
  *   stock released.
  */
-export async function checkout(ctx: ServiceContext, input: z.input<typeof CheckoutInput>, meta: { idempotencyKey: string }, now = new Date()): Promise<CheckoutResult> {
+export async function checkout(ctx: ServiceContext, input: z.input<typeof CheckoutInput>, meta: { idempotencyKey: string, ip?: string | null }, now = new Date()): Promise<CheckoutResult> {
   const parsed = parseInput(CheckoutInput, input)
   const [existing] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, meta.idempotencyKey))
   if (existing?.paymentId) {
@@ -185,8 +189,10 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   if (existing) throw conflict('This checkout did not go through. Please start again.')
 
   const settings = await shopSettings(ctx)
-  // The shop asks for the terms to be accepted (decision 11): the cart sends the text the customer ticked.
-  if (settings.requireTerms && !parsed.terms) throw validation('Invalid input', [{ path: 'terms', message: 'Accept the terms to order' }])
+  // The shop asks for the terms to be accepted (decision 11): the cart sends the text the customer ticked, which must
+  // be the shop's own in one of its languages (security review S9), and that text is what is kept.
+  const terms = settings.requireTerms ? settings.termsTexts.map(entry => entry.text).find(text => text === parsed.terms?.trim()) : parsed.terms
+  if (settings.requireTerms && !terms) throw validation('Invalid input', [{ path: 'terms', message: 'Accept the terms to order' }])
   const quantities = new Map<string, number>()
   for (const line of parsed.lines) quantities.set(line.sku, (quantities.get(line.sku) ?? 0) + line.quantity)
   const variants = await publishedVariants(ctx.db, [...quantities.keys()])
@@ -212,8 +218,11 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   )
   const { subtotalCents, shippingCents, vat } = charged
   const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)
+  const ipHash = meta.ip && ctx.vault ? ctx.vault.hash(meta.ip) : null
 
-  const order = await inTransaction(ctx, async ({ db: tx }) => {
+  const order = await inTransaction(ctx, async (inTx) => {
+    const tx = inTx.db
+    await assertFewUnpaid(inTx, parsed.email, ipHash, now)
     const tracked = lines.filter(line => line.variant.trackStock).sort((a, b) => a.variant.sku.localeCompare(b.variant.sku))
     if (tracked.length) {
       // Lock every tracked SKU's stock row in a stable order, creating missing rows (no stock yet) first.
@@ -245,8 +254,9 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       company: parsed.business?.company ?? null,
       vatNumber: vatNumber ?? null,
       // The terms the customer ticked, and when (known issue 2.8).
-      terms: parsed.terms ? { text: parsed.terms, at: now.toISOString() } : null,
+      terms: terms ? { text: terms, at: now.toISOString() } : null,
       idempotencyKey: meta.idempotencyKey,
+      ipHash,
       expiresAt
     }).returning()
     await tx.insert(commerceOrderLines).values(lines.map((line, position) => ({
@@ -285,13 +295,36 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   } catch (error) {
     await inTransaction(ctx, async ({ db: tx }) => {
       // Only while the order is still waiting: a payment reported meanwhile is not undone.
-      const [failed] = await tx.update(commerceOrders).set({ status: 'failed' }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf('failed')))).returning()
+      const [failed] = await tx.update(commerceOrders).set({ status: 'failed', ipHash: null }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf('failed')))).returning()
       if (!failed) return
       await releaseReservations(tx, order.id, now)
       await sendOrderEvent(ctx, tx, 'order.cancelled', failed)
     })
     await orderChanged(ctx, order.id)
     throw error
+  }
+}
+
+/**
+ * At most this many unpaid orders at a time per email address and per IP (security review S2): pending, with their
+ * hold still running. A script can't make a drop look sold out, nor start payment after payment.
+ */
+export const MAX_UNPAID_ORDERS = 3
+
+/**
+ * Refuses a checkout from an email address (trimmed, in small letters) or an IP (`ipHash`, the keyed hash) that has
+ * `MAX_UNPAID_ORDERS` unpaid orders open (CONFLICT). Inside the checkout's transaction, after taking a lock per address
+ * and per IP, so two checkouts at once take turns and the second sees the first.
+ */
+async function assertFewUnpaid(ctx: ServiceContext, email: string, ipHash: string | null, now: Date): Promise<void> {
+  const normalized = email.trim().toLowerCase()
+  const keys = [`unpaid:email:${normalized}`, ...(ipHash ? [`unpaid:ip:${ipHash}`] : [])].sort()
+  for (const key of keys) await lockKey(ctx, key)
+  const unpaid = (where: SQL) => ctx.db.select({ count: count() }).from(commerceOrders)
+    .where(and(eq(commerceOrders.status, 'pending'), gt(commerceOrders.expiresAt, now), where)).then(rows => rows[0]?.count ?? 0)
+  if (await unpaid(sql`lower(trim(${commerceOrders.email})) = ${normalized}`) >= MAX_UNPAID_ORDERS
+    || (ipHash && await unpaid(eq(commerceOrders.ipHash, ipHash)) >= MAX_UNPAID_ORDERS)) {
+    throw conflict({ key: 'commerce.errors.tooManyUnpaid', params: { max: MAX_UNPAID_ORDERS } }, `You have ${MAX_UNPAID_ORDERS} orders waiting for payment. Pay one of them, or wait until they lapse, before ordering again.`)
   }
 }
 
@@ -344,7 +377,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
         }
         await tx.update(commerceReservations).set({ consumedAt: now }).where(eq(commerceReservations.id, reservation.id))
       }
-      const [updated] = await tx.update(commerceOrders).set({ status: 'paid', paidAt: now, oversold }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf('paid')))).returning()
+      const [updated] = await tx.update(commerceOrders).set({ status: 'paid', paidAt: now, oversold, ipHash: null }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf('paid')))).returning()
       changed = true
       // Its invoice, numbered now: an order never paid gets none, so the series has no gaps.
       const invoice = updated ? await issueInvoice(ctx, tx, updated, seller, now) : null
@@ -356,7 +389,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
         await queueOrderEmail(ctx, tx, { kind: 'paid-shop', orderId: updated.id, paidAfterCancel })
       }
     } else if (['failed', 'canceled', 'expired'].includes(payment.status) && canMove(order.status, payment.status === 'expired' ? 'expired' : 'failed')) {
-      const [ended] = await tx.update(commerceOrders).set({ status: payment.status === 'expired' ? 'expired' : 'failed' }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf(payment.status === 'expired' ? 'expired' : 'failed')))).returning()
+      const [ended] = await tx.update(commerceOrders).set({ status: payment.status === 'expired' ? 'expired' : 'failed', ipHash: null }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf(payment.status === 'expired' ? 'expired' : 'failed')))).returning()
       changed = true
       await releaseReservations(tx, order.id, now)
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Payment of order ${order.number} ${payment.status}` })
@@ -401,7 +434,7 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
       const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, id)).for('update')
       if (!order || !canMove(order.status, 'expired')) return false
       await releaseReservations(tx, id, now)
-      const [expired] = await tx.update(commerceOrders).set({ status: 'expired' }).where(and(eq(commerceOrders.id, id), inArray(commerceOrders.status, sourcesOf('expired')))).returning()
+      const [expired] = await tx.update(commerceOrders).set({ status: 'expired', ipHash: null }).where(and(eq(commerceOrders.id, id), inArray(commerceOrders.status, sourcesOf('expired')))).returning()
       await recordAudit(tx, ctx, { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: `Order ${order.number} expired unpaid; its stock was released` })
       if (expired) await sendOrderEvent(ctx, tx, 'order.cancelled', expired)
       released++
@@ -469,7 +502,7 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
     if (status === 'cancelled' && order!.status === 'paid') throw conflict('A paid order is cancelled by refunding it')
     assertTransition(order!.status, status)
     if (status === 'cancelled') await releaseReservations(tx, order!.id, now)
-    const [row] = await tx.update(commerceOrders).set({ status, updatedBy: teamMemberIdOf(ctx) }).where(and(eq(commerceOrders.id, order!.id), inArray(commerceOrders.status, sourcesOf(status)))).returning()
+    const [row] = await tx.update(commerceOrders).set({ status, updatedBy: teamMemberIdOf(ctx), ipHash: null }).where(and(eq(commerceOrders.id, order!.id), inArray(commerceOrders.status, sourcesOf(status)))).returning()
     await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${note ? `: ${note}` : ''}` })
     if (status === 'cancelled') await sendOrderEvent(ctx, tx, 'order.cancelled', row!)
     // The customer's "on its way" email, sent once this commits.

@@ -142,14 +142,14 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     it('checks out a cart with its form, as checkout does with lines, and then removes it', async () => {
       const cart = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
       const form = { cart: cart.id, fullName: 'Ann de Vries', email: 'ann@example.org', line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL', locale: 'nl', website: '', elapsedMs: 5000 }
-      await expect(checkoutCart(ctx(null), { ...form, website: 'spam.example' }, { idempotencyKey: 'bot' })).rejects.toMatchObject({ code: 'VALIDATION' })
-      const placed = await checkoutCart(ctx(null), form, { idempotencyKey: 'cart-1' })
+      await expect(checkoutCart(ctx(null), { ...form, website: 'spam.example' }, { idempotencyKey: 'bot', ip: null })).rejects.toMatchObject({ code: 'VALIDATION' })
+      const placed = await checkoutCart(ctx(null), form, { idempotencyKey: 'cart-1', ip: null })
       expect(CartCheckoutAnswer.safeParse(placed).success).toBe(true)
       expect(await orderStatus(ctx(null), placed.order)).toEqual({ number: placed.number, status: 'pending' })
       const [row] = await test.db.select().from(commerceOrders)
       expect(row).toMatchObject({ name: 'Ann de Vries', totalCents: 1250 + 495 })
       expect(await test.db.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])
-      await expect(checkoutCart(ctx(null), form, { idempotencyKey: 'cart-2' })).rejects.toMatchObject({ code: 'VALIDATION' })
+      await expect(checkoutCart(ctx(null), form, { idempotencyKey: 'cart-2', ip: null })).rejects.toMatchObject({ code: 'VALIDATION' })
     })
 
     it('checks out what is still for sale when a product left the sale, and refuses a cart with nothing left', async () => {
@@ -160,12 +160,12 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       await test.db.update(commerceCarts).set({ lines: [{ sku: 'OLD-SKU', quantity: 2 }] }).where(eq(commerceCarts.id, gone.id))
       const form = { fullName: 'Ann de Vries', email: 'ann@example.org', line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL', locale: 'nl', website: '', elapsedMs: 5000 }
       const shown = await viewCart(ctx(null), { cart: cart.id, locale: 'nl' })
-      await checkoutCart(ctx(null), { ...form, cart: cart.id }, { idempotencyKey: 'cart-dead' })
+      await checkoutCart(ctx(null), { ...form, cart: cart.id }, { idempotencyKey: 'cart-dead', ip: null })
       const [row] = await test.db.select().from(commerceOrders)
       expect(shown.lines.map(line => line.sku)).toEqual(['MOK'])
       expect(row).toMatchObject({ totalCents: 1250 + 495 })
       expect(await test.db.select({ sku: commerceOrderLines.sku }).from(commerceOrderLines)).toEqual([{ sku: 'MOK' }])
-      await expect(checkoutCart(ctx(null), { ...form, cart: gone.id }, { idempotencyKey: 'cart-none' })).rejects.toMatchObject({ code: 'VALIDATION' })
+      await expect(checkoutCart(ctx(null), { ...form, cart: gone.id }, { idempotencyKey: 'cart-none', ip: null })).rejects.toMatchObject({ code: 'VALIDATION' })
     })
 
     it('gives a product\'s variants with their prices and whether they can be bought now', async () => {

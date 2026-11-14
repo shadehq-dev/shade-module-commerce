@@ -95,7 +95,7 @@
       "notify": "Email new orders to",
       "notifyHelp": "Who hears of new orders: type an email address and press Enter.",
       "requireTerms": "Require accepting the terms",
-      "requireTermsHelp": "Customers must tick that they accept the terms before paying; orders without it are refused. The Cart block shows its own terms text, or \"I accept the terms and conditions.\"",
+      "requireTermsHelp": "Customers must tick that they accept the terms before paying; orders without it, or with another text than the terms text below, are refused.",
       "shippingCountries": "Shipping per country",
       "shippingCountriesHelp": "Countries with a shipping amount of their own. Other countries pay the shipping above; free shipping from the amount below applies everywhere.",
       "addShippingCountry": "Add a country",
@@ -120,7 +120,12 @@
         "shipping": "Shipping",
         "orders": "Orders and checkout",
         "invoices": "Invoices and seller details"
-      }
+      },
+      "termsTexts": "Terms text",
+      "termsTextsHelp": "What the Cart block shows by the terms box, per language of the site (nl, en…). The text the customer accepted is kept with the order. Without any: \"Ik ga akkoord met de algemene voorwaarden.\" and \"I agree to the terms and conditions.\"",
+      "addTermsText": "Add a language",
+      "termsLanguage": "Language (code)",
+      "termsText": "Text"
     },
     "retention": {
       "carts": "Carts",
@@ -188,6 +193,9 @@
         "label": "Stock clerk",
         "description": "Keeps the stock up to date."
       }
+    },
+    "errors": {
+      "tooManyUnpaid": "You have {max} orders waiting for payment. Pay one of them, or wait until they lapse, before ordering again."
     }
   }
 }

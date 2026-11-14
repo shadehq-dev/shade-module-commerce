@@ -210,6 +210,8 @@ export default definePlugin({
           refundedCents: row.refundedCents,
           vat: row.vat,
           terms: row.terms,
+          // The keyed hash of the address the checkout came from (pseudonymous: kept against abuse, never shown as the address).
+          ipHash: row.ipHash,
           createdAt: row.createdAt.toISOString(),
           paidAt: row.paidAt?.toISOString() ?? null
         }))

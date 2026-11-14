@@ -95,7 +95,7 @@
       "notify": "Nieuwe bestellingen e-mailen naar",
       "notifyHelp": "Wie hoort van nieuwe bestellingen: typ een e-mailadres en druk op Enter.",
       "requireTerms": "Akkoord met de voorwaarden verplicht",
-      "requireTermsHelp": "Klanten moeten aanvinken dat ze akkoord gaan met de voorwaarden voor ze betalen; bestellingen zonder worden geweigerd. Het Winkelwagen-blok toont zijn eigen tekst, of \"Ik ga akkoord met de algemene voorwaarden.\"",
+      "requireTermsHelp": "Klanten moeten aanvinken dat ze akkoord gaan met de voorwaarden voor ze betalen; bestellingen zonder, of met een andere tekst dan de tekst hieronder, worden geweigerd.",
       "shippingCountries": "Verzending per land",
       "shippingCountriesHelp": "Landen met een eigen verzendbedrag. Andere landen betalen de verzending hierboven; gratis verzending vanaf het bedrag hieronder geldt overal.",
       "addShippingCountry": "Land toevoegen",
@@ -120,7 +120,12 @@
         "shipping": "Verzending",
         "orders": "Bestellingen en afrekenen",
         "invoices": "Facturen en verkopergegevens"
-      }
+      },
+      "termsTexts": "Tekst bij de voorwaarden",
+      "termsTextsHelp": "Wat het Winkelwagen-blok bij het vinkje voor de voorwaarden toont, per taal van de site (nl, en…). De tekst waarmee de klant akkoord ging, wordt bij de bestelling bewaard. Zonder: \"Ik ga akkoord met de algemene voorwaarden.\" en \"I agree to the terms and conditions.\"",
+      "addTermsText": "Taal toevoegen",
+      "termsLanguage": "Taal (code)",
+      "termsText": "Tekst"
     },
     "retention": {
       "carts": "Winkelwagens",
@@ -188,6 +193,9 @@
         "label": "Voorraadbeheerder",
         "description": "Houdt de voorraad bij."
       }
+    },
+    "errors": {
+      "tooManyUnpaid": "Je hebt {max} bestellingen die nog op betaling wachten. Betaal er een, of wacht tot ze vervallen, voor je opnieuw bestelt."
     }
   }
 }
