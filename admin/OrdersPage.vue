@@ -44,6 +44,8 @@ const statusColor: Record<OrderStatus, 'neutral' | 'success' | 'error' | 'warnin
 }
 const statusItems = computed(() => (['all', 'pending', 'paid', 'fulfilled', 'failed', 'expired', 'cancelled', 'refunded'] as const)
   .map(value => ({ label: t(`commerce.status.${value}`), value })))
+/** The status filter when it is on, as a chip that takes it off (ListFilters). */
+const activeFilters = computed(() => status.value === 'all' ? [] : [{ label: `${t('commerce.orders.columns.status')}: ${t(`commerce.status.${status.value}`)}`, clear: () => (status.value = 'all') }])
 // The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
 const dateTime = (value: string) => formatDate(value)
 const money = (cents: number) => formatMoney(cents, locale.value)
@@ -51,15 +53,13 @@ const vatRate = (rate: number) => formatVatRate(rate, locale.value)
 
 interface Cell { row: { original: Order } }
 // On a phone the Customer and Placed columns go: each shows as a muted second line, under the number and the total.
-const wideOnly = { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } }
-const phoneLine = 'block text-xs text-muted sm:hidden'
 const columns = computed(() => [
   {
     accessorKey: 'number',
     header: t('commerce.orders.columns.number'),
     cell: ({ row }: Cell) => [
       h(UButton, { variant: 'link', color: 'neutral', class: 'p-0 font-medium', label: row.original.number, onClick: (event: Event) => { event.stopPropagation(); selectedId.value = row.original.id } }),
-      h('span', { class: phoneLine }, row.original.name)
+      phoneLine(row.original.name)
     ]
   },
   { accessorKey: 'name', header: t('commerce.orders.columns.customer'), meta: wideOnly },
@@ -67,7 +67,7 @@ const columns = computed(() => [
   {
     accessorKey: 'totalCents',
     header: t('commerce.orders.columns.total'),
-    cell: ({ row }: Cell) => [money(row.original.totalCents), h(RelativeTime, { value: row.original.createdAt, class: phoneLine })]
+    cell: ({ row }: Cell) => [money(row.original.totalCents), phoneLine([h(RelativeTime, { value: row.original.createdAt })])]
   },
   { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => h(RelativeTime, { value: row.original.createdAt }), meta: wideOnly }
 ])
@@ -171,26 +171,15 @@ async function reloadStock() {
             size="sm"
           />
         </template>
-        <template v-if="tab === 'orders'" #right>
-          <UInput
-            v-model="search"
-            icon="i-lucide-search"
-            :placeholder="t('commerce.orders.search')"
-            :aria-label="t('commerce.orders.search')"
-            class="w-56"
-          />
-          <USelect
-            v-model="status"
-            :items="statusItems"
-            value-key="value"
-            :aria-label="t('commerce.orders.columns.status')"
-            class="min-w-36"
-          />
-        </template>
       </UDashboardToolbar>
     </template>
     <template #body>
       <template v-if="tab === 'orders'">
+        <ListFilters v-model:search="search" :search-placeholder="t('commerce.orders.search')" :active="activeFilters" class="mb-2">
+          <UFormField :label="t('commerce.orders.columns.status')">
+            <USelect v-model="status" :items="statusItems" value-key="value" class="w-full" />
+          </UFormField>
+        </ListFilters>
         <ListError v-if="error" :error="error" @retry="refresh()" />
         <UTable
           v-else
