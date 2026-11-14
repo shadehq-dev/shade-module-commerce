@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { expectAccessible } from '@shadestack/e2e/a11y'
 import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
 import { signIn } from '@shadestack/e2e/helpers'
+import { ANNS_ORDER } from '../site-seed.ts'
 
 /*
  * The shop's starter components on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's
@@ -68,9 +69,10 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   // The order page, paid, meets WCAG 2.1 AA (decision 0016).
   await expectAccessible(page)
 
-  // In the admin: one paid order, and the mug's stock went down.
+  // In the admin: one paid order beside the seed's (Ann's, my-orders.spec.ts), and the mug's stock went down.
   await signIn(page, admin.email, admin.password, { at: api })
-  const orders = await (await page.request.get(`${api}/api/plugins/commerce/orders`)).json() as { items: { id: string, status: string, totalCents: number, invoices: { id: string, number: string }[] }[] }
+  const { items } = await (await page.request.get(`${api}/api/plugins/commerce/orders`)).json() as { items: { id: string, number: string, status: string, totalCents: number, invoices: { id: string, number: string }[] }[] }
+  const orders = { items: items.filter(item => item.number !== ANNS_ORDER.number) }
   expect(orders.items).toMatchObject([{ status: 'paid', totalCents: 4245, terms: { text: 'Ik ga akkoord met de algemene voorwaarden.' }, invoices: [{ kind: 'invoice', totalCents: 4245 }] }])
   // Its invoice, made when it was paid, is a PDF the team downloads (the shop's private files).
   const invoice = await page.request.get(`${api}/api/plugins/commerce/orders/${orders.items[0]!.id}/invoices/${orders.items[0]!.invoices[0]!.id}`)

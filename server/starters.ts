@@ -17,6 +17,8 @@ import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations }
  *   order's id is kept for the order page.
  * - Order status: the kept order's status (`GET /order-status`), checked again every few seconds while the payment is
  *   being processed.
+ * - My orders: for the account page, a signed-in visitor's own orders (`GET /my/orders`, those placed with their
+ *   account's address), newest first, with their status and total. Anyone else is asked to sign in.
  */
 
 // ─── formulas, as the tree stores them ─────────────────────────────────────────────────────────────────────────────
@@ -410,5 +412,87 @@ const orderStatus = {
   classes: []
 }
 
+// ─── My orders ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What an order's status says to its customer. */
+const MY_STATUS: [string, string[], { en: string, nl: string }][] = [
+  ['pending', ['pending'], { en: 'Waiting for payment', nl: 'Wacht op betaling' }],
+  ['paid', ['paid'], { en: 'Paid', nl: 'Betaald' }],
+  ['fulfilled', ['fulfilled'], { en: 'Shipped', nl: 'Verzonden' }],
+  ['refunded', ['refunded'], { en: 'Refunded', nl: 'Terugbetaald' }],
+  ['unpaid', ['failed', 'expired', 'cancelled'], { en: 'Not paid', nl: 'Niet betaald' }]
+]
+const statusIs = (statuses: string[]): StarterExpression => statuses
+  .map(status => binary('==', path('order', 'status'), lit(status)))
+  .reduce((either, next) => binary('||', either, next))
+
+const myOrders = {
+  name: 'commerce-my-orders',
+  label: { en: 'My orders', nl: 'Mijn bestellingen' },
+  description: {
+    en: 'A signed-in visitor sees their own orders with their status and total, for the account page. Others are asked to sign in.',
+    nl: 'Een aangemelde bezoeker ziet de eigen bestellingen met hun status en totaal, voor de accountpagina. Anderen wordt gevraagd zich aan te melden.'
+  },
+  component: {
+    tree: {
+      version: 2,
+      nodes: [{
+        id: 'my-orders-island',
+        type: 'island',
+        render: 'client',
+        state: {
+          mine: { type: 'answer', route: { plugin: 'commerce', method: 'GET', route: '/my/orders' }, initial: literal(null) },
+          how: { type: 'text', initial: literal('') }
+        },
+        children: [el('my-orders-root', 'div', [
+          introHead('my-orders'),
+          when('my-orders-loading', stateIs('how', 'sending'), [el('my-orders-loading-text', 'p', [words('my-orders-loading-words', { en: 'Loading…', nl: 'Laden…' })])]),
+          when('my-orders-signin', stateIs('how', 'refused'), [
+            el('my-orders-signin-text', 'p', [
+              words('my-orders-signin-words', { en: 'Sign in to see your orders. ', nl: 'Meld je aan om je bestellingen te zien. ' }),
+              el('my-orders-signin-link', 'a', [words('my-orders-signin-link-text', { en: 'Sign in', nl: 'Aanmelden' })], { href: bound(path('props', 'signIn')) })
+            ])
+          ]),
+          when('my-orders-offline', binary('||', stateIs('how', 'failed'), stateIs('how', 'busy')), [el('my-orders-offline-text', 'p', [words('my-orders-offline-words', { en: 'Your orders could not be loaded. Please try again later.', nl: 'Je bestellingen konden niet worden geladen. Probeer het later opnieuw.' })])]),
+          when('my-orders-done', stateIs('how', 'done'), [
+            el('my-orders-list', 'ul', [
+              each('my-orders-order', path('state', 'mine', 'orders'), 'order', path('order', 'id'), [
+                el('my-orders-item', 'li', [
+                  el('my-orders-item-head', 'p', [
+                    el('my-orders-item-number', 'strong', [show('my-orders-item-number-text', path('order', 'number'))]),
+                    show('my-orders-item-date', binary('+', lit(' · '), call('formatDate', path('order', 'placed'), lit('medium'))))
+                  ]),
+                  el('my-orders-item-state', 'p', [
+                    ...MY_STATUS.map(([id, statuses, text]) => when(`my-orders-item-${id}`, statusIs(statuses), [words(`my-orders-item-${id}-text`, text)])),
+                    show('my-orders-item-total', binary('+', lit(' · '), path('order', 'total')))
+                  ])
+                ])
+              ], [el('my-orders-empty', 'li', [words('my-orders-empty-text', { en: 'You have no orders yet.', nl: 'Je hebt nog geen bestellingen.' })])])
+            ])
+          ])
+        ], undefined, [on('load', route('GET', '/my/orders', { query: { locale: path('page', 'language') }, result: 'mine', status: 'how' }))])]
+      }]
+    },
+    props: {
+      ...introProps,
+      signIn: { type: 'link', label: { en: 'Sign-in page', nl: 'Aanmeldpagina' } }
+    },
+    defaults: {
+      headline: { en: 'My orders', nl: 'Mijn bestellingen' },
+      intro: { en: '', nl: '' },
+      signIn: { kind: 'url', url: '/account' }
+    }
+  },
+  local: {
+    ...themeIntroStyles('my-orders'),
+    'my-orders-root': style({ ...stack('space-6'), 'max-width': rem(48) }),
+    'my-orders-list': style({ ...stack('space-3'), ...sides('padding', px(0)), 'list-style-type': kw('none') }),
+    'my-orders-item': style({ ...stack('space-1'), ...sides('padding', v('space-3')), ...themeBorder(), ...radius(v('radius')) }),
+    'my-orders-item-state': style({ 'color': v('color-muted') }),
+    'my-orders-signin-link': style({ 'color': v('color-primary'), 'font-weight': num(600) })
+  },
+  classes: []
+}
+
 /** What this plugin gives the website editor (`contributes.website.starters`). */
-export const STARTERS = [grid, addToCart, cart, orderStatus]
+export const STARTERS = [grid, addToCart, cart, orderStatus, myOrders]

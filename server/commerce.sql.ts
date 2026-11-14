@@ -56,7 +56,8 @@ export const commerceOrders = pgTable('commerce_orders', {
 }, t => [
   index('commerce_orders_status_idx').on(t.status),
   index('commerce_orders_created_at_idx').on(t.createdAt),
-  index('commerce_orders_email_idx').on(t.email),
+  // Orders are found by address case-blind: the unpaid cap and a signed-in visitor's own orders.
+  index('commerce_orders_email_idx').on(sql`lower(trim(${t.email}))`),
   check('commerce_orders_amounts_check', sql`${t.totalCents} = ${t.subtotalCents} + ${t.shippingCents} and ${t.refundedCents} <= ${t.totalCents}`),
   // A paid order says when it was paid, whichever status it came from (the state machines audit, S2).
   check('commerce_orders_paid_check', sql`${t.status} <> 'paid' or ${t.paidAt} is not null`)

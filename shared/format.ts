@@ -3,6 +3,9 @@
  * `Intl`, no server imports.
  */
 
+/** The locale a page's language writes money in: Dutch by default. */
+export const languageOf = (locale: string | undefined): string => (!locale || locale.startsWith('nl') ? 'nl-NL' : locale.startsWith('en') ? 'en-GB' : locale)
+
 /** An amount in euro cents in the locale's way: `1250` is `€ 12,50` in `nl-NL`. */
 export const formatMoney = (cents: number, locale: string): string =>
   new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(cents / 100)

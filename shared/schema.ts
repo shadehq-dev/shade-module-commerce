@@ -228,3 +228,20 @@ export const CartCheckoutAnswer = z.object({ order: z.string(), number: z.string
 
 /** An order's number and status, for the order page. */
 export const OrderStatusAnswer = z.object({ number: z.string(), status: z.string() })
+
+/** What a signed-in visitor's `GET /my/orders` asks: the page's language, for the amounts. */
+export const MyOrdersQuery = z.object({ locale: z.string().max(10).optional() })
+
+/**
+ * What `GET /my/orders` answers a page: the signed-in visitor's own orders, newest first, each with its number, when it
+ * was placed, its status and its total in the page's language.
+ */
+export const MyOrdersAnswer = z.object({
+  orders: z.array(z.object({
+    id: z.string(),
+    number: z.string(),
+    placed: z.iso.datetime({ offset: true }),
+    status: z.string(),
+    total: z.string()
+  }))
+})

@@ -29,7 +29,7 @@ import {
   type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { checkout, getOrder, listOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service.ts'
+import { checkout, getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
@@ -204,6 +204,24 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const route = commerce.server!.routes!.find(entry => entry.path === '/order-status')!
     expect(route.live!({ params: {}, query: { order: orderId.toUpperCase() }, body: undefined, headers: {}, ip: null })).toBe(`order:${orderId}`)
     expect(route.live!({ params: {}, query: { order: 'not-an-id' }, body: undefined, headers: {}, ip: null })).toBeNull()
+  })
+
+  it('shows a signed-in visitor the orders placed with their address only, newest first, in the page\'s language', async () => {
+    const first = await order([{ sku: 'MOK', quantity: 1 }])
+    await report(first.orderId, 'paid')
+    const second = await order([{ sku: 'MOK', quantity: 1 }])
+    await checkout(ctx(null), { lines: [{ sku: 'MOK', quantity: 1 }], email: 'bob@example.org', name: 'Bob', shippingAddress: address, locale: 'nl' }, { idempotencyKey: 'bob' })
+    // Ann ordered as a guest; her account's address in other letters finds the orders all the same.
+    const ann = { id: crypto.randomUUID(), email: 'Ann@example.org', roles: [] }
+    const route = commerce.server!.routes!.find(entry => entry.path === '/my/orders')!
+    expect(route.auth).toBe('user')
+    const answer = await route.handler(ctx(null), { params: {}, query: { locale: 'en' }, body: undefined, headers: {}, ip: null, user: ann }) as { orders: { number: string, status: string, total: string }[] }
+    expect(answer.orders.map(({ number, status }) => [number, status])).toEqual([[second.orderNumber, 'pending'], [first.orderNumber, 'paid']])
+    // In the page's language: English asked, Dutch without one.
+    expect(answer.orders[0]!.total).toMatch(/^€\d+\.\d\d$/)
+    expect((await myOrders(ctx(null), ann, {})).orders[1]!.total).toMatch(/^€\s\d+,\d\d$/)
+    expect(await myOrders(ctx(null), { id: crypto.randomUUID(), email: 'nobody@example.org', roles: [] }, {})).toEqual({ orders: [] })
+    await expect(myOrders(ctx(null), undefined, {})).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
   })
 
   it('takes the stock when paid, once, and emails the customer and the shop', async () => {

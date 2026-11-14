@@ -22,19 +22,22 @@ import {
   teamMemberIdOf,
   toIso,
   toIsoOrNull,
+  unauthorized,
   validation,
   withDb,
   type DbOrTx,
   type Paginated,
   type Payment,
+  type PluginUser,
   type PublishCheck,
   type ServiceContext
 } from '@shadestack/plugin-sdk/server'
-import { CheckoutInput, OrderListQuery, RefundInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
+import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
 import { assertTransition, canMove, sourcesOf } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
+import { formatMoney, languageOf } from '../shared/format.ts'
 import { totalVat } from './vat.ts'
 import { queueOrderEmail } from './order-emails.ts'
 import { shopSettings } from './settings.ts'
@@ -334,6 +337,23 @@ export async function orderStatus(ctx: ServiceContext, id: string): Promise<{ nu
   const [row] = key ? await ctx.db.select({ number: commerceOrders.number, status: commerceOrders.status }).from(commerceOrders).where(eq(commerceOrders.id, key)) : []
   if (!row) throw notFound('Order not found')
   return row
+}
+
+/** The most orders a visitor's own list shows: the newest. */
+const MY_ORDERS = 50
+
+/**
+ * The orders placed with the signed-in user's address, newest first (the newest 50): an account's address is verified,
+ * so they are the user's, whether ordered signed in or as a guest. Each with its number, when it was placed, its status
+ * and its total in the page's language. Without a user it throws UNAUTHORIZED instead of matching every order.
+ */
+export async function myOrders(ctx: ServiceContext, user: PluginUser | undefined, raw: unknown): Promise<{ orders: { id: string, number: string, placed: string, status: OrderStatus, total: string }[] }> {
+  if (!user?.email) throw unauthorized('Sign in first')
+  const language = languageOf(parseInput(MyOrdersQuery, raw).locale)
+  const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, status: commerceOrders.status, totalCents: commerceOrders.totalCents, createdAt: commerceOrders.createdAt })
+    .from(commerceOrders).where(sql`lower(trim(${commerceOrders.email})) = ${user.email.trim().toLowerCase()}`)
+    .orderBy(desc(commerceOrders.createdAt)).limit(MY_ORDERS)
+  return { orders: rows.map(row => ({ id: row.id, number: row.number, placed: toIso(row.createdAt), status: row.status, total: formatMoney(row.totalCents, language) })) }
 }
 
 // ─── payments ────────────────────────────────────────────────────────────────────────────────────

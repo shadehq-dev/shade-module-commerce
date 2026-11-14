@@ -60,8 +60,9 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `stock.manage` by default; manages the members of all three), *Order handler* (`orders.read`, `orders.manage`) and
   *Stock clerk* (`stock.manage`). `refundOrder` checks `commerce.orders.refund`; the Orders page shows the refund with
   it only.
-- Shared: `shared/format.ts` (`formatMoney`, `formatVatRate`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
-- Services: `server/service.ts` — `checkout`, `orderStatus` (public); `onPaymentStatus`,
+- Shared: `shared/format.ts` (`formatMoney`, `formatVatRate`, `languageOf`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
+- Services: `server/service.ts` — `checkout`, `orderStatus` (public); `myOrders` (a signed-in visitor's own: the
+  orders placed with the account's verified address, as a guest too, the newest 50); `onPaymentStatus`,
   `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments in one query each, SHADE's
   `getPaymentsByIds`), `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
   `getStockLevels` (public), `listStock`, `setStock`, and `publishedVariants`, which reads the published product
@@ -90,8 +91,9 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `CartChangeInput`, `CartViewQuery`, `CartCheckoutInput` (flat fields, `fullName`, a ticked `consent` as the terms;
   `CartAnswer.termsText` is the setting `termsTexts` in the page's language, `textFor` in `server/settings.ts`)
   and the answers the routes declare (`CartAnswer`, `CartChangeAnswer`, `ProductAnswer`, `CartCheckoutAnswer`,
-  `OrderStatusAnswer`, SHADE decision 0014).
-- `server/starters.ts`: the Product grid, Add to cart, Cart and Order status starter components as data (`STARTERS`),
+  `OrderStatusAnswer`, `MyOrdersAnswer`, SHADE decision 0014).
+- `server/starters.ts`: the Product grid, Add to cart, Cart, Order status and My orders (for the account page)
+  starter components as data (`STARTERS`),
   given to the website editor with `contributes: { website: { starters } }` (SHADE decision 0009), built with the
   website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional peer it bundles: without the website plugin
   installed the starters are simply not registered, and the shop still works; SHADE decision 0013 point 13) and
@@ -125,6 +127,7 @@ API routes (`server/routes.ts`):
 | `POST /api/v1/user/commerce/cart/checkout` | public, idempotent, 10/min/IP, at most 3 unpaid orders per email address and per IP (CONFLICT `commerce.errors.tooManyUnpaid`) | A cart and its form to an order: `{ order, number, pay }` |
 | `GET /api/v1/user/commerce/product?slug&locale` | public, 240/min/IP | A product's variants with prices and whether they can be bought (`ProductAnswer`) |
 | `GET /api/v1/user/commerce/order-status?order` | public, 60/min/IP | Number and status, the order in the address; live on `order:<id>`, told after each change of the order's status (`sendLiveUpdate`) |
+| `GET /api/v1/user/commerce/my/orders?locale` | visitor (the optional `users` capability on) | `myOrders` → `{ orders }`: the account's own orders, newest first, each with its number, `placed`, `status` and `total` in the page's language |
 | `GET /api/plugins/commerce/orders` | session | List (page, perPage, search, status) |
 | `GET /api/plugins/commerce/orders/:id` | session | One order |
 | `PATCH /api/plugins/commerce/orders/:id/status` | session | Shipped or cancelled, optional note |
@@ -165,7 +168,9 @@ Webhooks.
   checkouts at once; the order page in the customer's language; SKUs unique on publish;
   cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count; the compare-at price;
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number
-  of another country refused; the weight surcharge once the parcel reaches a band, and the cart's weights.
+  of another country refused; the weight surcharge once the parcel reaches a band, and the cart's weights; a
+  signed-in visitor's own orders by their account's address (in any letters), newest first, in the page's language,
+  nobody else's, and none without a user.
 - `plugins/commerce/test/shared/shipping.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
   reached.
 - `plugins/commerce/test/server/eu-vat.test.ts`: rates per country and category, VAT number formats, the same price
@@ -184,6 +189,8 @@ Webhooks.
   the cart's id kept in the browser; the cart total with shipping and VAT, axe; checkout through a fake Mollie; the
   order page shows paid and the cart id is cleared; the order and stock in the admin API. "The cart adds the weight
   surcharge …": two large posters (2 kg each) ship for € 4,95, three for € 7,95; removed, the cart is empty.
+- `plugins/commerce/e2e/site/my-orders.spec.ts`, on `/account` (the website plugin's site seed puts My orders there):
+  signed out it asks to sign in; Ann, signed in, sees her shipped order from the seed (placed as a guest), axe.
 - The browser tests run against SHADE's test instance with commerce installed as a package (`pnpm test:e2e`,
   `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins/sdk-and-tooling#its-browser-tests)).
 

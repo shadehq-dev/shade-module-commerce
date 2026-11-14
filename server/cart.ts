@@ -3,7 +3,7 @@ import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound,
 import { CartChangeInput, CartCheckoutInput, CartViewQuery, SHIPPING_COUNTRIES, type CheckoutResult } from '../shared/schema.ts'
 import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
 import { shippingFor } from '../shared/shipping.ts'
-import { formatMoney, formatVatRate } from '../shared/format.ts'
+import { formatMoney, formatVatRate, languageOf } from '../shared/format.ts'
 import { commerceCarts } from './commerce.sql.ts'
 import { checkout } from './service.ts'
 import { shopSettings, textFor } from './settings.ts'
@@ -63,8 +63,6 @@ export async function changeCart(ctx: ServiceContext, raw: unknown, add: boolean
 }
 
 /** The page's language as `Intl` writes money and countries: Dutch for Dutch (and by default), English otherwise. */
-const languageOf = (locale: string | undefined) => (!locale || locale.startsWith('nl') ? 'nl-NL' : locale.startsWith('en') ? 'en-GB' : locale)
-
 /**
  * A cart as a page shows it, in its language: each line (products no longer for sale left out) with its amount, and the
  * totals with shipping and the VAT in them for the delivery country and VAT number given, as checkout will charge

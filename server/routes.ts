@@ -1,13 +1,13 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput } from '../shared/schema.ts'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput } from '../shared/schema.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart.ts'
 import { invoiceFile } from './invoices.ts'
-import { getOrder, listOrders, ordersToShip, orderStatus, refundOrder, toShipCount, updateOrderStatus } from './service.ts'
+import { getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, toShipCount, updateOrderStatus } from './service.ts'
 import { listStock, setStock } from './stock.ts'
 
 /**
- * Thin: parse, call the service, return. Public routes (`auth: 'public'`) are served at
- * /api/v1/user/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service. The
+ * Thin: parse, call the service, return. Public routes (`auth: 'public'`) and user routes (`auth: 'user'`, SHADE
+ * decision 0011) are served at /api/v1/user/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service. The
  * routes the shop's starter components call (the cart on the server, a product's variants, an order's status) say
  * what they answer (SHADE decision 0014): SHADE sends only that.
  */
@@ -77,6 +77,15 @@ export const routes: PluginRoute[] = [
       return id ? `order:${id}` : null
     },
     handler: (ctx, request) => orderStatus(ctx, typeof request.query.order === 'string' ? request.query.order : '')
+  },
+  // A visitor's own orders, signed in on the site (SHADE decision 0011): those placed with their account's address.
+  {
+    method: 'GET',
+    path: '/my/orders',
+    auth: 'user',
+    doc: { summary: 'The user\'s own orders, newest first, with their totals in the page\'s language', query: MyOrdersQuery },
+    answer: MyOrdersAnswer,
+    handler: (ctx, request) => myOrders(ctx, request.user, request.query)
   },
 
   // ─── the business ───

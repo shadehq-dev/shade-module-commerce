@@ -43,6 +43,13 @@
       "when": 1794623243166,
       "tag": "0005_unpaid_cap",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794661214764,
+      "tag": "0006_email_lookup",
+      "breakpoints": true
     }
   ]
 }
