@@ -25,7 +25,8 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   await publishEntry(ctx, 'commerce-products', mug.id, {})
   const poster = await createEntry(ctx, 'commerce-products', { data: { title: 'Poster', slug: 'poster', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500 }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, weightGrams: 2000 }] } })
   await publishEntry(ctx, 'commerce-products', poster.id, {})
-  await ctx.db.insert(commerceStock).values({ sku: 'MOK', onHand: 5, reserved: 0 })
+  // Publishing the mug made its stock row (tracked SKUs get one); set what is on hand.
+  await ctx.db.insert(commerceStock).values({ sku: 'MOK', onHand: 5, reserved: 0 }).onConflictDoUpdate({ target: commerceStock.sku, set: { onHand: 5, reserved: 0 } })
 
   // Each product's page: its title, and Add to cart for it (its `product` bound to the product's slug).
   const template = await createEntry(ctx, 'website-pages', { data: {

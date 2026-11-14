@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { expectAccessible } from '@shadestack/e2e/a11y'
 import { PREVIEW_FILE } from '@shadestack/e2e/site-paths'
+import { signIn } from '@shadestack/e2e/helpers'
 
 /*
  * The shop's starter components on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's
@@ -66,11 +67,7 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem('shade.kept.cart'))).toBe('""')
 
   // In the admin: one paid order, and the mug's stock went down.
-  await page.goto(`${api}/login`)
-  await page.getByLabel('Email').fill(admin.email)
-  await page.getByLabel('Password').fill(admin.password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).not.toHaveURL(/\/login/)
+  await signIn(page, admin.email, admin.password, { at: api })
   const orders = await (await page.request.get(`${api}/api/plugins/commerce/orders`)).json() as { items: { id: string, status: string, totalCents: number, invoices: { id: string, number: string }[] }[] }
   expect(orders.items).toMatchObject([{ status: 'paid', totalCents: 4245, terms: { text: 'Ik ga akkoord met de algemene voorwaarden.' }, invoices: [{ kind: 'invoice', totalCents: 4245 }] }])
   // Its invoice, made when it was paid, is a PDF the team downloads (the shop's private files).
