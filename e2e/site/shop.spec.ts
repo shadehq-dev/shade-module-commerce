@@ -65,6 +65,8 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   await expect(page).toHaveURL(/\/commerce-order-status\?order=/)
   await expect(page.getByRole('status')).toContainText('Bedankt, je bestelling is betaald.', { timeout: 15_000 })
   expect(await page.evaluate(() => localStorage.getItem('shade.kept.cart'))).toBe('""')
+  // The order page, paid, meets WCAG 2.1 AA (decision 0016).
+  await expectAccessible(page)
 
   // In the admin: one paid order, and the mug's stock went down.
   await signIn(page, admin.email, admin.password, { at: api })
@@ -118,4 +120,6 @@ test('the cart adds the weight surcharge once the parcel is heavy enough (decisi
   // Removed, the cart is empty.
   await page.getByRole('button', { name: 'Weghalen' }).click()
   await expect(page.getByText('Je winkelwagen is leeg.')).toBeVisible()
+  // The empty cart meets WCAG 2.1 AA too.
+  await expectAccessible(page)
 })
