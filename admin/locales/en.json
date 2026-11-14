@@ -178,7 +178,8 @@
       "toShipDescription": "Paid orders that are not marked as shipped yet.",
       "toShipCount": "order to ship | orders to ship",
       "toShipEmpty": "Nothing to ship.",
-      "toShipOpen": "Open the orders"
+      "toShipOpen": "Open the orders",
+      "toShipMore": "and {n} more | and {n} more"
     },
     "roles": {
       "shopManager": {

@@ -2,7 +2,7 @@ import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shades
 import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput } from '../shared/schema.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart.ts'
 import { invoiceFile } from './invoices.ts'
-import { getOrder, listOrders, orderStatus, refundOrder, toShipCount, updateOrderStatus } from './service.ts'
+import { getOrder, listOrders, ordersToShip, orderStatus, refundOrder, toShipCount, updateOrderStatus } from './service.ts'
 import { listStock, setStock } from './stock.ts'
 
 /**
@@ -82,6 +82,7 @@ export const routes: PluginRoute[] = [
   // ─── the business ───
   { method: 'GET', path: '/orders', handler: (ctx, request) => listOrders(ctx, parseInput(OrderListQuery, request.query)) },
   { method: 'GET', path: '/orders/to-ship-count', handler: ctx => toShipCount(ctx) },
+  { method: 'GET', path: '/orders/to-ship', handler: ctx => ordersToShip(ctx) },
   { method: 'GET', path: '/orders/:id', handler: (ctx, request) => getOrder(ctx, request.params.id ?? '') },
   {
     method: 'PATCH',

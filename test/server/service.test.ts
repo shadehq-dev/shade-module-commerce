@@ -29,7 +29,7 @@ import {
   type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { checkout, getOrder, listOrders, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service.ts'
+import { checkout, getOrder, listOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
@@ -666,6 +666,9 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await report(paid.orderId, 'paid')
     expect(await toShipCount(ctx('editor'))).toEqual({ count: 1 })
     await expect(toShipCount(ctx('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    // The dashboard's list: the same order, with its number, customer and total.
+    expect(await ordersToShip(ctx('editor'))).toMatchObject({ count: 1, items: [{ id: paid.orderId, name: 'Ann de Vries', totalCents: expect.any(Number) }] })
+    await expect(ordersToShip(ctx('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await deliver()
     sent = []
     const shipped = await updateOrderStatus(ctx(), paid.orderId, { status: 'fulfilled' })
@@ -674,6 +677,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(sent).toMatchObject([{ to: ['ann@example.org'], subject: `Je bestelling ${shipped.number} is onderweg` }])
     expect(sent[0]!.text).toContain('Voorbeeldstraat 1')
     expect(await toShipCount(ctx())).toEqual({ count: 0 })
+    expect(await ordersToShip(ctx())).toEqual({ count: 0, items: [] })
   })
 
   it('shows the compare-at price of the cheapest variant', async () => {

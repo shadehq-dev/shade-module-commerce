@@ -454,6 +454,24 @@ export async function toShipCount(ctx: ServiceContext): Promise<{ count: number 
   return { count: row?.value ?? 0 }
 }
 
+/** One of the orders to ship, as the dashboard lists it. */
+export interface OrderToShip { id: string, number: string, name: string, totalCents: number, createdAt: string }
+
+/**
+ * The dashboard's Orders to ship (dashboard polish, 2026-11-14): the same count as `toShipCount`, and the `limit` oldest
+ * of them, the first to ship. Permission `commerce.orders.read`.
+ */
+export async function ordersToShip(ctx: ServiceContext, limit = 5): Promise<{ count: number, items: OrderToShip[] }> {
+  assertCan(ctx.actor, 'commerce.orders.read')
+  const paid = eq(commerceOrders.status, 'paid')
+  const [rows, [total]] = await Promise.all([
+    ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, name: commerceOrders.name, totalCents: commerceOrders.totalCents, createdAt: commerceOrders.createdAt })
+      .from(commerceOrders).where(paid).orderBy(asc(commerceOrders.createdAt), asc(commerceOrders.id)).limit(limit),
+    ctx.db.select({ value: count() }).from(commerceOrders).where(paid)
+  ])
+  return { count: total?.value ?? 0, items: rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString() })) }
+}
+
 /** Orders, newest first; search by number, name or email; by status. Permission `commerce.orders.read`. */
 export async function listOrders(ctx: ServiceContext, query: z.input<typeof OrderListQuery>): Promise<Paginated<Order>> {
   assertCan(ctx.actor, 'commerce.orders.read')
