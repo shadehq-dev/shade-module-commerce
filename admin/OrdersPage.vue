@@ -50,12 +50,26 @@ const money = (cents: number) => formatMoney(cents, locale.value)
 const vatRate = (rate: number) => formatVatRate(rate, locale.value)
 
 interface Cell { row: { original: Order } }
+// On a phone the Customer and Placed columns go: each shows as a muted second line, under the number and the total.
+const wideOnly = { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } }
+const phoneLine = 'block text-xs text-muted sm:hidden'
 const columns = computed(() => [
-  { accessorKey: 'number', header: t('commerce.orders.columns.number'), cell: ({ row }: Cell) => h(UButton, { variant: 'link', color: 'neutral', class: 'p-0 font-medium', label: row.original.number, onClick: (event: Event) => { event.stopPropagation(); selectedId.value = row.original.id } }) },
-  { accessorKey: 'name', header: t('commerce.orders.columns.customer') },
+  {
+    accessorKey: 'number',
+    header: t('commerce.orders.columns.number'),
+    cell: ({ row }: Cell) => [
+      h(UButton, { variant: 'link', color: 'neutral', class: 'p-0 font-medium', label: row.original.number, onClick: (event: Event) => { event.stopPropagation(); selectedId.value = row.original.id } }),
+      h('span', { class: phoneLine }, row.original.name)
+    ]
+  },
+  { accessorKey: 'name', header: t('commerce.orders.columns.customer'), meta: wideOnly },
   { accessorKey: 'status', header: t('commerce.orders.columns.status'), cell: ({ row }: Cell) => h(UBadge, { variant: 'subtle', color: statusColor[row.original.status] }, () => t(`commerce.status.${row.original.status}`)) },
-  { accessorKey: 'totalCents', header: t('commerce.orders.columns.total'), cell: ({ row }: Cell) => money(row.original.totalCents) },
-  { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => h(RelativeTime, { value: row.original.createdAt }) }
+  {
+    accessorKey: 'totalCents',
+    header: t('commerce.orders.columns.total'),
+    cell: ({ row }: Cell) => [money(row.original.totalCents), h(RelativeTime, { value: row.original.createdAt, class: phoneLine })]
+  },
+  { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => h(RelativeTime, { value: row.original.createdAt }), meta: wideOnly }
 ])
 
 async function act(run: () => Promise<unknown>, done: string) {
@@ -207,9 +221,10 @@ async function reloadStock() {
         />
         <ListError v-if="stockError" :error="stockError" @retry="refreshStock()" />
         <ListEmpty v-else-if="!stock.length" icon="i-lucide-package" :description="t('commerce.stock.empty')" />
-        <div v-for="row in stockError ? [] : stock" :key="row.sku" class="flex items-center gap-3 border-t border-default py-2 text-sm">
-          <span class="flex-1">{{ row.title }} <span class="font-mono text-muted">{{ row.sku }}</span></span>
-          <span class="text-muted">{{ t('commerce.stock.reserved', { count: row.reserved }) }}</span>
+        <!-- On a phone the product takes its own line, with the count and its save below it. -->
+        <div v-for="row in stockError ? [] : stock" :key="row.sku" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-default py-2 text-sm">
+          <span class="min-w-0 flex-1 basis-full sm:basis-0">{{ row.title }} <span class="font-mono text-muted">{{ row.sku }}</span></span>
+          <span class="me-auto text-muted sm:me-0">{{ t('commerce.stock.reserved', { count: row.reserved }) }}</span>
           <UInputNumber
             :model-value="edits[row.sku] ?? row.onHand"
             :min="0"
