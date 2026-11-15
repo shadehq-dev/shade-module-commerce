@@ -22,7 +22,7 @@ const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
-  /** The channels of the messages between containers: live updates (decision 0010 point 24). */
+  /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */
   let published: string[]
   let provider: ReturnType<typeof fakeProvider>
 

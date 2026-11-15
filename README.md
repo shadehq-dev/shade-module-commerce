@@ -99,7 +99,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   installed the starters are simply not registered, and the shop still works; SHADE decision 0013 point 13) and
   checked in `test/server/starters.test.ts` with its `checkComponent` (`@shadestack/plugin-website/sdk/testing`). Add to cart and Cart
   keep the cart's id in a kept state `cart`; Cart checks out idempotently and keeps the order's id in a kept state
-  `order`, which Order status asks about while it is pending: as soon as the order changes (live, SHADE decision 0010
+  `order`, which Order status asks about while it is pending: as soon as the order changes (realtime updates, SHADE decision 0010
   point 24) and every 30 seconds in case it missed one.
 - Invoices: `server/invoices.ts` (`issueInvoice` in the payment's transaction, `issueCredit`
   in the refund's, `invoiceFile` for the team, `invoicesOf`), tables `commerce_invoices` (number, kind, order, the
@@ -126,7 +126,7 @@ API routes (`server/routes.ts`):
 | `POST /api/v1/user/commerce/cart/add`, `/cart/set` (`{ cart, sku, quantity }`) | public, 60 and 120/min/IP | A new cart or the same: `{ id, count }` |
 | `POST /api/v1/user/commerce/cart/checkout` | public, idempotent, 10/min/IP, at most 3 unpaid orders per email address and per IP (CONFLICT `commerce.errors.tooManyUnpaid`) | A cart and its form to an order: `{ order, number, pay }` |
 | `GET /api/v1/user/commerce/product?slug&locale` | public, 240/min/IP | A product's variants with prices and whether they can be bought (`ProductAnswer`) |
-| `GET /api/v1/user/commerce/order-status?order` | public, 60/min/IP | Number and status, the order in the address; live on `order:<id>`, told after each change of the order's status (`sendLiveUpdate`) |
+| `GET /api/v1/user/commerce/order-status?order` | public, 60/min/IP | Number and status, the order in the address; realtime on `order:<id>`, told after each change of the order's status (`sendRealtimeUpdate`) |
 | `GET /api/v1/user/commerce/my/orders?locale` | visitor (the optional `users` capability on) | `myOrders` → `{ orders }`: the account's own orders, newest first, each with its number, `placed`, `status` and `total` in the page's language |
 | `GET /api/plugins/commerce/orders` | session | List (page, perPage, search, status) |
 | `GET /api/plugins/commerce/orders/:id` | session | One order |

@@ -83,7 +83,7 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   expect(stock.find(row => row.sku === 'MOK')?.onHand).toBe(4)
 })
 
-test('the order page shows the payment as soon as it comes in, after the customer is back (live, decision 0010 point 24)', async ({ page }) => {
+test('the order page shows the payment as soon as it comes in, after the customer is back (realtime updates, decision 0010 point 24)', async ({ page }) => {
   await page.goto('/winkel/poster')
   await page.getByLabel('Kies').selectOption('POS-L')
   await page.getByRole('button', { name: 'In winkelwagen' }).click()

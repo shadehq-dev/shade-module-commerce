@@ -17,7 +17,7 @@ import {
   readSiteSettings,
   recordAudit,
   refundPayment,
-  sendLiveUpdate,
+  sendRealtimeUpdate,
   sendWebhookEvent,
   teamMemberIdOf,
   toIso,
@@ -88,7 +88,7 @@ type OrderEvent = 'order.created' | 'order.paid' | 'order.cancelled' | 'order.re
  * (decision 0010 point 24).
  */
 async function orderChanged(ctx: ServiceContext, id: string): Promise<void> {
-  await sendLiveUpdate(ctx, `order:${id}`)
+  await sendRealtimeUpdate(ctx, `order:${id}`)
 }
 
 /**

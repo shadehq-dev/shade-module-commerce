@@ -40,7 +40,7 @@ const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amst
 describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
-  /** The channels of the messages between containers: live updates (decision 0010 point 24). */
+  /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */
   let published: string[]
   let provider: ReturnType<typeof fakeProvider>
 
@@ -186,24 +186,24 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await test.db.delete(tables.pluginCapabilities)
   })
 
-  it('tells the pages that show an order\'s status when it changes, once it is saved (live, decision 0010 point 24)', async () => {
-    // Only the live topics: queued work (the order emails) is announced on the queue's channel too.
-    const live = () => published.filter(channel => channel.startsWith('live:'))
+  it('tells the pages that show an order\'s status when it changes, once it is saved (realtime updates, decision 0010 point 24)', async () => {
+    // Only the realtime topics: queued work (the order emails) is announced on the queue's channel too.
+    const updates = () => published.filter(channel => channel.startsWith('realtime:'))
     const { orderId } = await order([{ sku: 'MOK', quantity: 1 }])
-    expect(live()).toEqual([])
+    expect(updates()).toEqual([])
     await report(orderId, 'paid')
-    expect(live()).toEqual([`live:commerce:order:${orderId}`])
+    expect(updates()).toEqual([`realtime:commerce:order:${orderId}`])
     // A report that changes nothing tells no one.
     await report(orderId, 'paid')
-    expect(live()).toHaveLength(1)
+    expect(updates()).toHaveLength(1)
     await refundOrder(ctx(), orderId, {})
     const lapsed = await order([{ sku: 'MOK', quantity: 1 }])
     await releaseExpiredReservations(ctx(), new Date(Date.now() + 31 * 60_000))
-    expect(live()).toEqual([`live:commerce:order:${orderId}`, `live:commerce:order:${orderId}`, `live:commerce:order:${lapsed.orderId}`])
+    expect(updates()).toEqual([`realtime:commerce:order:${orderId}`, `realtime:commerce:order:${orderId}`, `realtime:commerce:order:${lapsed.orderId}`])
     // The status route names that topic for the page that asks with the order's id.
     const route = commerce.server!.routes!.find(entry => entry.path === '/order-status')!
-    expect(route.live!({ params: {}, query: { order: orderId.toUpperCase() }, body: undefined, headers: {}, ip: null })).toBe(`order:${orderId}`)
-    expect(route.live!({ params: {}, query: { order: 'not-an-id' }, body: undefined, headers: {}, ip: null })).toBeNull()
+    expect(route.realtime!({ params: {}, query: { order: orderId.toUpperCase() }, body: undefined, headers: {}, ip: null })).toBe(`order:${orderId}`)
+    expect(route.realtime!({ params: {}, query: { order: 'not-an-id' }, body: undefined, headers: {}, ip: null })).toBeNull()
   })
 
   it('shows a signed-in visitor the orders placed with their address only, newest first, in the page\'s language', async () => {

@@ -385,8 +385,8 @@ const orderStatus = {
           result: 'status',
           status: 'loading',
           // Payment providers often confirm a few seconds after the customer is back: ask again as soon as the shop says
-          // the order changed (live, decision 0010 point 24), and every 30 seconds in case the page missed it.
-          repeat: { every: 30, while: binary('==', path('state', 'status', 'status'), lit('pending')), live: true }
+          // the order changed (realtime updates, decision 0010 point 24), and every 30 seconds in case the page missed it.
+          repeat: { every: 30, while: binary('==', path('state', 'status', 'status'), lit('pending')), realtime: true }
         }))])]
       }]
     },

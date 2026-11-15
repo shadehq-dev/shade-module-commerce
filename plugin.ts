@@ -53,7 +53,7 @@ export default definePlugin({
     // Its team roles: shop manager, order handler and stock clerk (plugin roles).
     teamRoles: {},
     // The order status page hears when its order changes (decision 0010 point 24): only "ask again", nothing leaves.
-    live: {},
+    realtime: {},
     // Its invoices' PDFs (decision 0010 point 21; Dimitri, 31 October 2026): kept with their orders, seven years.
     files: { maxBytes: 5 * 1024 * 1024 * 1024, data: { purpose: 'commerce.privacy.invoices', personal: 'person', retention: 'orders' } },
     // The order emails (paid, refunded, shipped) as jobs queued with the order's change, so none is lost when SHADE

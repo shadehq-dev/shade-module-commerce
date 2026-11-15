@@ -72,7 +72,7 @@ export const routes: PluginRoute[] = [
     rateLimit: { limit: 60, windowMs: 60_000, key: 'ip' },
     doc: { summary: 'An order\'s number and status' },
     answer: OrderStatusAnswer,
-    live: (request) => {
+    realtime: (request) => {
       const id = normalizeUuid(typeof request.query.order === 'string' ? request.query.order : '')
       return id ? `order:${id}` : null
     },
