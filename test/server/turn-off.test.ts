@@ -10,8 +10,6 @@ import {
   createEntry,
   getPluginBackup,
   getPluginImpact,
-  loadPlugins,
-  noopHooks,
   pluginContext,
   publishEntry,
   readPluginModel,
@@ -50,16 +48,12 @@ const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 
 describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin with item pages', () => {
   let test: TestInstance
-  let hooks: ServiceContext['hooks'] = noopHooks
 
   beforeAll(async () => {
     test = await testInstance([website, commerce], {
       pluginsDir,
-      site: { languages: { default: 'nl', others: [{ code: 'en', visible: true }] } },
-      context: () => ({ hooks })
+      site: { languages: { default: 'nl', others: [{ code: 'en', visible: true }] } }
     })
-    // The plugins' hooks, as the API runs them: the website plugin hears the switch (onPluginSwitch).
-    hooks = (await loadPlugins([website, commerce], { db: test.db, migrate: false, pluginsDir })).hooks
     await refreshPluginSwitch(test.db)
     await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     await updatePaymentSettings(admin(), { provider: 'mollie', mollieApiKey: `test_${'a'.repeat(30)}` })
