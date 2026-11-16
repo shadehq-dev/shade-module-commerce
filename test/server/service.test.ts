@@ -166,10 +166,10 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     await test.db.delete(tables.webhookEndpoints)
     const vault = createVault('a-test-secret-that-is-long-enough-to-use')
     await test.db.insert(tables.webhookEndpoints).values({ url: 'https://books.example/in', events: ['commerce.order.created', 'commerce.order.paid', 'commerce.order.cancelled', 'commerce.order.refunded'], secretSealed: vault.seal('whsec_c2VjcmV0') })
-    const events = async () => (await test.db.select().from(tables.webhookDeliveries).orderBy(tables.webhookDeliveries.createdAt)).map(row => ({ event: row.event, data: row.payload as Record<string, unknown> }))
-    // Optional and off until an admin switches it on: nothing is sent.
-    await order([{ sku: 'MOK', quantity: 1 }])
-    expect(await events()).toEqual([])
+    // The shop emits its order events with each change (SHADE decision 0051); SHADE's webhooks send them to the addresses
+    // that take them, while the shop's optional `webhooks` is on (tested in SHADE).
+    await test.db.delete(tables.events)
+    const events = async () => (await test.db.select().from(tables.events).orderBy(tables.events.at)).filter(row => row.source === 'commerce').map(row => ({ event: row.name, data: row.data as Record<string, unknown> }))
     await test.db.insert(tables.pluginCapabilities).values({ plugin: 'commerce', capability: 'webhooks', state: 'active', params: {} })
     const { orderId } = await order([{ sku: 'MOK', quantity: 1 }])
     await report(orderId, 'paid')

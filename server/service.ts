@@ -18,7 +18,7 @@ import {
   recordAudit,
   refundPayment,
   sendRealtimeUpdate,
-  sendWebhookEvent,
+  emit,
   teamMemberIdOf,
   toIso,
   toIsoOrNull,
@@ -93,14 +93,14 @@ async function orderChanged(ctx: ServiceContext, id: string): Promise<void> {
 }
 
 /**
- * Sends an order event (decision 0010 point 20), in the transaction `tx` of the change it is about (`inTransaction`),
- * so it goes out exactly when that change commits: who ordered, where it goes, what is in it and the money, for a bookkeeping or
+ * Emits an order event (SHADE decisions 0010 point 20, 0051), in the transaction `tx` of the change it is about
+ * (`inTransaction`), so it exists exactly when that change commits; the addresses that take it get it as a webhook: who ordered, where it goes, what is in it and the money, for a bookkeeping or
  * warehouse system. Nothing while the shop's optional `webhooks` capability is skipped (SHADE sends none then).
  */
 async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: Record<string, unknown> = {}): Promise<void> {
   const inTx = withDb(ctx, tx)
   const lines = await tx.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
-  await sendWebhookEvent(inTx, event, {
+  await emit(inTx, event, { type: 'order', id: row.id }, {
     id: row.id,
     number: row.number,
     status: row.status,
