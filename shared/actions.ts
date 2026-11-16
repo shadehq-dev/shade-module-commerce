@@ -1,10 +1,10 @@
-/** Permissions of the commerce plugin. Product/category permissions come from their collections. */
-export const COMMERCE_ACTIONS = [
-  'commerce.orders.read',
-  'commerce.orders.manage',
-  'commerce.orders.refund',
-  'commerce.stock.manage'
-] as const
+/** Permissions of the commerce plugin, each with its classes (decision 0050; none has any). Product/category permissions come from their collections. */
+export const COMMERCE_ACTIONS = {
+  'commerce.orders.read': [],
+  'commerce.orders.manage': [],
+  'commerce.orders.refund': [],
+  'commerce.stock.manage': []
+} as const
 
 declare module '@shadestack/plugin-sdk/shared' {
   interface ActionRegistry {
