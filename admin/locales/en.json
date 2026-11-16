@@ -127,6 +127,33 @@
       "termsLanguage": "Language (code)",
       "termsText": "Text"
     },
+    "vatRates": {
+      "title": "VAT rates",
+      "intro": "The rates the shop charges per country it ships to: the standard rate and the main reduced rate. The defaults are as of {date}; your bookkeeper checks the rates, and you set a rate of your own when a country changes one. A rate from a date starts at 00:00 that day ({timeZone}). Orders already placed keep the rates they were charged.",
+      "country": "Country",
+      "kinds": {
+        "standard": "Standard",
+        "reduced": "Reduced"
+      },
+      "change": "{kind} rate of {country}",
+      "defaultIs": "Default {rate}",
+      "pending": "{rate} from {date}",
+      "formHelp": "The default is {rate}.",
+      "rate": "Rate (%)",
+      "rateHelp": "0 to 30, at most one decimal (25.5).",
+      "when": "Starts",
+      "now": "Now",
+      "later": "From a date",
+      "from": "Start date",
+      "fromHelp": "From 00:00 that day ({timeZone}). One rate can wait per country and kind; a new one replaces it.",
+      "save": "Save",
+      "reset": "Back to the default ({rate})",
+      "removePending": "Remove the pending rate",
+      "saved": "VAT rate saved",
+      "resetDone": "Back to the default rate",
+      "pendingRemoved": "Pending rate removed",
+      "failed": "The VAT rate was not saved"
+    },
     "retention": {
       "carts": "Carts",
       "cartsHelp": "What visitors put in a cart and left there. A cart holds no personal details, and is removed once its order is placed.",

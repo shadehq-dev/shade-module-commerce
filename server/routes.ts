@@ -1,9 +1,10 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput } from '../shared/schema.ts'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput, VatRateChange } from '../shared/schema.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart.ts'
 import { invoiceFile } from './invoices.ts'
 import { getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, toShipCount, updateOrderStatus } from './service.ts'
 import { listStock, setStock } from './stock.ts'
+import { listVatRates, setVatRate } from './vat-rates.ts'
 
 /**
  * Thin: parse, call the service, return. Public routes (`auth: 'public'`) and user routes (`auth: 'user'`, SHADE
@@ -117,5 +118,8 @@ export const routes: PluginRoute[] = [
     method: 'PUT',
     path: '/stock/:sku',
     handler: (ctx, request) => setStock(ctx, request.params.sku ?? '', parseInput(SetStockInput, request.body))
-  }
+  },
+  // ─── the VAT rates settings section (plugin admins only, checked in the service) ───
+  { method: 'GET', path: '/vat-rates', handler: ctx => listVatRates(ctx) },
+  { method: 'PUT', path: '/vat-rates', handler: (ctx, request) => setVatRate(ctx, parseInput(VatRateChange, request.body)) }
 ]

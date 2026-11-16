@@ -11,7 +11,8 @@ import {
   commerceStock,
   commerceCarts,
   commerceInvoiceNumbers,
-  commerceInvoices
+  commerceInvoices,
+  commerceVatRates
 } from './server/commerce.sql.ts'
 import { collectionTables } from './server/collections.generated.sql.ts'
 import { productsSource } from './server/products.ts'
@@ -81,7 +82,7 @@ export default definePlugin({
   publishChecks: { 'commerce-products': uniqueSkus },
 
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers, commerceCarts, commerceInvoices, commerceInvoiceNumbers },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers, commerceCarts, commerceInvoices, commerceInvoiceNumbers, commerceVatRates },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
@@ -103,6 +104,10 @@ export default definePlugin({
     sidebar: [
       // The badge: paid orders not marked shipped yet (decision 12).
       { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count' }
+    ],
+    // The VAT rates section on the shop's settings page (V1a): defaults, the shop's own rates and pending ones.
+    settings: [
+      { id: 'vat-rates', label: 'commerce.vatRates.title', file: 'admin/VatRatesSettings.vue' }
     ],
     widgets: [
       { id: 'to-ship', label: 'commerce.widgets.toShip', description: 'commerce.widgets.toShipDescription', file: 'admin/ToShipWidget.vue', requires: 'commerce.orders.read', size: 'small', sizes: ['small', 'medium'] }

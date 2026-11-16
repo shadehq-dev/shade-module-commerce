@@ -189,3 +189,40 @@ test('cancelling an order, and shipping one paid after its stock ran out, ask fi
   await page.getByRole('dialog', { name: 'Mark order 2026-000001 shipped?' }).getByRole('button', { name: 'Mark shipped' }).click()
   await expect.poll(() => changes).toEqual(['cancelled', 'fulfilled'])
 })
+
+test('the VAT rates section sets a rate of the shop\'s own, from now or from a date, and back to the default', async ({ page }) => {
+  await switchShopOn(page)
+  await page.goto('/plugin-settings/commerce')
+  const section = page.getByTestId('commerce-vat-rates')
+  await expect(section).toContainText('The defaults are as of')
+  const germany = section.getByTestId('commerce-vat-DE-standard')
+  await expect(germany.getByRole('button')).toHaveText('19%')
+
+  // A rate of its own from now: the default shows beside it.
+  await germany.getByRole('button', { name: 'Standard rate of Germany' }).click()
+  const form = page.getByTestId('commerce-vat-form')
+  await form.getByRole('spinbutton').fill('20')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('VAT rate saved').first()).toBeVisible()
+  await expect(germany.getByRole('button')).toHaveText('20%')
+  await expect(germany).toContainText('Default 19%')
+
+  // A rate from a later date waits, shown with its date.
+  await germany.getByRole('button').click()
+  await form.getByRole('spinbutton').fill('21.5')
+  await form.getByText('From a date').click()
+  await form.getByLabel('Start date').fill('2099-07-01')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(germany).toContainText('21.5% from 1 Jul 2099')
+  await expect(germany.getByRole('button')).toHaveText('20%')
+
+  // Back to the default, and the pending rate taken away.
+  await germany.getByRole('button').click()
+  await form.getByRole('button', { name: 'Back to the default (19%)' }).click()
+  await expect(page.getByText('Back to the default rate').first()).toBeVisible()
+  await germany.getByRole('button').click()
+  await form.getByRole('button', { name: 'Remove the pending rate' }).click()
+  await expect(germany.getByRole('button')).toHaveText('19%')
+  await expect(germany).not.toContainText('Default')
+  await expect(germany).not.toContainText('2099')
+})

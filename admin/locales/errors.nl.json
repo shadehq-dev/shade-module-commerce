@@ -16,5 +16,12 @@
   "This is not a VAT number of the delivery country": "Dit is geen btw-nummer van het land van levering",
   "Invoice not found": "Factuur niet gevonden",
   "The invoice's file is no longer kept": "Het bestand van de factuur wordt niet meer bewaard",
-  "Sign in first": "Meld je eerst aan"
+  "Sign in first": "Meld je eerst aan",
+  "At least 0": "Minstens 0",
+  "At most 30": "Hoogstens 30",
+  "At most one decimal": "Hoogstens één decimaal",
+  "Enter a rate": "Vul een tarief in",
+  "Not a date": "Geen geldige datum",
+  "Nothing to change": "Er is niets te wijzigen",
+  "Start after today; a rate from today is set without a date": "Kies een datum na vandaag; een tarief vanaf vandaag stel je in zonder datum"
 }

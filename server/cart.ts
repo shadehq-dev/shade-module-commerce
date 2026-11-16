@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound, parseInput, readSiteSettings, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { CartChangeInput, CartCheckoutInput, CartViewQuery, SHIPPING_COUNTRIES, type CheckoutResult } from '../shared/schema.ts'
 import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
+import { vatRatesAt } from './vat-rates.ts'
 import { shippingFor } from '../shared/shipping.ts'
 import { formatMoney, formatVatRate, languageOf } from '../shared/format.ts'
 import { commerceCarts } from './commerce.sql.ts'
@@ -69,7 +70,7 @@ export async function changeCart(ctx: ServiceContext, raw: unknown, add: boolean
  * them (decision 0018); the countries the shop ships to, and whether it asks for business details and the terms, with
  * the shop's terms text in the page's language.
  */
-export async function viewCart(ctx: ServiceContext, raw: unknown) {
+export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date()) {
   const query = parseInput(CartViewQuery, raw)
   const language = languageOf(query.locale)
   const settings = await shopSettings(ctx)
@@ -80,7 +81,7 @@ export async function viewCart(ctx: ServiceContext, raw: unknown) {
   const vatNumber = query.vatNumber ? normalizeVatNumber(query.vatNumber) : undefined
   const reverseCharge = isReverseCharge(settings, query.country, vatNumber)
   const shipping = lines.length ? shippingFor(grossSubtotal, settings, query.country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)) : 0
-  const charged = chargeOrder(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatRate: line.variant.vatRate })), shipping, { country: query.country, oss: settings.oss, reverseCharge })
+  const charged = chargeOrder(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatRate: line.variant.vatRate })), shipping, { country: query.country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx.db, now) })
   const countries = new Intl.DisplayNames([language], { type: 'region' })
   const free = language.startsWith('nl') ? 'gratis' : 'free'
   return {

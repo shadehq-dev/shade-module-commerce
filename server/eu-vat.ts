@@ -12,7 +12,8 @@ import { STANDARD_VAT_RATE, vatBreakdown, type VatLine } from './vat.ts'
  * - **Reverse charge** (the shop's *Sell to businesses* setting): an EU business outside the Netherlands with a VAT
  *   number of its country pays the price without Dutch VAT, and no VAT is charged; the order and the emails say so.
  *   The number's format is checked here; checking it in VIES is the business's own step (no outside services).
- * Rates as of 2026; check them with your bookkeeper.
+ * The rates below are the defaults, as of `EU_VAT_RATES_AS_OF`; a shop may set its own per country and kind, now or
+ * from a date (`vat-rates.ts`), and its bookkeeper checks them. Rates are never fetched (decision 0001).
  */
 
 export type ShippingCountry = (typeof SHIPPING_COUNTRIES)[number]
@@ -22,8 +23,20 @@ export const HOME_COUNTRY: ShippingCountry = 'NL'
 export type VatCategory = 'standard' | 'reduced' | 'zero'
 export const categoryOf = (dutchRate: number): VatCategory => (dutchRate === 0 ? 'zero' : dutchRate === 9 ? 'reduced' : 'standard')
 
-/** Standard and (main) reduced rate per country the shop ships to. */
-export const EU_VAT_RATES: Readonly<Record<ShippingCountry, { standard: number, reduced: number }>> = {
+/** The two rates a country's goods are charged at by category: standard and the main reduced rate. */
+export type VatKind = 'standard' | 'reduced'
+export const VAT_KINDS: readonly VatKind[] = ['standard', 'reduced']
+/** A rate per country the shop ships to and kind: the defaults, or the rates in force for a shop (`vat-rates.ts`). */
+export type VatRateTable = Readonly<Record<ShippingCountry, Readonly<Record<VatKind, number>>>>
+
+/**
+ * When the default rates were last compared with the European Commission's published list ("VAT rates in the EU").
+ * The release routine warns when it is older than 12 months (commerce README, "Before a release").
+ */
+export const EU_VAT_RATES_AS_OF = '2026-01-01'
+
+/** The default standard and (main) reduced rate per country the shop ships to, as of `EU_VAT_RATES_AS_OF`. */
+export const EU_VAT_RATES: VatRateTable = {
   NL: { standard: 21, reduced: 9 },
   BE: { standard: 21, reduced: 6 },
   DE: { standard: 19, reduced: 7 },
@@ -40,12 +53,15 @@ export const EU_VAT_RATES: Readonly<Record<ShippingCountry, { standard: number, 
   PL: { standard: 23, reduced: 8 }
 }
 
-/** The rate charged for a product: its Dutch rate, or with One-Stop-Shop the delivery country's for its category. */
-export function chargedRate(dutchRate: number, country: string, oss: boolean): number {
-  const rates = EU_VAT_RATES[country as ShippingCountry]
-  if (!oss || !rates || country === HOME_COUNTRY) return dutchRate
+/**
+ * The rate charged for a product with this Dutch rate (its category), from the rates in force: the Netherlands' for
+ * its category, or with One-Stop-Shop the delivery country's.
+ */
+export function chargedRate(dutchRate: number, country: string, oss: boolean, rates: VatRateTable): number {
   const category = categoryOf(dutchRate)
-  return category === 'zero' ? 0 : rates[category]
+  if (category === 'zero') return 0
+  const countryRates = oss ? rates[country as ShippingCountry] : undefined
+  return (countryRates ?? rates[HOME_COUNTRY])[category]
 }
 
 /** VAT numbers per country, without spaces or dots, after the country prefix (Greece would use `EL`). */
@@ -101,21 +117,23 @@ export interface ChargedOrder {
 export function chargeOrder(
   lines: readonly { unitCents: number, quantity: number, vatRate: number }[],
   shippingCents: number,
-  options: { country: string, oss: boolean, reverseCharge: boolean }
+  options: { country: string, oss: boolean, reverseCharge: boolean, rates: VatRateTable }
 ): ChargedOrder {
+  const { rates } = options
   if (options.reverseCharge) {
+    // The Dutch VAT in force is what is inside the price, and what comes off it.
     const charged = lines.map((line) => {
-      const unit = withoutVat(line.unitCents, line.vatRate)
+      const unit = withoutVat(line.unitCents, chargedRate(line.vatRate, HOME_COUNTRY, false, rates))
       return { unitCents: unit, totalCents: unit * line.quantity, vatRate: 0 }
     })
     const goodsGross = lines.reduce((sum, line) => sum + line.unitCents * line.quantity, 0)
     const subtotal = charged.reduce((sum, line) => sum + line.totalCents, 0)
-    const shipping = shippingCents === 0 ? 0 : goodsGross ? Math.round(shippingCents * subtotal / goodsGross) : withoutVat(shippingCents, STANDARD_VAT_RATE)
+    const shipping = shippingCents === 0 ? 0 : goodsGross ? Math.round(shippingCents * subtotal / goodsGross) : withoutVat(shippingCents, rates[HOME_COUNTRY].standard)
     return { lines: charged, subtotalCents: subtotal, shippingCents: shipping, totalCents: subtotal + shipping, vat: [], reverseCharge: true }
   }
-  const charged = lines.map(line => ({ unitCents: line.unitCents, totalCents: line.unitCents * line.quantity, vatRate: chargedRate(line.vatRate, options.country, options.oss) }))
+  const charged = lines.map(line => ({ unitCents: line.unitCents, totalCents: line.unitCents * line.quantity, vatRate: chargedRate(line.vatRate, options.country, options.oss, rates) }))
   const subtotal = charged.reduce((sum, line) => sum + line.totalCents, 0)
-  const standard = chargedRate(STANDARD_VAT_RATE, options.country, options.oss)
+  const standard = chargedRate(STANDARD_VAT_RATE, options.country, options.oss, rates)
   return {
     lines: charged,
     subtotalCents: subtotal,

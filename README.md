@@ -35,6 +35,13 @@ pnpm exec shade-plugin sign dist/commerce-<version>.shade-plugin.json --name <ke
 An instance installs the signed package on its Plugins screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
 The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release.
 
+Before each release, and when a country announces a VAT change:
+- [ ] Compare `EU_VAT_RATES` (`server/eu-vat.ts`) with the European Commission's published rates (its "VAT rates in the
+  EU" list). When a rate changed, update the table and `EU_VAT_RATES_AS_OF` in their own pull request, with a release
+  note. `pnpm package` prints the defaults' date for the release notes, and warns when it is older than 12 months
+  (`scripts/vat-rates-check.ts`). Nothing fetches rates at run time: a shop sets a changed rate in its *VAT rates*
+  settings until the release (decision 0001).
+
 See *Writing a plugin* in the SHADE docs, and *Shop* for what it does.
 
 ## Code and tests
@@ -71,13 +78,18 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   (`queueOrderEmail`, ids only) in the order change's transaction: paid (customer, with the invoice; shop), refunded
   (with the credit invoice) and shipped. `onPaymentStatus` also records a refund the payment holds and the order does
   not (made in Mollie's dashboard; core passes the payment on again when its refunded amount grows), through the same
-  `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings.
+  `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings. `server/vat-rates.ts` —
+  `vatRatesAt` (the rates in force at a moment, which the cart and checkout charge), `listVatRates` and `setVatRate`
+  (the *VAT rates* settings section, `admin/VatRatesSettings.vue`, manifest `admin.settings`; plugin admins only,
+  audited as `commerce.vat-rates.update` with the country, kind and rates).
 - Data source: `server/products.ts` (`commerce.products`, reads public entries as the system actor).
 - Publish check: `uniqueSkus` (manifest `publishChecks`, `shade/features/entries/server/publish-checks.ts`); it locks
   the SKUs' stock rows (created when missing, in SKU order as checkout does), so two publishes with one SKU take turns.
 - Tables (`server/commerce.sql.ts`, migration `migrations/0000_commerce.sql`; VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
-  `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`. Database checks keep
+  `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`, and
+  `commerce_vat_rates` (the shop's own rate per country and kind, and one pending rate with its start date;
+  `migrations/0007_vat_rates.sql`). Database checks keep
   totals consistent (total = subtotal + shipping, refunded ≤ total, line total = unit × quantity, 0 ≤ reserved ≤ on
   hand). Products and categories are generated collection tables.
 - A reservation is open (`consumed_at` and `released_at` both empty), consumed (paid), released (failed, expired or
@@ -174,12 +186,17 @@ Webhooks.
 - `plugins/commerce/test/shared/shipping.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
   reached.
 - `plugins/commerce/test/server/eu-vat.test.ts`: rates per country and category, VAT number formats, the same price
-  with another country's VAT, a business abroad charged without VAT.
+  with another country's VAT, a business abroad charged without VAT, and charging from the rates in force.
+- `plugins/commerce/test/server/vat-rates.test.ts` (Postgres): the defaults with their date, for plugin admins only; a
+  rate of the shop's own in the cart and at checkout, audited with country and rate, and reset; rates outside 0–30 or
+  with two decimals and start dates not after today refused; a pending rate before, at and after 00:00 in the site's
+  time zone; past orders unchanged.
+- `plugins/commerce/test/scripts/vat-rates-check.test.ts`: the release warning after 12 months.
 - `plugins/commerce/test/server/turn-off.test.ts` (Postgres): product pages redirected while off and restored when
   on; uninstall backs up and deletes the products.
 - `plugins/commerce/e2e/commerce.spec.ts` (Playwright): switching the shop on and setting stock on the Stock tab; a
   duplicate SKU refused on publish; the *Require accepting the terms* and *Shipping by weight* settings; switching it
-  off with redirects for product pages.
+  off with redirects for product pages; the *VAT rates* section (a rate from now, from a date, back to the default).
 - `test/server/cart.test.ts`: the cart on the server (a new cart then the same, lines kept in place, at today's
   prices with shipping and VAT; two adds to one cart at the same moment keep both; only what is for sale, at most 99; checked out with its form and removed; a bot's
   honeypot refused; a product's variants with prices and stock; carts gone after 30 days).

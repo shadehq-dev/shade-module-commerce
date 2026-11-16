@@ -43,6 +43,7 @@ import { queueOrderEmail } from './order-emails.ts'
 import { shopSettings } from './settings.ts'
 import { publishedVariants, releaseReservations } from './stock.ts'
 import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
+import { vatRatesAt } from './vat-rates.ts'
 
 /*
  * The shop (decision 0010): checkout with stock reservations, payment through the payments service,
@@ -217,7 +218,8 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   const charged = chargeOrder(
     lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatRate: line.variant.vatRate })),
     shippingFor(grossSubtotal, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)),
-    { country, oss: settings.oss, reverseCharge }
+    // The rates in force now (the shop's own over the defaults): an order just after a rate's start gets the new one.
+    { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx.db, now) }
   )
   const { subtotalCents, shippingCents, vat } = charged
   const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)

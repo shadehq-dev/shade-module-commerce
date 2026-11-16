@@ -1,6 +1,6 @@
 import { teamMemberReference, type GivenConsent } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
-import { boolean, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema.ts'
 import type { VatLine } from './vat.ts'
 
@@ -159,3 +159,24 @@ export const commerceInvoiceNumbers = pgTable('commerce_invoice_numbers', {
   year: integer('year').primaryKey(),
   last: integer('last').notNull().default(0)
 })
+
+export const vatKindEnum = pgEnum('commerce_vat_kind', ['standard', 'reduced'])
+
+/**
+ * The shop's own VAT rates over the dated defaults (`EU_VAT_RATES`, V1a, 16 November 2026): per country the shop ships
+ * to and kind (standard, main reduced), the rate in force instead of the default (null: the default), and one pending
+ * rate with the date it starts, applied from 00:00 that day in the site's time zone. No row: the default.
+ */
+export const commerceVatRates = pgTable('commerce_vat_rates', {
+  country: text('country').notNull(),
+  kind: vatKindEnum('kind').notNull(),
+  rate: numeric('rate', { precision: 4, scale: 1, mode: 'number' }),
+  pendingRate: numeric('pending_rate', { precision: 4, scale: 1, mode: 'number' }),
+  pendingFrom: date('pending_from', { mode: 'string' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: teamMemberReference('updated_by')
+}, t => [
+  primaryKey({ columns: [t.country, t.kind] }),
+  check('commerce_vat_rates_range_check', sql`(${t.rate} is null or ${t.rate} between 0 and 30) and (${t.pendingRate} is null or ${t.pendingRate} between 0 and 30)`),
+  check('commerce_vat_rates_pending_check', sql`(${t.pendingRate} is null) = (${t.pendingFrom} is null)`)
+])
