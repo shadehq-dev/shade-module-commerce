@@ -16,18 +16,35 @@ import {
   publishEntry,
   readPluginModel,
   refreshPluginSwitch,
-  setPluginEnabled,
+  runQueuedJobs,
+  setPluginEnabled as switchNow,
   TEST_DATABASE_URL,
   tables,
   testInstance,
   type TestInstance,
-  turnOffPlugin,
+  turnOffPlugin as turnOffNow,
   uninstallPlugin,
   updateEmailSettings,
   updatePaymentSettings
 } from '@shadestack/plugin-sdk/testing'
 import type { ServiceContext } from '@shadestack/plugin-sdk/server'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
+
+// The website plugin hears a switch on SHADE's worker, after it (SHADE decision 0051): these run its deliveries as the
+// worker would, so its redirects follow at once.
+const deliver = async (ctx: ServiceContext) => {
+  for (let round = 0; round < 5 && (await runQueuedJobs(ctx)).length; round++);
+}
+const setPluginEnabled: typeof switchNow = async (...args) => {
+  const info = await switchNow(...args)
+  await deliver(args[0])
+  return info
+}
+const turnOffPlugin: typeof turnOffNow = async (...args) => {
+  const impact = await turnOffNow(...args)
+  await deliver(args[0])
+  return impact
+}
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 

@@ -97,13 +97,13 @@ test('switching the shop off can send its product pages elsewhere', async ({ pag
   await expect(redirect).toHaveValue('/')
   await dialog.getByRole('button', { name: 'Switch off' }).click()
   await expect(page.getByTestId('plugin-commerce').getByText('Off, data kept', { exact: true })).toBeVisible()
-  const redirects = await (await page.request.get('/api/plugins/website/redirects?perPage=100')).json() as { items: { from: string, to: string, status: number, source: string }[] }
-  expect(redirects.items.find(item => item.from.endsWith(`/${slug}`))).toMatchObject({ to: '/', status: 302, source: 'plugin' })
+  // The website plugin hears the switch on SHADE's worker, just after it (SHADE decision 0051).
+  const redirects = async () => (await (await page.request.get('/api/plugins/website/redirects?perPage=100')).json() as { items: { from: string, to: string, status: number, source: string }[] }).items
+  await expect.poll(async () => (await redirects()).find(item => item.from.endsWith(`/${slug}`))).toMatchObject({ to: '/', status: 302, source: 'plugin' })
 
   // On again: the product page is back, the redirects are gone.
   expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
-  const after = await (await page.request.get('/api/plugins/website/redirects?perPage=100')).json() as { items: { from: string }[] }
-  expect(after.items.some(item => item.from.endsWith(`/${slug}`))).toBe(false)
+  await expect.poll(async () => (await redirects()).some(item => item.from.endsWith(`/${slug}`))).toBe(false)
 })
 
 test('its retention kinds are on the Settings screen, with their default periods', async ({ page }) => {
