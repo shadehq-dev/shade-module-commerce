@@ -9,7 +9,7 @@ import {
 import { commerceOrders, commerceStock } from '../server/commerce.sql.ts'
 
 /** Ann's (SHADE's site visitor's) shipped order, placed as a guest (site/my-orders.spec.ts). */
-export const ANNS_ORDER = { number: '2026-900001', email: 'ann@voorbeeld.test' }
+export const ANNS_ORDER = { id: '5b2e8c1a-7d3f-4a6b-9c0e-2f4a6b8c0d1e', number: '2026-900001', email: 'ann@voorbeeld.test' }
 
 const text = (value: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }] })
 
@@ -36,7 +36,7 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   await ctx.db.insert(tables.pluginCapabilities).values({ plugin: 'commerce', capability: 'users', state: 'active', params: {} })
     .onConflictDoUpdate({ target: [tables.pluginCapabilities.plugin, tables.pluginCapabilities.capability], set: { state: 'active', reason: null } })
   const placed = new Date(Date.now() - 7 * 86_400_000)
-  await ctx.db.insert(commerceOrders).values({ ...ANNS_ORDER, status: 'fulfilled', name: 'Ann de Vries', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' }, locale: 'nl', subtotalCents: 1250, shippingCents: 495, totalCents: 1745, createdAt: placed, paidAt: placed, expiresAt: placed })
+  await ctx.db.insert(commerceOrders).values({ ...ANNS_ORDER, status: 'fulfilled', carrier: 'PostNL', trackingNumber: '3SVBLD0000042', name: 'Ann de Vries', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' }, locale: 'nl', subtotalCents: 1250, shippingCents: 495, totalCents: 1745, createdAt: placed, paidAt: placed, expiresAt: placed })
 
   // Each product's page: its title, and Add to cart for it (its `product` bound to the product's slug).
   const template = await createEntry(ctx, 'website-pages', { data: {

@@ -34,3 +34,12 @@ test('signed out, the account page asks to sign in; signed in, it lists the visi
   await expect(page.getByText('Meld je aan om je bestellingen te zien.')).toBeHidden()
   await expectAccessible(page)
 })
+
+test('the order page of a shipped order shows its carrier, with the tracking number linked to the carrier\'s page (SH3)', async ({ page }) => {
+  await page.addInitScript(id => localStorage.setItem('shade.kept.order', JSON.stringify(id)), ANNS_ORDER.id)
+  await page.goto('/commerce-order-status')
+  const state = page.getByRole('status')
+  await expect(state).toContainText('Verzonden met PostNL, trackingnummer 3SVBLD0000042')
+  await expect(state.getByRole('link', { name: '3SVBLD0000042' })).toHaveAttribute('href', 'https://jouw.postnl.nl/track-and-trace/3SVBLD0000042-NL-1011AA')
+  await expectAccessible(page)
+})

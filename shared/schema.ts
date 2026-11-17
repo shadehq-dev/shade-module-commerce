@@ -104,6 +104,9 @@ export const Order = z.object({
   terms: GivenConsent.nullable(),
   /** Paid after its reservation lapsed while stock ran out: check before shipping. */
   oversold: z.boolean(),
+  /** What it was shipped with (SH3): both or neither; a known carrier's tracking page is `trackingOf` (shared/tracking.ts). */
+  carrier: z.string().nullable(),
+  trackingNumber: z.string().nullable(),
   lines: z.array(OrderLine),
   /** Its invoice once paid, and a credit invoice for each refund, oldest first (`GET /orders/:id/invoices/:invoice`). */
   invoices: z.array(z.object({ id: Id, number: z.string(), kind: z.enum(['invoice', 'credit']), totalCents: z.number().int(), createdAt: Timestamp })),
@@ -121,11 +124,28 @@ export const OrderListQuery = ListQuery.extend({
 })
 export type OrderListQuery = z.infer<typeof OrderListQuery>
 
+/**
+ * A carrier's name (SH3): PostNL, DHL, DPD, UPS and GLS get a tracking link (`KNOWN_CARRIERS`), any other is shown by
+ * name: letters, digits, spaces, dots, dashes, ampersands and apostrophes.
+ */
+export const Carrier = z.string().trim().min(2).max(40).regex(/^[\p{L}\p{N}][\p{L}\p{N} .&'-]*$/u, { message: 'Letters, digits, spaces, dots, dashes, ampersands and apostrophes only' })
+
+/** A tracking number (SH3), loosely: carriers' formats differ. Spaces are dropped; 4 to 40 letters, digits and dashes. */
+export const TrackingNumber = z.string().transform(value => value.replace(/\s+/g, '')).pipe(z.string().min(4).max(40).regex(/^[A-Za-z0-9-]+$/, { message: 'Letters, digits and dashes only' }))
+
+/** An order's carrier and tracking number (SH3), set together. */
+export const TrackingInput = z.object({ carrier: Carrier, trackingNumber: TrackingNumber })
+export type TrackingInput = z.infer<typeof TrackingInput>
+
 export const UpdateOrderStatusInput = z.object({
   /** Manual transitions only: paid → fulfilled, pending|paid → cancelled. Payment states come from the provider. */
   status: z.enum(['fulfilled', 'cancelled']),
-  note: z.string().trim().max(500).optional()
-})
+  note: z.string().trim().max(500).optional(),
+  /** What it is shipped with (SH3), when marking it shipped: both or neither. */
+  carrier: Carrier.optional(),
+  trackingNumber: TrackingNumber.optional()
+}).refine(input => (input.carrier === undefined) === (input.trackingNumber === undefined), { message: 'Give the carrier and the tracking number together', path: ['trackingNumber'] })
+  .refine(input => input.status === 'fulfilled' || input.carrier === undefined, { message: 'Only a shipped order has a tracking number', path: ['carrier'] })
 export type UpdateOrderStatusInput = z.infer<typeof UpdateOrderStatusInput>
 
 export const RefundInput = z.object({
@@ -258,8 +278,12 @@ export const ProductAnswer = z.object({
 /** What checking out a cart answers: the order and where to pay. */
 export const CartCheckoutAnswer = z.object({ order: z.string(), number: z.string(), pay: z.url() })
 
-/** An order's number and status, for the order page. */
-export const OrderStatusAnswer = z.object({ number: z.string(), status: z.string() })
+/** An order's number and status, for the order page, and once shipped with a tracking number its carrier, number and tracking page. */
+export const OrderStatusAnswer = z.object({
+  number: z.string(),
+  status: z.string(),
+  tracking: z.object({ carrier: z.string(), number: z.string(), url: z.url({ protocol: /^https$/ }).nullable() }).nullable()
+})
 
 /** What a signed-in visitor's `GET /my/orders` asks: the page's language, for the amounts. */
 export const MyOrdersQuery = z.object({ locale: z.string().max(10).optional() })

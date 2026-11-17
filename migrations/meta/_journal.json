@@ -15,6 +15,13 @@
       "when": 1794921101188,
       "tag": "0001_vat_category",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794923317480,
+      "tag": "0002_tracking",
+      "breakpoints": true
     }
   ]
 }

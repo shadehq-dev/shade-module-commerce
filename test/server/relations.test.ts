@@ -17,8 +17,8 @@ describe.skipIf(!TEST_DATABASE_URL)('relations loaded with depth', () => {
   let categoryId: string
 
   const admin = () => test.ctx('admin')
-  /** A data token (decision 0006) granted products only. */
-  const productsToken = () => test.ctx('admin', { extra: { actor: { ...admin().actor!, grants: { 'commerce-products': 'read' } } as NonNullable<ServiceContext['actor']> } })
+  /** A data token (decision 0006) that may read products only (its actions as core's `dataTokenActions` gives them). */
+  const productsToken = () => test.ctx('admin', { extra: { actor: { ...admin().actor!, token: { kind: 'data', actions: ['collections.commerce-products.read'] } } satisfies NonNullable<ServiceContext['actor']> } })
 
   beforeAll(async () => {
     test = await testInstance([commerce], { pluginsDir })

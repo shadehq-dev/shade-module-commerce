@@ -32,7 +32,8 @@ import {
   type PublishCheck,
   type ServiceContext
 } from '@shadestack/plugin-sdk/server'
-import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
+import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
+import { trackingOf, type Tracking } from '../shared/tracking.ts'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
 import { assertTransition, canMove, sourcesOf } from './order-transitions.ts'
@@ -118,6 +119,8 @@ async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent
     vat: row.vat,
     reverseCharge: row.reverseCharge,
     refundedCents: row.refundedCents,
+    carrier: row.carrier,
+    trackingNumber: row.trackingNumber,
     lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
     ...extra
   })
@@ -159,6 +162,8 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
     terms: row.terms ?? null,
     refundedCents: row.refundedCents,
     oversold: row.oversold,
+    carrier: row.carrier,
+    trackingNumber: row.trackingNumber,
     lines: lineRows.filter(line => line.orderId === row.id).map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
     invoices: invoices.get(row.id) ?? [],
     paymentId: row.paymentId,
@@ -337,11 +342,13 @@ async function assertFewUnpaid(ctx: ServiceContext, email: string, ipHash: strin
 }
 
 /** Number and status of an order, for the confirmation page. **Public**: the order id is an unguessable uuid. */
-export async function orderStatus(ctx: ServiceContext, id: string): Promise<{ number: string, status: OrderStatus }> {
+export async function orderStatus(ctx: ServiceContext, id: string): Promise<{ number: string, status: OrderStatus, tracking: Tracking | null }> {
   const key = normalizeUuid(id)
-  const [row] = key ? await ctx.db.select({ number: commerceOrders.number, status: commerceOrders.status }).from(commerceOrders).where(eq(commerceOrders.id, key)) : []
+  const [row] = key
+    ? await ctx.db.select({ number: commerceOrders.number, status: commerceOrders.status, carrier: commerceOrders.carrier, trackingNumber: commerceOrders.trackingNumber, shippingAddress: commerceOrders.shippingAddress }).from(commerceOrders).where(eq(commerceOrders.id, key))
+    : []
   if (!row) throw notFound('Order not found')
-  return row
+  return { number: row.number, status: row.status, tracking: trackingOf(row) }
 }
 
 /** The most orders a visitor's own list shows: the newest. */
@@ -535,18 +542,18 @@ export async function getOrder(ctx: ServiceContext, id: string): Promise<Order> 
  * Marks an order shipped (`fulfilled`) or cancels it. Permission `commerce.orders.manage`.
  * Allowed: paid → fulfilled; pending → cancelled (its stock is released, and its payment is cancelled at Mollie when
  * Mollie allows it). A paid order is cancelled by refunding it in full. Anything else: CONFLICT. Audited, with the
- * note. Marking it shipped emails the customer (decision 12).
+ * note. Marking it shipped emails the customer (decision 12), with the carrier and tracking number when given (SH3).
  */
 export async function updateOrderStatus(ctx: ServiceContext, id: string, input: z.input<typeof UpdateOrderStatusInput>, now = new Date()): Promise<Order> {
   assertCan(ctx.actor, 'commerce.orders.manage')
-  const { status, note } = parseInput(UpdateOrderStatusInput, input)
+  const { status, note, carrier, trackingNumber } = parseInput(UpdateOrderStatusInput, input)
   const updated = await inTransaction(ctx, async ({ db: tx }) => {
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, (await orderRow(tx, id)).id)).for('update')
     if (status === 'cancelled' && order!.status === 'paid') throw conflict('A paid order is cancelled by refunding it')
     assertTransition(order!.status, status)
     if (status === 'cancelled') await releaseReservations(tx, order!.id, now)
-    const [row] = await tx.update(commerceOrders).set({ status, updatedBy: teamMemberIdOf(ctx), ipHash: null }).where(and(eq(commerceOrders.id, order!.id), inArray(commerceOrders.status, sourcesOf(status)))).returning()
-    await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${note ? `: ${note}` : ''}` })
+    const [row] = await tx.update(commerceOrders).set({ status, ...(carrier ? { carrier, trackingNumber } : {}), updatedBy: teamMemberIdOf(ctx), ipHash: null }).where(and(eq(commerceOrders.id, order!.id), inArray(commerceOrders.status, sourcesOf(status)))).returning()
+    await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${carrier ? ` with ${carrier} ${trackingNumber}` : ''}${note ? `: ${note}` : ''}` })
     if (status === 'cancelled') await sendOrderEvent(ctx, tx, 'order.cancelled', row!)
     // The customer's "on its way" email, sent once this commits.
     if (status === 'fulfilled') await queueOrderEmail(ctx, tx, { kind: 'shipped', orderId: row!.id })
@@ -555,6 +562,26 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
   await orderChanged(ctx, updated.id)
   // So the customer can no longer pay it (where Mollie allows it; otherwise a late payment makes it paid again).
   if (status === 'cancelled' && updated.paymentId) await cancelPayment(ctx, updated.paymentId)
+  return toOrder(ctx, updated)
+}
+
+/**
+ * Sets or corrects what an order is shipped with (SH3): a carrier and its tracking number, for a paid order about to go
+ * out or a shipped one. Permission `commerce.orders.manage`; a carrier plugin calls it as its service (SH5). Audited.
+ * The customer's order page shows it; no email is sent (the shipped email carries it when it is set by then).
+ * Any other status: CONFLICT.
+ */
+export async function setOrderTracking(ctx: ServiceContext, id: string, input: z.input<typeof TrackingInput>): Promise<Order> {
+  assertCan(ctx.actor, 'commerce.orders.manage')
+  const { carrier, trackingNumber } = parseInput(TrackingInput, input)
+  const updated = await inTransaction(ctx, async ({ db: tx }) => {
+    const order = await orderRow(tx, id, { lock: true })
+    if (order.status !== 'paid' && order.status !== 'fulfilled') throw conflict('Only a paid or shipped order has a tracking number')
+    const [row] = await tx.update(commerceOrders).set({ carrier, trackingNumber, updatedBy: teamMemberIdOf(ctx) }).where(eq(commerceOrders.id, order.id)).returning()
+    await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} tracking: ${carrier} ${trackingNumber}` })
+    return row!
+  })
+  await orderChanged(ctx, updated.id)
   return toOrder(ctx, updated)
 }
 

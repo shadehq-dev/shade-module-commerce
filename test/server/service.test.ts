@@ -29,7 +29,7 @@ import {
   type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { checkout, getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, toShipCount, updateOrderStatus } from '../../server/service.ts'
+import { checkout, getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
@@ -144,7 +144,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     // A retry with the same key is the same order and payment.
     expect(await order([{ sku: 'MOK', quantity: 1 }], 'retry-me')).toEqual(result)
     expect(await test.db.select().from(commerceOrders)).toHaveLength(1)
-    expect(await orderStatus(ctx(null), result.orderId)).toEqual({ number: result.orderNumber, status: 'pending' })
+    expect(await orderStatus(ctx(null), result.orderId)).toEqual({ number: result.orderNumber, status: 'pending', tracking: null })
   })
 
   it('refuses unknown, unpublished and sold-out items without reserving anything', async () => {
@@ -364,6 +364,31 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     const pending = await order([{ sku: 'MOK', quantity: 1 }])
     expect((await updateOrderStatus(ctx('editor'), pending.orderId, { status: 'cancelled' })).status).toBe('cancelled')
     expect(await stock()).toMatchObject({ reserved: 0 })
+  })
+
+  it('ships with a carrier and tracking number, shown on the order page and in the email, and corrected after (SH3)', async () => {
+    const pending = await order([{ sku: 'MOK', quantity: 1 }])
+    await expect(setOrderTracking(ctx(), pending.orderId, { carrier: 'PostNL', trackingNumber: '3SABCD1234567' })).rejects.toMatchObject({ code: 'CONFLICT' })
+    const paid = await order([{ sku: 'POS-S', quantity: 1 }])
+    await report(paid.orderId, 'paid')
+    await deliver()
+    sent = []
+    await expect(updateOrderStatus(ctx(), paid.orderId, { status: 'fulfilled', carrier: 'PostNL' })).rejects.toMatchObject({ code: 'VALIDATION' })
+    const shipped = await updateOrderStatus(ctx('editor'), paid.orderId, { status: 'fulfilled', carrier: 'postnl', trackingNumber: '3S ABCD 1234567' })
+    expect(shipped).toMatchObject({ status: 'fulfilled', carrier: 'postnl', trackingNumber: '3SABCD1234567' })
+    await deliver()
+    expect(sent[0]!.text).toContain('Verzonden met PostNL, trackingnummer 3SABCD1234567.')
+    expect(sent[0]!.text).toContain('Volg je pakket: https://jouw.postnl.nl/track-and-trace/3SABCD1234567-NL-1011AB')
+    expect(await orderStatus(ctx(null), paid.orderId)).toEqual({ number: shipped.number, status: 'fulfilled', tracking: { carrier: 'PostNL', number: '3SABCD1234567', url: 'https://jouw.postnl.nl/track-and-trace/3SABCD1234567-NL-1011AB' } })
+
+    // Corrected after shipping, to a carrier the shop does not link to: shown by name, no link, no second email.
+    sent = []
+    await expect(setOrderTracking(ctx('ai'), paid.orderId, { carrier: 'Fietskoerier', trackingNumber: 'FK-0042' })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(setOrderTracking(ctx(), paid.orderId, { carrier: 'Fietskoerier', trackingNumber: '<b>1</b>' })).rejects.toMatchObject({ code: 'VALIDATION' })
+    expect(await setOrderTracking(ctx(), paid.orderId, { carrier: 'Fietskoerier', trackingNumber: 'FK-0042' })).toMatchObject({ carrier: 'Fietskoerier', trackingNumber: 'FK-0042' })
+    await deliver()
+    expect(sent).toEqual([])
+    expect((await orderStatus(ctx(null), paid.orderId)).tracking).toEqual({ carrier: 'Fietskoerier', number: 'FK-0042', url: null })
   })
 
   it('gives its roles exactly their actions: only the shop manager refunds; the order handler and stock clerk do not (plugin roles)', async () => {

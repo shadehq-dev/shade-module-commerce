@@ -16,7 +16,7 @@ import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations }
  *   quantities to change, the delivery details and `POST /cart/checkout` (idempotent), then the payment page; the
  *   order's id is kept for the order page.
  * - Order status: the kept order's status (`GET /order-status`), checked again every few seconds while the payment is
- *   being processed.
+ *   being processed; once shipped with a tracking number, the carrier and the number, linked to a known carrier's page.
  * - My orders: for the account page, a signed-in visitor's own orders (`GET /my/orders`, those placed with their
  *   account's address), newest first, with their status and total. Anyone else is asked to sign in.
  */
@@ -376,6 +376,19 @@ const orderStatus = {
               show('order-paid-text', path('props', 'paid')),
               words('order-number-label', { en: ' Order number: ', nl: ' Bestelnummer: ' }),
               show('order-number', binary('??', path('state', 'status', 'number'), lit('')))
+            ]),
+            // Shipped with a tracking number (SH3): the carrier and number, the number linking to a known carrier's
+            // tracking page (an https address the shop builds, never one typed in).
+            when('order-tracking', not(call('isEmpty', path('state', 'status', 'tracking', 'number'))), [
+              words('order-tracking-label', { en: ' Sent with ', nl: ' Verzonden met ' }),
+              show('order-tracking-carrier', binary('??', path('state', 'status', 'tracking', 'carrier'), lit(''))),
+              words('order-tracking-number-label', { en: ', tracking number ', nl: ', trackingnummer ' }),
+              {
+                ...when('order-tracking-link-if', not(call('isEmpty', path('state', 'status', 'tracking', 'url'))), [
+                  el('order-tracking-link', 'a', [show('order-tracking-link-text', binary('??', path('state', 'status', 'tracking', 'number'), lit('')))], { href: bound(path('state', 'status', 'tracking', 'url')) })
+                ]),
+                else: [show('order-tracking-plain', binary('??', path('state', 'status', 'tracking', 'number'), lit('')))]
+              } as TreeNode
             ]),
             when('order-pending', binary('==', path('state', 'status', 'status'), lit('pending')), [show('order-pending-text', path('props', 'pending'))]),
             when('order-failed', binary('||', binary('==', path('state', 'status', 'status'), lit('failed')), binary('||', binary('==', path('state', 'status', 'status'), lit('expired')), binary('==', path('state', 'status', 'status'), lit('cancelled')))), [show('order-failed-text', path('props', 'failed'))])

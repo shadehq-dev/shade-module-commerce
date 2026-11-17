@@ -114,7 +114,7 @@ test('its retention kinds are on the Settings screen, with their default periods
 })
 
 /** An order as the list answers it, to show the order screen's buttons without placing a real one. */
-const order = (status: 'pending' | 'paid', oversold: boolean) => ({
+const order = (status: 'pending' | 'paid' | 'fulfilled', oversold: boolean, tracking: { carrier: string, trackingNumber: string } | null = null) => ({
   id: '3f1c2b9e-5a4d-4e6f-8a7b-1c2d3e4f5a6b',
   number: '2026-000001',
   status,
@@ -134,12 +134,14 @@ const order = (status: 'pending' | 'paid', oversold: boolean) => ({
   refundedCents: 0,
   terms: null,
   oversold,
+  carrier: tracking?.carrier ?? null,
+  trackingNumber: tracking?.trackingNumber ?? null,
   lines: [],
   invoices: [],
   paymentId: null,
   providerPaymentId: null,
   createdAt: '2026-11-01T10:00:00.000Z',
-  paidAt: status === 'paid' ? '2026-11-01T10:05:00.000Z' : null
+  paidAt: status === 'pending' ? null : '2026-11-01T10:05:00.000Z'
 })
 
 /** The shop needs payments and email before it can be switched on (a made-up Mollie test key: nothing calls Mollie). */
@@ -188,6 +190,33 @@ test('cancelling an order, and shipping one paid after its stock ran out, ask fi
   await page.getByRole('button', { name: 'Mark shipped' }).click()
   await page.getByRole('dialog', { name: 'Mark order 2026-000001 shipped?' }).getByRole('button', { name: 'Mark shipped' }).click()
   await expect.poll(() => changes).toEqual(['cancelled', 'fulfilled'])
+})
+
+test('an order is shipped with its carrier and tracking number, linked to the carrier\'s page, and corrected after (SH3)', async ({ page }) => {
+  await switchShopOn(page)
+  let shown = order('paid', false)
+  const sent: { url: string, method: string, body: unknown }[] = []
+  await page.route('**/api/plugins/commerce/orders?*', route => route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } }))
+  await page.route(/\/api\/plugins\/commerce\/orders\/[^/]+\/(status|tracking)$/, async (route) => {
+    sent.push({ url: route.request().url().replace(/.*\/orders\/[^/]+/, ''), method: route.request().method(), body: route.request().postDataJSON() })
+    await route.fulfill({ json: shown })
+  })
+  await page.goto('/plugins/commerce/orders')
+  await page.getByRole('cell', { name: '2026-000001' }).click()
+  const shipment = page.getByTestId('commerce-shipment')
+  await shipment.getByLabel('Carrier').fill('PostNL')
+  await shipment.getByLabel('Tracking number').fill('3SABCD1234567')
+  await page.getByRole('button', { name: 'Mark shipped' }).click()
+  await expect.poll(() => sent).toEqual([{ url: '/status', method: 'PATCH', body: { status: 'fulfilled', carrier: 'PostNL', trackingNumber: '3SABCD1234567' } }])
+
+  shown = order('fulfilled', false, { carrier: 'PostNL', trackingNumber: '3SABCD1234567' })
+  await page.reload()
+  await page.getByRole('cell', { name: '2026-000001' }).click()
+  await expect(page.getByTestId('commerce-tracking').getByRole('link', { name: '3SABCD1234567' })).toHaveAttribute('href', 'https://jouw.postnl.nl/track-and-trace/3SABCD1234567-NL-1011AB')
+  await expect(page.getByRole('button', { name: 'Mark shipped' })).toHaveCount(0)
+  await page.getByTestId('commerce-shipment').getByLabel('Tracking number').fill('3SABCD7654321')
+  await page.getByRole('button', { name: 'Save tracking' }).click()
+  await expect.poll(() => sent.at(-1)).toEqual({ url: '/tracking', method: 'PUT', body: { carrier: 'PostNL', trackingNumber: '3SABCD7654321' } })
 })
 
 test('the VAT rates section sets a rate of the shop\'s own, from now or from a date, and back to the default', async ({ page }) => {

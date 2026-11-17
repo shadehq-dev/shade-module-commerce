@@ -4,10 +4,11 @@ import '../shared/actions'
 import { isEuCountry } from '../shared/countries'
 import { formatMoney, formatVatRate } from '../shared/format'
 import type { Order, OrderStatus } from '../shared/schema'
+import { KNOWN_CARRIERS, trackingOf } from '../shared/tracking'
 
 /**
  * The shop's orders, at /plugins/commerce/orders: a list (status, search), an order's details with its actions
- * (mark shipped, cancel an unpaid one, refund), and a Stock tab to set how many of each tracked SKU are in stock.
+ * (mark shipped with its carrier and tracking number, cancel an unpaid one, refund), and a Stock tab to set how many of each tracked SKU are in stock.
  */
 const UBadge = resolveComponent('UBadge')
 const UButton = resolveComponent('UButton')
@@ -32,6 +33,15 @@ const selectedId = ref<string | null>(null)
 const selected = computed(() => data.value.items.find(order => order.id === selectedId.value) ?? null)
 const refundAmount = ref<number | undefined>()
 const refundReason = ref('')
+/** What the order is shipped with (SH3): a known carrier offered by name, any other typed. Filled from the order opened. */
+const carrier = ref('')
+const trackingNumber = ref('')
+watch(selectedId, () => {
+  carrier.value = selected.value?.carrier ?? ''
+  trackingNumber.value = selected.value?.trackingNumber ?? ''
+})
+/** Both, or neither: the service refuses one without the other. */
+const trackingBody = () => carrier.value.trim() || trackingNumber.value.trim() ? { carrier: carrier.value, trackingNumber: trackingNumber.value } : {}
 const busy = ref(false)
 
 const statusColor: Record<OrderStatus, 'neutral' | 'success' | 'error' | 'warning' | 'info'> = {
@@ -96,9 +106,14 @@ async function setStatus(order: Order, next: 'fulfilled' | 'cancelled') {
     if (!ok) return
   }
   await act(
-    () => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/status` as string, { method: 'PATCH', body: { status: next } }),
+    () => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/status` as string, { method: 'PATCH', body: { status: next, ...(next === 'fulfilled' ? trackingBody() : {}) } }),
     t(next === 'fulfilled' ? 'commerce.orders.shippedDone' : 'commerce.orders.cancelledDone')
   )
+}
+
+/** Sets or corrects the carrier and tracking number of a shipped order (SH3); the customer's order page shows them. */
+async function saveTracking(order: Order) {
+  await act(() => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/tracking` as string, { method: 'PUT', body: trackingBody() }), t('commerce.orders.trackingSaved'))
 }
 
 async function refund(order: Order) {
@@ -260,6 +275,16 @@ async function reloadStock() {
                 </dt>
                 <dd>{{ dateTime(selected.paidAt) }}</dd>
               </template>
+              <template v-if="trackingOf(selected)">
+                <dt class="text-muted">
+                  {{ t('commerce.orders.tracking') }}
+                </dt>
+                <dd data-testid="commerce-tracking">
+                  {{ trackingOf(selected)!.carrier }} ·
+                  <a v-if="trackingOf(selected)!.url" :href="trackingOf(selected)!.url!" class="font-mono text-primary" target="_blank" rel="noopener noreferrer">{{ trackingOf(selected)!.number }}</a>
+                  <span v-else class="font-mono">{{ trackingOf(selected)!.number }}</span>
+                </dd>
+              </template>
               <template v-if="selected.providerPaymentId">
                 <dt class="text-muted">
                   {{ t('commerce.orders.payment') }}
@@ -333,6 +358,27 @@ async function reloadStock() {
                 </li>
               </ul>
             </section>
+            <!-- What it is shipped with (SH3): given when marking it shipped, or set and corrected after. -->
+            <div v-if="['paid', 'fulfilled'].includes(selected.status) && can('commerce.orders.manage')" class="flex flex-wrap items-end gap-2" data-testid="commerce-shipment">
+              <UFormField :label="t('commerce.orders.carrier')">
+                <UInput v-model="carrier" list="commerce-carriers" :maxlength="40" class="w-36" />
+                <datalist id="commerce-carriers">
+                  <option v-for="known in KNOWN_CARRIERS" :key="known.name" :value="known.name" />
+                </datalist>
+              </UFormField>
+              <UFormField :label="t('commerce.orders.trackingNumber')">
+                <UInput v-model="trackingNumber" :maxlength="60" class="w-56 font-mono" />
+              </UFormField>
+              <UButton
+                v-if="selected.status === 'fulfilled'"
+                :label="t('commerce.orders.saveTracking')"
+                color="neutral"
+                variant="outline"
+                :disabled="!carrier.trim() || !trackingNumber.trim()"
+                :loading="busy"
+                @click="saveTracking(selected)"
+              />
+            </div>
             <div v-if="can('commerce.orders.manage') || can('commerce.orders.refund')" class="flex flex-wrap gap-2">
               <UButton
                 v-if="selected.status === 'paid' && can('commerce.orders.manage')"

@@ -1,8 +1,8 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, UpdateOrderStatusInput, VatRateChange } from '../shared/schema.ts'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput, VatRateChange } from '../shared/schema.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart.ts'
 import { invoiceFile } from './invoices.ts'
-import { getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, toShipCount, updateOrderStatus } from './service.ts'
+import { getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, setOrderTracking, toShipCount, updateOrderStatus } from './service.ts'
 import { listStock, setStock } from './stock.ts'
 import { listVatRates, setVatRate } from './vat-rates.ts'
 
@@ -98,6 +98,12 @@ export const routes: PluginRoute[] = [
     method: 'PATCH',
     path: '/orders/:id/status',
     handler: (ctx, request) => updateOrderStatus(ctx, request.params.id ?? '', parseInput(UpdateOrderStatusInput, request.body))
+  },
+  {
+    // What it is shipped with (SH3): the team after shipping, or a carrier plugin as its service (SH5).
+    method: 'PUT',
+    path: '/orders/:id/tracking',
+    handler: (ctx, request) => setOrderTracking(ctx, request.params.id ?? '', parseInput(TrackingInput, request.body))
   },
   {
     method: 'POST',

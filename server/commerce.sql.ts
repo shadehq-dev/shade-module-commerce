@@ -40,6 +40,9 @@ export const commerceOrders = pgTable('commerce_orders', {
   paymentId: uuid('payment_id').unique(),
   /** Paid after the reservation had lapsed and stock ran out: someone must decide (never refunded silently). */
   oversold: boolean('oversold').notNull().default(false),
+  /** What it was shipped with (SH3), set by the team or a carrier plugin: a carrier's name and its tracking number, both or neither. */
+  carrier: text('carrier'),
+  trackingNumber: text('tracking_number'),
   /**
    * Keyed hash of the IP the checkout came from (never the IP itself): at most three unpaid orders per IP (security review
    * S2). Only while the order is pending: every status write that ends it sets it to null.
@@ -60,7 +63,8 @@ export const commerceOrders = pgTable('commerce_orders', {
   index('commerce_orders_email_idx').on(sql`lower(trim(${t.email}))`),
   check('commerce_orders_amounts_check', sql`${t.totalCents} = ${t.subtotalCents} + ${t.shippingCents} and ${t.refundedCents} <= ${t.totalCents}`),
   // A paid order says when it was paid, whichever status it came from (the state machines audit, S2).
-  check('commerce_orders_paid_check', sql`${t.status} <> 'paid' or ${t.paidAt} is not null`)
+  check('commerce_orders_paid_check', sql`${t.status} <> 'paid' or ${t.paidAt} is not null`),
+  check('commerce_orders_tracking_check', sql`(${t.carrier} is null) = (${t.trackingNumber} is null)`)
 ])
 
 export const commerceOrderLines = pgTable('commerce_order_lines', {

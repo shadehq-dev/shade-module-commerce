@@ -77,7 +77,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   versions' variants. `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
   `queue` capability's `emails` queue: 6 retries a minute apart, doubling); `server/order-emails.ts` queues one
   (`queueOrderEmail`, ids only) in the order change's transaction: paid (customer, with the invoice; shop), refunded
-  (with the credit invoice) and shipped. `onPaymentStatus` also records a refund the payment holds and the order does
+  (with the credit invoice) and shipped (with the carrier and tracking number; `shared/tracking.ts` holds the known
+  carriers and their https tracking pages). `onPaymentStatus` also records a refund the payment holds and the order does
   not (made in Mollie's dashboard; core passes the payment on again when its refunded amount grows), through the same
   `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings. `server/vat-rates.ts` —
   `vatRatesAt` (the rates in force at a moment, which the cart and checkout charge), `listVatRates` and `setVatRate`
@@ -138,11 +139,12 @@ API routes (`server/routes.ts`):
 | `POST /api/v1/user/commerce/cart/add`, `/cart/set` (`{ cart, sku, quantity }`) | public, 60 and 120/min/IP | A new cart or the same: `{ id, count }` |
 | `POST /api/v1/user/commerce/cart/checkout` | public, idempotent, 10/min/IP, at most 3 unpaid orders per email address and per IP (CONFLICT `commerce.errors.tooManyUnpaid`) | A cart and its form to an order: `{ order, number, pay }` |
 | `GET /api/v1/user/commerce/product?slug&locale` | public, 240/min/IP | A product's variants with prices and whether they can be bought (`ProductAnswer`) |
-| `GET /api/v1/user/commerce/order-status?order` | public, 60/min/IP | Number and status, the order in the address; realtime on `order:<id>`, told after each change of the order's status (`sendRealtimeUpdate`) |
+| `GET /api/v1/user/commerce/order-status?order` | public, 60/min/IP | Number, status and `tracking` (carrier, number, a known carrier's https page or null; SH3), the order in the address; realtime on `order:<id>`, told after each change of the order's status (`sendRealtimeUpdate`) |
 | `GET /api/v1/user/commerce/my/orders?locale` | visitor (the optional `users` capability on) | `myOrders` → `{ orders }`: the account's own orders, newest first, each with its number, `placed`, `status` and `total` in the page's language |
 | `GET /api/plugins/commerce/orders` | session | List (page, perPage, search, status) |
 | `GET /api/plugins/commerce/orders/:id` | session | One order |
-| `PATCH /api/plugins/commerce/orders/:id/status` | session | Shipped or cancelled, optional note |
+| `PATCH /api/plugins/commerce/orders/:id/status` | session | Shipped or cancelled, optional note; shipped may carry `carrier` and `trackingNumber` (both or neither) |
+| `PUT /api/plugins/commerce/orders/:id/tracking` | session or service, `commerce.orders.manage` | Set or correct the carrier and tracking number of a paid or shipped order (SH3; how a carrier plugin sets them) |
 | `POST /api/plugins/commerce/orders/:id/refund` | session | Refund (amount, reason); makes its credit invoice |
 | `GET /api/plugins/commerce/orders/:id/invoices/:invoice` | session, `commerce.orders.read` | The invoice or credit invoice as a PDF to download |
 | `GET /api/plugins/commerce/orders/to-ship-count` | session | Paid orders not shipped yet: the sidebar badge |
@@ -211,7 +213,8 @@ Webhooks.
   order page shows paid and the cart id is cleared; the order and stock in the admin API. "The cart adds the weight
   surcharge …": two large posters (2 kg each) ship for € 4,95, three for € 7,95; removed, the cart is empty.
 - `plugins/commerce/e2e/site/my-orders.spec.ts`, on `/account` (the website plugin's site seed puts My orders there):
-  signed out it asks to sign in; Ann, signed in, sees her shipped order from the seed (placed as a guest), axe.
+  signed out it asks to sign in; Ann, signed in, sees her shipped order from the seed (placed as a guest), axe. Her
+  order's page shows its PostNL tracking number linked to PostNL's tracking page, axe.
 - The browser tests run against SHADE's test instance with commerce installed as a package (`pnpm test:e2e`,
   `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins/sdk-and-tooling#its-browser-tests)).
 

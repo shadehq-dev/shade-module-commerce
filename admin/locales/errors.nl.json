@@ -24,5 +24,10 @@
   "Not a date": "Geen geldige datum",
   "Nothing to change": "Er is niets te wijzigen",
   "Start after today; a rate from today is set without a date": "Kies een datum na vandaag; een tarief vanaf vandaag stel je in zonder datum",
-  "Not an EU country": "Geen EU-land"
+  "Not an EU country": "Geen EU-land",
+  "Letters, digits, spaces, dots, dashes, ampersands and apostrophes only": "Alleen letters, cijfers, spaties, punten, streepjes, ampersands en apostrofs",
+  "Letters, digits and dashes only": "Alleen letters, cijfers en streepjes",
+  "Give the carrier and the tracking number together": "Vul de vervoerder en het trackingnummer allebei in",
+  "Only a shipped order has a tracking number": "Alleen een verzonden bestelling heeft een trackingnummer",
+  "Only a paid or shipped order has a tracking number": "Alleen een betaalde of verzonden bestelling heeft een trackingnummer"
 }

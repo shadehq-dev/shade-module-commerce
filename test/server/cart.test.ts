@@ -147,7 +147,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       await expect(checkoutCart(ctx(null), { ...form, website: 'spam.example' }, { idempotencyKey: 'bot', ip: null })).rejects.toMatchObject({ code: 'VALIDATION' })
       const placed = await checkoutCart(ctx(null), form, { idempotencyKey: 'cart-1', ip: null })
       expect(CartCheckoutAnswer.safeParse(placed).success).toBe(true)
-      expect(await orderStatus(ctx(null), placed.order)).toEqual({ number: placed.number, status: 'pending' })
+      expect(await orderStatus(ctx(null), placed.order)).toEqual({ number: placed.number, status: 'pending', tracking: null })
       const [row] = await test.db.select().from(commerceOrders)
       expect(row).toMatchObject({ name: 'Ann de Vries', totalCents: 1250 + 495 })
       expect(await test.db.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])

@@ -50,7 +50,12 @@
       "export": "Export outside the EU to {country}: 0% VAT",
       "invoices": "Invoices",
       "invoice": "Invoice {number}",
-      "creditInvoice": "Credit invoice {number}"
+      "creditInvoice": "Credit invoice {number}",
+      "tracking": "Tracking",
+      "carrier": "Carrier",
+      "trackingNumber": "Tracking number",
+      "saveTracking": "Save tracking",
+      "trackingSaved": "Tracking saved"
     },
     "stock": {
       "intro": "How many of each product are in stock. Only products with “Track stock” on a variant are listed; reserved units are held for orders being paid.",

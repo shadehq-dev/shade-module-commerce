@@ -50,7 +50,12 @@
       "export": "Export buiten de EU naar {country}: 0% btw",
       "invoices": "Facturen",
       "invoice": "Factuur {number}",
-      "creditInvoice": "Creditfactuur {number}"
+      "creditInvoice": "Creditfactuur {number}",
+      "tracking": "Track-and-trace",
+      "carrier": "Vervoerder",
+      "trackingNumber": "Trackingnummer",
+      "saveTracking": "Tracking opslaan",
+      "trackingSaved": "Tracking opgeslagen"
     },
     "stock": {
       "intro": "Hoeveel er van elk product op voorraad is. Alleen producten met „Voorraad bijhouden” bij een variant staan hier; gereserveerde stuks zijn voor bestellingen die worden betaald.",

@@ -2,6 +2,7 @@ import { readSiteSettings, sendEmail, sendEmailInLanguages, type PluginJob, type
 import { formatMoney, formatVatRate } from '../shared/format.ts'
 import { isEuCountry } from '../shared/countries.ts'
 import type { Order } from '../shared/schema.ts'
+import { trackingOf } from '../shared/tracking.ts'
 import { invoiceAttachment, issuedInvoiceOf, type IssuedInvoice } from './invoices.ts'
 import { ORDER_EMAIL_JOB, type OrderEmail } from './order-emails.ts'
 import { orderForEmail } from './service.ts'
@@ -97,9 +98,13 @@ export async function notifyRefunded(ctx: ServiceContext, order: Order, orderLoc
   })
 }
 
-/** The customer's "on its way" email when the business marks the order shipped (decision 12). Throws when it cannot be sent. */
+/**
+ * The customer's "on its way" email when the business marks the order shipped (decision 12), with the carrier, tracking
+ * number and a known carrier's tracking page (SH3). Plain text, so nothing in it is markup. Throws when it cannot be sent.
+ */
 export async function notifyShipped(ctx: ServiceContext, order: Order, orderLocale: string | null): Promise<void> {
   const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
+  const tracking = trackingOf(order)
   const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
   const locale = dutch ? 'nl-NL' : 'en-GB'
   await sendEmail(ctx, {
@@ -114,6 +119,13 @@ export async function notifyShipped(ctx: ServiceContext, order: Order, orderLoca
       ...(order.shippingAddress.line2 ? [order.shippingAddress.line2] : []),
       `${order.shippingAddress.postalCode} ${order.shippingAddress.city}`,
       '',
+      ...(tracking
+        ? [
+            dutch ? `Verzonden met ${tracking.carrier}, trackingnummer ${tracking.number}.` : `Sent with ${tracking.carrier}, tracking number ${tracking.number}.`,
+            ...(tracking.url ? [dutch ? `Volg je pakket: ${tracking.url}` : `Track your parcel: ${tracking.url}`] : []),
+            ''
+          ]
+        : []),
       ...order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(line.totalCents, locale)}`),
       '',
       dutch ? `Groet, ${site.siteName}` : `Kind regards, ${site.siteName}`
