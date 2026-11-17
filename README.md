@@ -54,8 +54,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 
 - Paths are from this repository's root.
 - Collections' tables: `server/collections.generated.sql.ts` (`pnpm collections`), created by its own migration
-  (`0000_commerce.sql`, with its other tables; `0004_collections_published_version_check.sql`: a published product or
-  category always has its published version, SHADE's `publishedVersionCheck`); its code queries them from there.
+  (`0000_commerce.sql`, with its other tables, one baseline since 17 November 2026; a published product or category
+  always has its published version, SHADE's `publishedVersionCheck`); its code queries them from there.
 - Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/plugin.test.ts`
   (`checkPluginTexts`).
 - Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
@@ -88,8 +88,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Tables (`server/commerce.sql.ts`, migration `migrations/0000_commerce.sql`; VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
   `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`, and
-  `commerce_vat_rates` (the shop's own rate per country and kind, and one pending rate with its start date;
-  `migrations/0007_vat_rates.sql`). Database checks keep
+  `commerce_vat_rates` (the shop's own rate per country and kind, and one pending rate with its start date). Database checks keep
   totals consistent (total = subtotal + shipping, refunded ≤ total, line total = unit × quantity, 0 ≤ reserved ≤ on
   hand). Products and categories are generated collection tables.
 - A reservation is open (`consumed_at` and `released_at` both empty), consumed (paid), released (failed, expired or
@@ -98,7 +97,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   and was taken again. No check orders the two times: they come from different containers' clocks.
 - The cart on the server (the shop's starter components): `server/cart.ts` (`changeCart`, which reads and writes the
   cart under its row lock so two adds at once keep both lines, `viewCart`,
-  `productForCart`, `checkoutCart`), the table `commerce_carts` (migration `0001_carts.sql`; lines by SKU and quantity,
+  `productForCart`, `checkoutCart`), the table `commerce_carts` (lines by SKU and quantity,
   no prices, no personal data), retention `carts` (30 days after the last change); `shared/schema.ts`'s
   `CartChangeInput`, `CartViewQuery`, `CartCheckoutInput` (flat fields, `fullName`, a ticked `consent` as the terms;
   `CartAnswer.termsText` is the setting `termsTexts` in the page's language, `textFor` in `server/settings.ts`)
@@ -115,15 +114,14 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   point 24) and every 30 seconds in case it missed one.
 - Invoices: `server/invoices.ts` (`issueInvoice` in the payment's transaction, `issueCredit`
   in the refund's, `invoiceFile` for the team, `invoicesOf`), tables `commerce_invoices` (number, kind, order, the
-  invoice a credit names, amounts, file key) and `commerce_invoice_numbers` (the last number per year), migration
-  `0002_invoices`. The PDF is made by `server/pdf.ts`, a small writer of the shop's own (A4, standard Helvetica,
+  invoice a credit names, amounts, file key) and `commerce_invoice_numbers` (the last number per year). The PDF is made by `server/pdf.ts`, a small writer of the shop's own (A4, standard Helvetica,
   WinAnsi, text, lines and boxes; no dependency), and kept in the shop's private files (`files` capability, retention
   `orders`; Private files). The customer's paid email and refund email attach it
   (`invoiceAttachment`). Settings `invoiceSeller`, `kvkNumber`, `sellerVatNumber`; personal data source `files`.
 - Unpaid orders (security review S2): `checkout` refuses a fourth pending order whose hold still runs for one email
   address (trimmed, small letters) or one IP (`MAX_UNPAID_ORDERS`, `assertFewUnpaid`), under the plugin's locks
   (`lockKey`, `unpaid:email:…` and `unpaid:ip:…`, taken in order before the stock rows) so two checkouts at once
-  take turns. `commerce_orders.ip_hash` (migration `0005_unpaid_cap`) keeps the keyed hash of the IP (the vault's
+  take turns. `commerce_orders.ip_hash` keeps the keyed hash of the IP (the vault's
   `hash`), never the IP, only while the order is pending: every status write that ends it (paid, failed, expired,
   cancelled) sets it to null in the same statement. It is in the person's data. The hold (`reservationMinutes`) is 10 minutes by default.
 - Admin: `admin/OrdersPage.vue`, `admin/locales/{en,nl}.json`.

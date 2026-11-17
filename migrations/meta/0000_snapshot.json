@@ -1,9 +1,227 @@
 {
-  "id": "ce3e9dcf-9d0b-4f35-a680-2261c07b5cce",
+  "id": "15e13154-9a36-4e36-af66-bab6214e6a8a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.commerce_carts": {
+      "name": "commerce_carts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "lines": {
+          "name": "lines",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "commerce_carts_updated_idx": {
+          "name": "commerce_carts_updated_idx",
+          "columns": [
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.commerce_invoice_numbers": {
+      "name": "commerce_invoice_numbers",
+      "schema": "",
+      "columns": {
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "last": {
+          "name": "last",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.commerce_invoices": {
+      "name": "commerce_invoices",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "number": {
+          "name": "number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "commerce_invoice_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "credits": {
+          "name": "credits",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "total_cents": {
+          "name": "total_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vat_cents": {
+          "name": "vat_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_key": {
+          "name": "file_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "commerce_invoices_order_idx": {
+          "name": "commerce_invoices_order_idx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commerce_invoices_one_invoice_idx": {
+          "name": "commerce_invoices_one_invoice_idx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"commerce_invoices\".\"kind\" = 'invoice'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "commerce_invoices_order_id_commerce_orders_id_fk": {
+          "name": "commerce_invoices_order_id_commerce_orders_id_fk",
+          "tableFrom": "commerce_invoices",
+          "tableTo": "commerce_orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "commerce_invoices_number_unique": {
+          "name": "commerce_invoices_number_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "commerce_invoices_credits_check": {
+          "name": "commerce_invoices_credits_check",
+          "value": "(\"commerce_invoices\".\"kind\" = 'credit') = (\"commerce_invoices\".\"credits\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.commerce_order_lines": {
       "name": "commerce_order_lines",
       "schema": "",
@@ -287,6 +505,12 @@
           "notNull": true,
           "default": false
         },
+        "ip_hash": {
+          "name": "ip_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "idempotency_key": {
           "name": "idempotency_key",
           "type": "text",
@@ -361,9 +585,9 @@
           "name": "commerce_orders_email_idx",
           "columns": [
             {
-              "expression": "email",
-              "isExpression": false,
+              "expression": "lower(trim(\"email\"))",
               "asc": true,
+              "isExpression": true,
               "nulls": "last"
             }
           ],
@@ -417,6 +641,10 @@
         "commerce_orders_amounts_check": {
           "name": "commerce_orders_amounts_check",
           "value": "\"commerce_orders\".\"total_cents\" = \"commerce_orders\".\"subtotal_cents\" + \"commerce_orders\".\"shipping_cents\" and \"commerce_orders\".\"refunded_cents\" <= \"commerce_orders\".\"total_cents\""
+        },
+        "commerce_orders_paid_check": {
+          "name": "commerce_orders_paid_check",
+          "value": "\"commerce_orders\".\"status\" <> 'paid' or \"commerce_orders\".\"paid_at\" is not null"
         }
       },
       "isRLSEnabled": false
@@ -549,6 +777,94 @@
         "commerce_stock_check": {
           "name": "commerce_stock_check",
           "value": "\"commerce_stock\".\"on_hand\" >= 0 and \"commerce_stock\".\"reserved\" >= 0 and \"commerce_stock\".\"reserved\" <= \"commerce_stock\".\"on_hand\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.commerce_vat_rates": {
+      "name": "commerce_vat_rates",
+      "schema": "",
+      "columns": {
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "commerce_vat_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate": {
+          "name": "rate",
+          "type": "numeric(4, 1)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pending_rate": {
+          "name": "pending_rate",
+          "type": "numeric(4, 1)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pending_from": {
+          "name": "pending_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "commerce_vat_rates_updated_by_team_members_id_fk": {
+          "name": "commerce_vat_rates_updated_by_team_members_id_fk",
+          "tableFrom": "commerce_vat_rates",
+          "tableTo": "team_members",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "commerce_vat_rates_country_kind_pk": {
+          "name": "commerce_vat_rates_country_kind_pk",
+          "columns": [
+            "country",
+            "kind"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "commerce_vat_rates_range_check": {
+          "name": "commerce_vat_rates_range_check",
+          "value": "(\"commerce_vat_rates\".\"rate\" is null or \"commerce_vat_rates\".\"rate\" between 0 and 30) and (\"commerce_vat_rates\".\"pending_rate\" is null or \"commerce_vat_rates\".\"pending_rate\" between 0 and 30)"
+        },
+        "commerce_vat_rates_pending_check": {
+          "name": "commerce_vat_rates_pending_check",
+          "value": "(\"commerce_vat_rates\".\"pending_rate\" is null) = (\"commerce_vat_rates\".\"pending_from\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -751,7 +1067,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "commerce_categories_published_version": {
+          "name": "commerce_categories_published_version",
+          "value": "\"commerce_categories\".\"status\" <> 'published' or \"commerce_categories\".\"published_version_id\" is not null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.commerce_categories_locales": {
@@ -1310,6 +1631,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "commerce_products_published_version": {
+          "name": "commerce_products_published_version",
+          "value": "\"commerce_products\".\"status\" <> 'published' or \"commerce_products\".\"published_version_id\" is not null"
+        },
         "commerce_products_vat_rate_check": {
           "name": "commerce_products_vat_rate_check",
           "value": "\"commerce_products\".\"vat_rate\" in ('21', '9', '0')"
@@ -2217,6 +2542,14 @@
     }
   },
   "enums": {
+    "public.commerce_invoice_kind": {
+      "name": "commerce_invoice_kind",
+      "schema": "public",
+      "values": [
+        "invoice",
+        "credit"
+      ]
+    },
     "public.commerce_order_status": {
       "name": "commerce_order_status",
       "schema": "public",
@@ -2228,6 +2561,14 @@
         "fulfilled",
         "cancelled",
         "refunded"
+      ]
+    },
+    "public.commerce_vat_kind": {
+      "name": "commerce_vat_kind",
+      "schema": "public",
+      "values": [
+        "standard",
+        "reduced"
       ]
     }
   },
