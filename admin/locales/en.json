@@ -215,6 +215,7 @@
       "source": "Shop"
     },
     "actions": {
+      "read": "Read the shop's numbers through the AI's tools",
       "orders": {
         "read": "View orders",
         "manage": "Manage orders",

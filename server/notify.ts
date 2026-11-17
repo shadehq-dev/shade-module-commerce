@@ -1,5 +1,7 @@
 import { readSiteSettings, sendEmail, sendEmailInLanguages, type PluginJob, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { formatMoney, formatVatRate } from '../shared/format.ts'
+import { formatVatRate } from '../shared/format.ts'
+import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { eur } from '../shared/money.ts'
 import { isEuCountry } from '../shared/countries.ts'
 import type { Order } from '../shared/schema.ts'
 import { trackingOf } from '../shared/tracking.ts'
@@ -16,9 +18,9 @@ import { shopSettings } from './settings.ts'
 /** Shipping, total and the VAT in it per rate (decision 0018), for the order emails. */
 function totalsText(order: Order, dutch: boolean, locale: string): string[] {
   return [
-    `${dutch ? 'Verzending' : 'Shipping'}: ${order.shippingCents ? formatMoney(order.shippingCents, locale) : (dutch ? 'gratis' : 'free')}`,
-    `${dutch ? 'Totaal' : 'Total'}: ${formatMoney(order.totalCents, locale)}`,
-    ...order.vat.map(line => `${dutch ? 'waarvan btw' : 'including VAT'} ${formatVatRate(line.rate, locale)}: ${formatMoney(line.vatCents, locale)}`),
+    `${dutch ? 'Verzending' : 'Shipping'}: ${order.shippingCents ? formatMoney(eur(order.shippingCents), locale) : (dutch ? 'gratis' : 'free')}`,
+    `${dutch ? 'Totaal' : 'Total'}: ${formatMoney(eur(order.totalCents), locale)}`,
+    ...order.vat.map(line => `${dutch ? 'waarvan btw' : 'including VAT'} ${formatVatRate(line.rate, locale)}: ${formatMoney(eur(line.vatCents), locale)}`),
     // Decision 0018: a business abroad pays without VAT; the bookkeeping needs the number and the reason.
     ...(order.reverseCharge
       ? [dutch
@@ -36,7 +38,7 @@ export async function notifyPaid(ctx: ServiceContext, order: Order, orderLocale:
   const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
   const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
   const locale = dutch ? 'nl-NL' : 'en-GB'
-  const lines = order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(line.totalCents, locale)}`)
+  const lines = order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(eur(line.totalCents), locale)}`)
   const totals = totalsText(order, dutch, locale)
   await sendEmail(ctx, {
     to: [order.email],
@@ -61,10 +63,10 @@ export async function notifyPaidShop(ctx: ServiceContext, order: Order, paidAfte
   await sendEmailInLanguages(ctx, settings.notify, (language) => {
     const nl = language === 'nl'
     const shopLocale = nl ? 'nl-NL' : 'en-GB'
-    const shopLines = order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(line.totalCents, shopLocale)}`)
+    const shopLines = order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(eur(line.totalCents), shopLocale)}`)
     const shopTotals = totalsText(order, nl, shopLocale)
     return {
-      subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${formatMoney(order.totalCents, shopLocale)}`,
+      subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${formatMoney(eur(order.totalCents), shopLocale)}`,
       text: [
         nl
           ? `${order.name} <${order.email}> heeft bestelling ${order.number} betaald${order.oversold ? ' — OVERVERKOCHT: controleer de voorraad voor je verzendt' : ''}.`
@@ -84,7 +86,7 @@ export async function notifyPaidShop(ctx: ServiceContext, order: Order, paidAfte
 export async function notifyRefunded(ctx: ServiceContext, order: Order, orderLocale: string | null, credit: IssuedInvoice): Promise<void> {
   const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
   const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
-  const amount = formatMoney(-credit.row.totalCents, dutch ? 'nl-NL' : 'en-GB')
+  const amount = formatMoney(eur(-credit.row.totalCents), dutch ? 'nl-NL' : 'en-GB')
   await sendEmail(ctx, {
     to: [order.email],
     subject: dutch ? `Terugbetaling van bestelling ${order.number} bij ${site.siteName}` : `Refund of order ${order.number} at ${site.siteName}`,
@@ -126,7 +128,7 @@ export async function notifyShipped(ctx: ServiceContext, order: Order, orderLoca
             ''
           ]
         : []),
-      ...order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(line.totalCents, locale)}`),
+      ...order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(eur(line.totalCents), locale)}`),
       '',
       dutch ? `Groet, ${site.siteName}` : `Kind regards, ${site.siteName}`
     ].join('\n'),

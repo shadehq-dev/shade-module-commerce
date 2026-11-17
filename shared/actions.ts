@@ -3,7 +3,9 @@ export const COMMERCE_ACTIONS = {
   'commerce.orders.read': [],
   'commerce.orders.manage': [],
   'commerce.orders.refund': [],
-  'commerce.stock.manage': []
+  'commerce.stock.manage': [],
+  /** Read the shop's numbers through the AI's tools (SH4): orders to ship, sales, low stock; never who ordered. */
+  'commerce.read': []
 } as const
 
 declare module '@shadestack/plugin-sdk/shared' {
@@ -12,5 +14,6 @@ declare module '@shadestack/plugin-sdk/shared' {
     'commerce.orders.manage': true
     'commerce.orders.refund': true
     'commerce.stock.manage': true
+    'commerce.read': true
   }
 }

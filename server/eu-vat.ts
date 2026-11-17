@@ -1,4 +1,6 @@
+import { addMoney, multiplyMoney, netOfGross, scaleMoney, sumMoney, type Money } from '@shadestack/plugin-sdk/shared'
 import { isEuCountry, type EuCountry } from '../shared/countries.ts'
+import { eur, SHOP_CURRENCY } from '../shared/money.ts'
 import { vatBreakdown, type VatLine } from './vat.ts'
 
 /*
@@ -135,7 +137,13 @@ export function isReverseCharge(settings: { businessCustomers: boolean }, countr
 }
 
 /** Without Dutch VAT: `gross − round(gross × rate / (100 + rate))`. */
-export const withoutVat = (grossCents: number, rate: number): number => grossCents - Math.round(grossCents * rate / (100 + rate))
+export const withoutVat = (grossCents: number, rate: number): number => netOfGross(eur(grossCents), rate).amount
+
+/** What the goods cost including VAT: each line's unit price (including Dutch VAT) times its quantity. */
+export const goodsGross = (lines: readonly { unitCents: number, quantity: number }[]): number =>
+  sumMoney(lines.map(line => multiplyMoney(eur(line.unitCents), line.quantity)), SHOP_CURRENCY).amount
+
+const total = (list: readonly Money[]): number => sumMoney(list, SHOP_CURRENCY).amount
 
 export interface ChargedOrder {
   /** Each line as charged: the unit price (without VAT when reverse-charged or exported) and the rate charged. */
@@ -166,30 +174,30 @@ export function chargeOrder(
     // The Dutch VAT in force is what is inside the price, and what comes off it.
     const charged = lines.map((line) => {
       const unit = withoutVat(line.unitCents, chargedRate(line.vatCategory, HOME_COUNTRY, false, rates))
-      return { unitCents: unit, totalCents: unit * line.quantity, vatRate: 0 }
+      return { unitCents: unit, totalCents: multiplyMoney(eur(unit), line.quantity).amount, vatRate: 0 }
     })
-    const goodsGross = lines.reduce((sum, line) => sum + line.unitCents * line.quantity, 0)
-    const subtotal = charged.reduce((sum, line) => sum + line.totalCents, 0)
-    const shipping = shippingCents === 0 ? 0 : goodsGross ? Math.round(shippingCents * subtotal / goodsGross) : withoutVat(shippingCents, rates[HOME_COUNTRY].standard)
+    const gross = goodsGross(lines)
+    const subtotal = total(charged.map(line => eur(line.totalCents)))
+    const shipping = shippingCents === 0 ? 0 : gross ? scaleMoney(eur(shippingCents), subtotal, gross).amount : withoutVat(shippingCents, rates[HOME_COUNTRY].standard)
     return {
       lines: charged,
       subtotalCents: subtotal,
       shippingCents: shipping,
-      totalCents: subtotal + shipping,
+      totalCents: addMoney(eur(subtotal), eur(shipping)).amount,
       // An export is a supply at 0% (article 146 of the VAT Directive); reverse charge charges no VAT at all.
       vat: exported ? vatBreakdown(charged, shipping, 0) : [],
       reverseCharge: !exported,
       export: exported
     }
   }
-  const charged = lines.map(line => ({ unitCents: line.unitCents, totalCents: line.unitCents * line.quantity, vatRate: chargedRate(line.vatCategory, options.country, options.oss, rates) }))
-  const subtotal = charged.reduce((sum, line) => sum + line.totalCents, 0)
+  const charged = lines.map(line => ({ unitCents: line.unitCents, totalCents: multiplyMoney(eur(line.unitCents), line.quantity).amount, vatRate: chargedRate(line.vatCategory, options.country, options.oss, rates) }))
+  const subtotal = total(charged.map(line => eur(line.totalCents)))
   const standard = chargedRate('standard', options.country, options.oss, rates)
   return {
     lines: charged,
     subtotalCents: subtotal,
     shippingCents,
-    totalCents: subtotal + shippingCents,
+    totalCents: addMoney(eur(subtotal), eur(shippingCents)).amount,
     vat: vatBreakdown(charged, shippingCents, standard),
     reverseCharge: false,
     export: false

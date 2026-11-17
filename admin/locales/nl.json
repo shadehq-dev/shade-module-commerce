@@ -215,6 +215,7 @@
       "source": "Winkel"
     },
     "actions": {
+      "read": "De cijfers van de winkel lezen met de tools van de AI",
       "orders": {
         "read": "Bestellingen bekijken",
         "manage": "Bestellingen beheren",

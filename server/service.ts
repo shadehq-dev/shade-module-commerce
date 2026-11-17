@@ -32,18 +32,21 @@ import {
   type PublishCheck,
   type ServiceContext
 } from '@shadestack/plugin-sdk/server'
+import { addMoney } from '@shadestack/plugin-sdk/shared'
 import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { trackingOf, type Tracking } from '../shared/tracking.ts'
 import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
 import { assertTransition, canMove, sourcesOf } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
-import { formatMoney, languageOf } from '../shared/format.ts'
+import { languageOf } from '../shared/format.ts'
+import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { eur } from '../shared/money.ts'
 import { totalVat } from './vat.ts'
 import { queueOrderEmail } from './order-emails.ts'
 import { shopSettings } from './settings.ts'
 import { publishedVariants, releaseReservations } from './stock.ts'
-import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
+import { chargeOrder, goodsGross, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
 import { isEuCountry } from '../shared/countries.ts'
 import { vatRatesAt } from './vat-rates.ts'
 
@@ -214,7 +217,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   const lines = [...quantities].map(([sku, quantity]) => ({ variant: variants.get(sku)!, quantity }))
   const country = parsed.shippingAddress.country
   if (!settings.shipsTo.includes(country)) throw validation('Invalid input', [{ path: 'shippingAddress.country', message: 'The shop does not ship to this country' }])
-  const grossSubtotal = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
+  const grossSubtotal = goodsGross(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity })))
   // Decision 0018: the VAT of the delivery country with One-Stop-Shop, none for a business abroad (reverse charge),
   // 0% outside the EU (export). A VAT number that does not fit an EU country is refused rather than charged silently
   // with VAT; outside the EU the number is kept as given, unchecked.
@@ -259,7 +262,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       locale: parsed.locale ?? null,
       subtotalCents,
       shippingCents,
-      totalCents: subtotalCents + shippingCents,
+      totalCents: addMoney(eur(subtotalCents), eur(shippingCents)).amount,
       vatCents: totalVat(vat),
       vat,
       vatCountry: charged.export || (settings.oss && !reverseCharge) ? country : HOME_COUNTRY,
@@ -365,7 +368,7 @@ export async function myOrders(ctx: ServiceContext, user: PluginUser | undefined
   const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, status: commerceOrders.status, totalCents: commerceOrders.totalCents, createdAt: commerceOrders.createdAt })
     .from(commerceOrders).where(sql`lower(trim(${commerceOrders.email})) = ${user.email.trim().toLowerCase()}`)
     .orderBy(desc(commerceOrders.createdAt)).limit(MY_ORDERS)
-  return { orders: rows.map(row => ({ id: row.id, number: row.number, placed: toIso(row.createdAt), status: row.status, total: formatMoney(row.totalCents, language) })) }
+  return { orders: rows.map(row => ({ id: row.id, number: row.number, placed: toIso(row.createdAt), status: row.status, total: formatMoney(eur(row.totalCents), language) })) }
 }
 
 // ─── payments ────────────────────────────────────────────────────────────────────────────────────

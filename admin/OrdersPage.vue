@@ -1,8 +1,11 @@
 <script setup lang="ts">
 // Its actions, for `useCan` (the ActionRegistry augmentation).
 import '../shared/actions'
+import { parseMoney } from '@shadestack/plugin-sdk/shared'
 import { isEuCountry } from '../shared/countries'
-import { formatMoney, formatVatRate } from '../shared/format'
+import { formatVatRate } from '../shared/format'
+import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { eur } from '../shared/money'
 import type { Order, OrderStatus } from '../shared/schema'
 import { KNOWN_CARRIERS, trackingOf } from '../shared/tracking'
 
@@ -59,7 +62,7 @@ const statusItems = computed(() => (['all', 'pending', 'paid', 'fulfilled', 'fai
 const activeFilters = computed(() => status.value === 'all' ? [] : [{ label: `${t('commerce.orders.columns.status')}: ${t(`commerce.status.${status.value}`)}`, clear: () => (status.value = 'all') }])
 // The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
 const dateTime = (value: string) => formatDate(value)
-const money = (cents: number) => formatMoney(cents, locale.value)
+const formatted = (cents: number) => formatMoney(eur(cents), locale.value)
 const vatRate = (rate: number) => formatVatRate(rate, locale.value)
 
 interface Cell { row: { original: Order } }
@@ -78,7 +81,7 @@ const columns = computed(() => [
   {
     accessorKey: 'totalCents',
     header: t('commerce.orders.columns.total'),
-    cell: ({ row }: Cell) => [money(row.original.totalCents), phoneLine([h(RelativeTime, { value: row.original.createdAt })])]
+    cell: ({ row }: Cell) => [formatted(row.original.totalCents), phoneLine([h(RelativeTime, { value: row.original.createdAt })])]
   },
   { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => h(RelativeTime, { value: row.original.createdAt }), meta: wideOnly }
 ])
@@ -117,8 +120,11 @@ async function saveTracking(order: Order) {
 }
 
 async function refund(order: Order) {
-  const cents = refundAmount.value ? Math.round(refundAmount.value * 100) : order.totalCents - order.refundedCents
-  const ok = await confirm({ title: t('commerce.orders.refundTitle', { number: order.number }), description: t('commerce.orders.refundDescription', { amount: money(cents) }), confirmLabel: t('commerce.orders.refund'), danger: true })
+  // The number field gives a plain decimal (`12.5`), read exactly: no float times 100, and no more than two decimals.
+  const typed = refundAmount.value ? parseMoney(String(refundAmount.value), 'EUR', 'en-GB') : undefined
+  if (typed === null) return
+  const cents = typed ? typed.amount : order.totalCents - order.refundedCents
+  const ok = await confirm({ title: t('commerce.orders.refundTitle', { number: order.number }), description: t('commerce.orders.refundDescription', { amount: formatted(cents) }), confirmLabel: t('commerce.orders.refund'), danger: true })
   if (!ok) return
   // A plain string: Nuxt's typed routes give up on this template literal.
   const url: string = `/api/plugins/commerce/orders/${order.id}/refund`
@@ -309,13 +315,13 @@ async function reloadStock() {
             <ul class="flex flex-col gap-1">
               <li v-for="line in selected.lines" :key="line.sku" class="flex justify-between">
                 <span>{{ line.quantity }} × {{ line.title }}</span>
-                <span>{{ money(line.totalCents) }}</span>
+                <span>{{ formatted(line.totalCents) }}</span>
               </li>
               <li class="flex justify-between text-muted">
-                <span>{{ t('commerce.orders.shipping') }}</span><span>{{ money(selected.shippingCents) }}</span>
+                <span>{{ t('commerce.orders.shipping') }}</span><span>{{ formatted(selected.shippingCents) }}</span>
               </li>
               <li class="flex justify-between font-medium">
-                <span>{{ t('commerce.orders.columns.total') }}</span><span>{{ money(selected.totalCents) }}</span>
+                <span>{{ t('commerce.orders.columns.total') }}</span><span>{{ formatted(selected.totalCents) }}</span>
               </li>
               <li v-if="selected.reverseCharge" class="text-muted" data-testid="commerce-reverse-charge">
                 {{ t('commerce.orders.reverseCharge', { company: selected.company ?? '', vatNumber: selected.vatNumber ?? '' }) }}
@@ -332,13 +338,13 @@ async function reloadStock() {
                 {{ t('commerce.orders.vatCountry', { country: selected.vatCountry }) }}
               </li>
               <li v-for="line in selected.vat" :key="line.rate" class="flex justify-between text-muted">
-                <span>{{ t('commerce.orders.includingVat', { rate: vatRate(line.rate) }) }}</span><span>{{ money(line.vatCents) }}</span>
+                <span>{{ t('commerce.orders.includingVat', { rate: vatRate(line.rate) }) }}</span><span>{{ formatted(line.vatCents) }}</span>
               </li>
               <li v-if="selected.terms" class="text-xs text-muted">
                 {{ t('commerce.orders.terms', { text: selected.terms.text, date: dateTime(selected.terms.at) }) }}
               </li>
               <li v-if="selected.refundedCents" class="flex justify-between text-muted">
-                <span>{{ t('commerce.orders.refunded') }}</span><span>{{ money(selected.refundedCents) }}</span>
+                <span>{{ t('commerce.orders.refunded') }}</span><span>{{ formatted(selected.refundedCents) }}</span>
               </li>
             </ul>
             <section v-if="selected.invoices.length" class="flex flex-col gap-1" data-testid="commerce-invoices">
@@ -354,7 +360,7 @@ async function reloadStock() {
                   >
                     {{ t(invoice.kind === 'credit' ? 'commerce.orders.creditInvoice' : 'commerce.orders.invoice', { number: invoice.number }) }}
                   </a>
-                  <span class="text-muted">{{ money(invoice.totalCents) }} · {{ dateTime(invoice.createdAt) }}</span>
+                  <span class="text-muted">{{ formatted(invoice.totalCents) }} · {{ dateTime(invoice.createdAt) }}</span>
                 </li>
               </ul>
             </section>

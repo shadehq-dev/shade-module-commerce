@@ -1,10 +1,12 @@
 import { eq } from 'drizzle-orm'
 import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound, parseInput, readSiteSettings, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { CartChangeInput, CartCheckoutInput, CartViewQuery, type CheckoutResult } from '../shared/schema.ts'
-import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
+import { chargeOrder, goodsGross, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
 import { vatRatesAt } from './vat-rates.ts'
 import { shippingFor } from '../shared/shipping.ts'
-import { formatMoney, formatVatRate, languageOf } from '../shared/format.ts'
+import { formatVatRate, languageOf } from '../shared/format.ts'
+import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { eur } from '../shared/money.ts'
 import { commerceCarts } from './commerce.sql.ts'
 import { checkout } from './service.ts'
 import { shopSettings, textFor } from './settings.ts'
@@ -77,7 +79,7 @@ export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date
   const cart = await readCart(ctx.db, query.cart)
   const variants = await publishedVariants(ctx.db, (cart?.lines ?? []).map(line => line.sku))
   const lines = (cart?.lines ?? []).flatMap(line => (variants.has(line.sku) ? [{ ...line, variant: variants.get(line.sku)! }] : []))
-  const grossSubtotal = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
+  const grossSubtotal = goodsGross(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity })))
   const vatNumber = query.vatNumber ? normalizeVatNumber(query.vatNumber) : undefined
   // A country the shop does not ship to (the page's first choice, NL, when the shop leaves it out) shows the cart for
   // the shop's first country, which the country list then shows chosen; checkout refuses it.
@@ -90,11 +92,11 @@ export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date
   return {
     id: cart?.id ?? '',
     count: countOf(lines),
-    lines: lines.map((line, at) => ({ sku: line.sku, title: line.variant.title, quantity: line.quantity, amount: formatMoney(charged.lines[at]!.totalCents, language) })),
-    subtotal: formatMoney(charged.subtotalCents, language),
-    shipping: charged.shippingCents ? formatMoney(charged.shippingCents, language) : free,
-    total: formatMoney(charged.totalCents, language),
-    vat: charged.vat.map(line => ({ rate: formatVatRate(line.rate, language), amount: formatMoney(line.vatCents, language) })),
+    lines: lines.map((line, at) => ({ sku: line.sku, title: line.variant.title, quantity: line.quantity, amount: formatMoney(eur(charged.lines[at]!.totalCents), language) })),
+    subtotal: formatMoney(eur(charged.subtotalCents), language),
+    shipping: charged.shippingCents ? formatMoney(eur(charged.shippingCents), language) : free,
+    total: formatMoney(eur(charged.totalCents), language),
+    vat: charged.vat.map(line => ({ rate: formatVatRate(line.rate, language), amount: formatMoney(eur(line.vatCents), language) })),
     reverseCharge: charged.reverseCharge,
     countries: settings.shipsTo.map(code => ({ code, name: countries.of(code) ?? code })),
     businessCustomers: settings.businessCustomers,
@@ -120,11 +122,11 @@ export async function productForCart(ctx: ServiceContext, raw: { slug?: unknown,
     title: data.title ?? '',
     choose: variants.length > 1,
     sku: first?.sku ?? '',
-    price: first ? formatMoney(first.priceCents, language) : '',
+    price: first ? formatMoney(eur(first.priceCents), language) : '',
     variants: variants.map(variant => ({
       sku: variant.sku,
       label: variant.label ?? '',
-      price: formatMoney(variant.priceCents, language),
+      price: formatMoney(eur(variant.priceCents), language),
       available: levels.get(variant.sku) !== 'out_of_stock',
       low: levels.get(variant.sku) === 'low'
     }))

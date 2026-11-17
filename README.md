@@ -68,7 +68,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   *Stock clerk* (`stock.manage`). `refundOrder` checks `commerce.orders.refund`; the Orders page shows the refund with
   it only.
 - Shared: `shared/countries.ts` (`EU_COUNTRIES`, the 27 VAT knows; `SHIPPING_COUNTRY_CHOICES`, those and the export
-  countries a shop may ship to; `DEFAULT_SHIPPING_COUNTRIES`), `shared/format.ts` (`formatMoney`, `formatVatRate`, `languageOf`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
+  countries a shop may ship to; `DEFAULT_SHIPPING_COUNTRIES`), `shared/money.ts` (`eur`: cents as a money amount, `Money`, in euro; written with the SDK's `formatMoney`), `shared/format.ts` (`formatVatRate`, `languageOf`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
 - Services: `server/service.ts` — `checkout`, `orderStatus` (public); `myOrders` (a signed-in visitor's own: the
   orders placed with the account's verified address, as a guest too, the newest 50); `onPaymentStatus`,
   `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments in one query each, SHADE's

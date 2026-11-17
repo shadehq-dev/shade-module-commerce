@@ -3,6 +3,9 @@
  * Browser-safe, though only the server's cart and checkout call it today.
  */
 
+import { addMoney } from '@shadestack/plugin-sdk/shared'
+import { eur } from './money.ts'
+
 /** A weight band (the shop's *Shipping by weight*): from this parcel weight, this much on top of the shipping. */
 export interface WeightBand {
   fromGrams: number
@@ -23,5 +26,5 @@ export function shippingFor(
   if (settings.freeShippingFromCents > 0 && subtotalCents >= settings.freeShippingFromCents) return 0
   const base = (country ? settings.byCountry?.[country] : undefined) ?? settings.shippingCents
   const band = (settings.byWeight ?? []).filter(entry => weightGrams >= entry.fromGrams).sort((a, b) => b.fromGrams - a.fromGrams)[0]
-  return base + (band?.cents ?? 0)
+  return addMoney(eur(base), eur(band?.cents ?? 0)).amount
 }

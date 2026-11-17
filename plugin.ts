@@ -17,6 +17,7 @@ import {
 } from './server/commerce.sql.ts'
 import { collectionTables } from './server/collections.generated.sql.ts'
 import { productsSource } from './server/products.ts'
+import { commerceTools } from './server/mcp.ts'
 import { routes } from './server/routes.ts'
 import { STARTERS } from './server/starters.ts'
 import { orderEmailJob } from './server/notify.ts'
@@ -92,6 +93,9 @@ export default definePlugin({
 
   server: { routes },
 
+  // Read-only tools for an AI assistant (SH4): orders to ship, today's sales and low stock.
+  mcp: { tools: commerceTools },
+
   // The shop's starter components for the website editor (SHADE decision 0009): Product grid, Add to cart, Cart and
   // Order status, only while the website plugin is installed and on; another frontend calls the same routes.
   contributes: { website: { starters: STARTERS } },
@@ -120,7 +124,9 @@ export default definePlugin({
     actions: COMMERCE_ACTIONS,
     // Refunding is not among the editor defaults: the shop manager role holds it (plugin roles).
     grants: {
-      editor: ['commerce.orders.read', 'commerce.orders.manage', 'commerce.stock.manage']
+      editor: ['commerce.orders.read', 'commerce.orders.manage', 'commerce.stock.manage'],
+      // The AI's read-only tools (SH4): numbers and products, never who ordered, so not `commerce.orders.read`.
+      ai: ['commerce.read']
     },
     // Its team roles, given to editors on the Team screen; admins keep everything. The shop manager gives all three
     // (`team.roles.give`: invites, removes and moves their members between these roles; SHADE decision 0050).

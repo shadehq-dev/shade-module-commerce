@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney, formatVatRate } from '../../shared/format.ts'
+import { formatVatRate } from '../../shared/format.ts'
+import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { eur } from '../../shared/money.ts'
 
 describe('formatVatRate', () => {
   it('writes the rates in use the same way everywhere, with the decimal sign of the language', () => {
@@ -15,8 +17,8 @@ describe('formatVatRate', () => {
 
 describe('formatMoney', () => {
   it('writes euro cents in the locale\'s way', () => {
-    expect(formatMoney(1250, 'nl-NL').replace(/\s/g, ' ')).toBe('€ 12,50')
-    expect(formatMoney(1250, 'en-GB')).toBe('€12.50')
-    expect(formatMoney(-495, 'en-GB')).toBe('-€4.95')
+    expect(formatMoney(eur(1250), 'nl-NL').replace(/\s/g, ' ')).toBe('€ 12,50')
+    expect(formatMoney(eur(1250), 'en-GB')).toBe('€12.50')
+    expect(formatMoney(eur(-495), 'en-GB')).toBe('-€4.95')
   })
 })

@@ -3,7 +3,8 @@
  * Orders to ship on the dashboard (decision 0009 point 22): the paid orders not marked shipped yet, the same count as the
  * sidebar's badge, the oldest few of them (number, customer, total), and the way to the orders.
  */
-import { formatMoney } from '../shared/format'
+import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { eur } from '../shared/money'
 
 const { t, locale } = useI18n()
 
@@ -30,7 +31,7 @@ const more = computed(() => data.value.count - data.value.items.length)
         <li v-for="item in data.items" :key="item.id" class="flex items-baseline gap-3 py-2">
           <span class="shrink-0 font-mono text-xs text-muted">{{ item.number }}</span>
           <span class="min-w-0 flex-1 truncate font-medium text-highlighted">{{ item.name }}</span>
-          <span class="shrink-0 tabular-nums">{{ formatMoney(item.totalCents, locale) }}</span>
+          <span class="shrink-0 tabular-nums">{{ formatMoney(eur(item.totalCents), locale) }}</span>
         </li>
       </ul>
       <p v-if="more > 0" class="text-muted">

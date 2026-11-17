@@ -2,9 +2,12 @@ import { assertCan, attachmentContent, normalizeUuid, notFound, pluginFiles, rea
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { commerceInvoiceNumbers, commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf.ts'
-import type { VatLine } from './vat.ts'
+import { scaleMoney } from '@shadestack/plugin-sdk/shared'
+import { totalVat, type VatLine } from './vat.ts'
 import { isEuCountry } from '../shared/countries.ts'
-import { formatMoney, formatVatRate } from '../shared/format.ts'
+import { formatVatRate } from '../shared/format.ts'
+import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { eur } from '../shared/money.ts'
 
 /*
  * The shop's invoices (Dimitri, 31 October 2026): when an order is paid it gets an invoice, and each refund a credit
@@ -71,7 +74,7 @@ export async function issueCredit(ctx: ServiceContext, tx: DbOrTx, order: OrderR
   const number = await nextNumber(tx, now)
   const dutch = await isDutch(tx, order)
   const vat = shareOf(order.vat, amountCents, order.totalCents).map(line => ({ rate: line.rate, grossCents: -line.grossCents, vatCents: -line.vatCents }))
-  const vatCents = vat.reduce((sum, line) => sum + line.vatCents, 0)
+  const vatCents = totalVat(vat)
   const title = dutch ? `Terugbetaling, bestelling ${order.number}` : `Refund, order ${order.number}`
   const rows: TableRow[] = vat.map(line => ({ title: vat.length > 1 ? `${title} (${formatRate(line.rate, dutch)})` : title, quantity: 1, unitCents: line.grossCents, rate: order.reverseCharge ? 0 : line.rate, totalCents: line.grossCents }))
   const pdf = await renderInvoice(tx, { kind: 'credit', number, date: now, order, seller, dutch, rows, vat, totalCents: -amountCents, credits: original.number })
@@ -89,11 +92,11 @@ async function keep(ctx: ServiceContext, tx: DbOrTx, values: typeof commerceInvo
 export function shareOf(vat: readonly VatLine[], amountCents: number, totalCents: number): VatLine[] {
   if (!vat.length || !totalCents) return [{ rate: 0, grossCents: amountCents, vatCents: 0 }]
   let grossLeft = amountCents
-  let vatLeft = Math.round(vat.reduce((sum, line) => sum + line.vatCents, 0) * amountCents / totalCents)
+  let vatLeft = scaleMoney(eur(totalVat(vat)), amountCents, totalCents).amount
   return vat.map((line, i) => {
     const last = i === vat.length - 1
-    const grossCents = last ? grossLeft : Math.round(line.grossCents * amountCents / totalCents)
-    const vatCents = last ? vatLeft : Math.round(line.vatCents * amountCents / totalCents)
+    const grossCents = last ? grossLeft : scaleMoney(eur(line.grossCents), amountCents, totalCents).amount
+    const vatCents = last ? vatLeft : scaleMoney(eur(line.vatCents), amountCents, totalCents).amount
     grossLeft -= grossCents
     vatLeft -= vatCents
     return { rate: line.rate, grossCents, vatCents }
@@ -184,7 +187,7 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
   const { dutch, order, seller } = content
   const site = await readSiteSettings(db)
   const locale = dutch ? 'nl-NL' : 'en-GB'
-  const money = (cents: number) => formatMoney(cents, locale)
+  const formatted = (cents: number) => formatMoney(eur(cents), locale)
   const day = (date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: site.timeZone }).format(date)
   const country = (code: string) => new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code
   const sellerLines = seller.lines.length ? seller.lines : [site.siteName]
@@ -241,9 +244,9 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
     }
     const after = doc.paragraph(LEFT, y, row.title, columns.quantity - LEFT - 40, { size: 9 })
     doc.text(columns.quantity, y, String(row.quantity), { size: 9, align: 'right' })
-    doc.text(columns.price, y, money(row.unitCents), { size: 9, align: 'right' })
+    doc.text(columns.price, y, formatted(row.unitCents), { size: 9, align: 'right' })
     doc.text(columns.rate, y, formatRate(row.rate, dutch), { size: 9, align: 'right' })
-    doc.text(columns.amount, y, money(row.totalCents), { size: 9, align: 'right' })
+    doc.text(columns.amount, y, formatted(row.totalCents), { size: 9, align: 'right' })
     y = after + 4
     doc.line(LEFT - 6, y - 9, RIGHT + 6, y - 9, { color: RULE })
   }
@@ -256,13 +259,13 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
   y += 14
   const total = (label: string, cents: number, bold = false) => {
     doc.text(columns.rate, y, label, { size: 9, align: 'right', font: bold ? 'bold' : 'regular' })
-    doc.text(columns.amount, y, money(cents), { size: 9, align: 'right', font: bold ? 'bold' : 'regular' })
+    doc.text(columns.amount, y, formatted(cents), { size: 9, align: 'right', font: bold ? 'bold' : 'regular' })
     y += 14
   }
-  const vatCents = content.vat.reduce((sum, line) => sum + line.vatCents, 0)
+  const vatCents = totalVat(content.vat)
   total(dutch ? 'Totaal excl. btw' : 'Total excl. VAT', content.totalCents - vatCents)
   if (!order.reverseCharge) {
-    for (const line of content.vat) total(`${dutch ? 'Btw' : 'VAT'} ${formatRate(line.rate, dutch)} ${dutch ? 'over' : 'on'} ${money(line.grossCents - line.vatCents)}`, line.vatCents)
+    for (const line of content.vat) total(`${dutch ? 'Btw' : 'VAT'} ${formatRate(line.rate, dutch)} ${dutch ? 'over' : 'on'} ${formatted(line.grossCents - line.vatCents)}`, line.vatCents)
   }
   doc.line(columns.price - 40, y - 8, RIGHT + 6, y - 8)
   y += 4
