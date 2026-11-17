@@ -7,7 +7,6 @@ import { invoiceFile } from '../../server/invoices.ts'
 import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, runQueuedJobs, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
 import type { PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
-  TEST_DATABASE_URL,
   testInstance,
   type EmailDriver,
   type PaymentProvider,
@@ -18,7 +17,7 @@ import { checkout, listOrders, refundOrder } from '../../server/service.ts'
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
-describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
+describe('commerce', () => {
   let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
   /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */

@@ -457,9 +457,16 @@ async function recordRefund(ctx: ServiceContext, tx: DbOrTx, order: OrderRow, am
   return row!
 }
 
-/** Schedule: releases the stock of unpaid orders past their reservation and marks them expired. Idempotent. */
-export async function releaseExpiredReservations(ctx: ServiceContext, now: Date = new Date()): Promise<{ released: number }> {
+/** How many due orders one run of the reservations schedule ends, the longest due first; the rest wait for the next run (every minute). */
+const RESERVATIONS_PER_RUN = 100
+
+/**
+ * Schedule: releases the stock of unpaid orders past their reservation and marks them expired, at most `limit` per run
+ * (each a transaction of its own), so a backlog is worked off run by run. Idempotent.
+ */
+export async function releaseExpiredReservations(ctx: ServiceContext, now: Date = new Date(), limit = RESERVATIONS_PER_RUN): Promise<{ released: number }> {
   const due = await ctx.db.select({ id: commerceOrders.id }).from(commerceOrders).where(and(eq(commerceOrders.status, 'pending'), lt(commerceOrders.expiresAt, now)))
+    .orderBy(asc(commerceOrders.expiresAt), asc(commerceOrders.id)).limit(limit)
   let released = 0
   for (const { id } of due) {
     const ended = await inTransaction(ctx, async ({ db: tx }) => {

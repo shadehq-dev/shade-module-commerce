@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createEntry, publishEntry, TEST_DATABASE_URL, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { createEntry, publishEntry, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
 import commerce from '../../plugin.ts'
 import { commerceStock } from '../../server/commerce.sql.ts'
 import { listOrders } from '../../server/service.ts'
@@ -8,7 +8,7 @@ import { seedSampleOrders } from '../../testing/sample.ts'
 
 const pluginDirs = { commerce: fileURLToPath(new URL('../..', import.meta.url)) }
 
-describe.skipIf(!TEST_DATABASE_URL)('sample orders', () => {
+describe('sample orders', () => {
   let test: TestInstance
 
   beforeAll(async () => {

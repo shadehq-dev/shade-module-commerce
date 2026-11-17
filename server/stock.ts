@@ -78,18 +78,24 @@ export async function getStockLevels(ctx: ServiceContext, skus: readonly string[
   })
 }
 
-/** Every tracked SKU of the published products with its stock. Permission `commerce.orders.read`. */
-export async function listStock(ctx: ServiceContext): Promise<{ sku: string, title: string, onHand: number, reserved: number }[]> {
+/**
+ * Every tracked SKU of the published products with its stock, for the Stock screen. At most `limit` (2,000): past that
+ * it refuses with CONFLICT rather than leave SKUs out unseen. Permission `commerce.orders.read`.
+ */
+export async function listStock(ctx: ServiceContext, limit = 2_000): Promise<{ sku: string, title: string, onHand: number, reserved: number }[]> {
   assertCan(ctx.actor, 'commerce.orders.read')
   const rows = await ctx.db.select({ sku: commerceProductsVersionsVariants.sku })
     .from(commerceProducts)
     .innerJoin(commerceProductsVersions, eq(commerceProducts.publishedVersionId, commerceProductsVersions.id))
     .innerJoin(commerceProductsVersionsVariants, eq(commerceProductsVersionsVariants.parentId, commerceProductsVersions.id))
     .where(eq(commerceProductsVersionsVariants.trackStock, true))
+    .limit(limit + 1)
+  if (rows.length > limit) throw conflict('There are more tracked SKUs than the stock list can show')
   const variants = await publishedVariants(ctx.db, rows.flatMap(row => row.sku ? [row.sku] : []))
   const stock = variants.size ? await ctx.db.select().from(commerceStock).where(inArray(commerceStock.sku, [...variants.keys()])) : []
+  const bySku = new Map(stock.map(row => [row.sku, row]))
   return [...variants.values()].sort((a, b) => a.title.localeCompare(b.title)).map((variant) => {
-    const row = stock.find(entry => entry.sku === variant.sku)
+    const row = bySku.get(variant.sku)
     return { sku: variant.sku, title: variant.title, onHand: row?.onHand ?? 0, reserved: row?.reserved ?? 0 }
   })
 }

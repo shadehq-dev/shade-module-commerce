@@ -7,13 +7,13 @@ import { changeCart, viewCart } from '../../server/cart.ts'
 import { EU_VAT_RATES_AS_OF } from '../../server/eu-vat.ts'
 import { checkout, listOrders } from '../../server/service.ts'
 import { listVatRates, setVatRate } from '../../server/vat-rates.ts'
-import { createEntry, listAudit, publishEntry, tables, TEST_DATABASE_URL, testInstance, type PaymentProvider, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { createEntry, listAudit, publishEntry, tables, testInstance, type PaymentProvider, type TestInstance } from '@shadestack/plugin-sdk/testing'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const germany = { line1: 'Hauptstraße 1', postalCode: '10115', city: 'Berlin', country: 'DE' as const }
 
 /** The shop's own VAT rates over the defaults (V1a, 16 November 2026). The site's time zone is Europe/Amsterdam. */
-describe.skipIf(!TEST_DATABASE_URL)('commerce VAT rates', () => {
+describe('commerce VAT rates', () => {
   let test: TestInstance
   let payments = 0
   const provider: PaymentProvider = {

@@ -21,7 +21,6 @@ import {
 } from '@shadestack/plugin-sdk/testing'
 import { SYSTEM_ACTOR_ID, withDb, type PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
-  TEST_DATABASE_URL,
   createVault,
   setPluginSwitch,
   testInstance,
@@ -30,14 +29,14 @@ import {
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
 import { checkout, getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
-import { getStockLevels, setStock } from '../../server/stock.ts'
+import { getStockLevels, listStock, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
-describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
+describe('commerce', () => {
   let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
   /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */
@@ -279,6 +278,23 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     expect(reservation).toMatchObject({ consumedAt: expect.any(Date), releasedAt: expect.any(Date) })
   })
 
+  it('ends lapsed reservations in bounded runs, the longest due first (mess review 4e)', async () => {
+    const first = await order([{ sku: 'MOK', quantity: 1 }])
+    const second = await order([{ sku: 'MOK', quantity: 1 }])
+    const third = await order([{ sku: 'MOK', quantity: 1 }])
+    // Due one minute apart, so which goes first does not depend on the clock's resolution.
+    for (const [minutes, placed] of [[1, first], [2, second], [3, third]] as const) {
+      await test.db.update(commerceOrders).set({ expiresAt: new Date(Date.now() + minutes * 60_000) }).where(eq(commerceOrders.id, placed.orderId))
+    }
+    const later = new Date(Date.now() + 31 * 60_000)
+    expect((await releaseExpiredReservations(ctx(), later, 2)).released).toBe(2)
+    expect((await orderStatus(ctx(null), first.orderId)).status).toBe('expired')
+    expect((await orderStatus(ctx(null), second.orderId)).status).toBe('expired')
+    expect((await orderStatus(ctx(null), third.orderId)).status).toBe('pending')
+    expect((await releaseExpiredReservations(ctx(), later, 2)).released).toBe(1)
+    expect((await orderStatus(ctx(null), third.orderId)).status).toBe('expired')
+  })
+
   it('marks a late payment oversold when the stock is gone meanwhile', async () => {
     const late = await order([{ sku: 'MOK', quantity: 2 }])
     await releaseExpiredReservations(ctx(), new Date(Date.now() + 31 * 60_000))
@@ -467,6 +483,9 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       { sku: 'POS-S', availability: 'untracked' },
       { sku: 'NOPE', availability: 'untracked' }
     ])
+    expect(await listStock(ctx())).toContainEqual({ sku: 'MOK', title: expect.any(String), onHand: 4, reserved: 2 })
+    // Bounded (mess review 4e): past its limit the list refuses rather than leave SKUs out.
+    await expect(listStock(ctx(), 0)).rejects.toMatchObject({ code: 'CONFLICT' })
   })
 
   it('refuses a stock count based on a number that changed meanwhile, so a paid order is not counted back (concurrency pass C1)', async () => {

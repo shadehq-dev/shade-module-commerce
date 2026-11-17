@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
 import { createEntry, getEntry, listEntries, listPublicEntries, publishEntry } from '@shadestack/plugin-sdk/testing'
 import type { ServiceContext } from '@shadestack/plugin-sdk/server'
-import { TEST_DATABASE_URL, testInstance, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { testInstance, type TestInstance } from '@shadestack/plugin-sdk/testing'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 
@@ -11,7 +11,7 @@ const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
  * Relations loaded with `depth` (products → their category) are checked per target collection: an actor that may
  * read products but not categories gets the category's id, never its data.
  */
-describe.skipIf(!TEST_DATABASE_URL)('relations loaded with depth', () => {
+describe('relations loaded with depth', () => {
   let test: TestInstance
   let productId: string
   let categoryId: string

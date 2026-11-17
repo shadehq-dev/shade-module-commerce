@@ -29,5 +29,6 @@
   "Letters, digits and dashes only": "Alleen letters, cijfers en streepjes",
   "Give the carrier and the tracking number together": "Vul de vervoerder en het trackingnummer allebei in",
   "Only a shipped order has a tracking number": "Alleen een verzonden bestelling heeft een trackingnummer",
-  "Only a paid or shipped order has a tracking number": "Alleen een betaalde of verzonden bestelling heeft een trackingnummer"
+  "Only a paid or shipped order has a tracking number": "Alleen een betaalde of verzonden bestelling heeft een trackingnummer",
+  "There are more tracked SKUs than the stock list can show": "Er zijn meer gevolgde SKU's dan de voorraadlijst kan tonen"
 }

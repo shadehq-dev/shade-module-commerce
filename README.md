@@ -73,7 +73,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   orders placed with the account's verified address, as a guest too, the newest 50); `onPaymentStatus`,
   `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments in one query each, SHADE's
   `getPaymentsByIds`), `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
-  `getStockLevels` (public), `listStock`, `setStock`, and `publishedVariants`, which reads the published product
+  `getStockLevels` (public), `listStock` (at most 2,000 tracked SKUs; more is refused with CONFLICT), `setStock`, and `publishedVariants`, which reads the published product
   versions' variants. `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
   `queue` capability's `emails` queue: 6 retries a minute apart, doubling); `server/order-emails.ts` queues one
   (`queueOrderEmail`, ids only) in the order change's transaction: paid (customer, with the invoice; shop), refunded
@@ -237,7 +237,7 @@ Facts the guide used to give, kept here for developers.
   is VALIDATION on `terms`, and the shop's text is what is kept (security review S9); stock below reserved is VALIDATION; disallowed status changes are CONFLICT. The
   Shipped status is stored as `fulfilled`. During a refund the order and its payment stay locked from the check until
   the refund is recorded. Unpaid orders go after 90 days by the retention kind `commerce.unpaid-orders`. The
-  reservation job is `commerce.release-reservations` (every minute, `releaseExpiredReservations`). VAT and shipping run
+  reservation job is `commerce.release-reservations` (every minute, `releaseExpiredReservations`, at most 100 orders a run, the longest due first). VAT and shipping run
   the same code in the cart and at checkout (`server/vat.ts`, `shippingFor` in `shared/shipping.ts`; EU rules in `server/eu-vat.ts`).
 
 ## Licence

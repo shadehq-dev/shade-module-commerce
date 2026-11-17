@@ -8,7 +8,6 @@ import { CartAnswer, CartCheckoutAnswer, ProductAnswer } from '../../shared/sche
 import { createEntry, publishEntry, purgeExpired, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
 import type { PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
-  TEST_DATABASE_URL,
   testInstance,
   type EmailDriver,
   type PaymentProvider,
@@ -19,7 +18,7 @@ import { setStock } from '../../server/stock.ts'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 
-describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
+describe('commerce', () => {
   let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
   /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */

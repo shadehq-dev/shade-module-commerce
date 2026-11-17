@@ -16,7 +16,6 @@ import {
   refreshPluginSwitch,
   runQueuedJobs,
   setPluginEnabled as switchNow,
-  TEST_DATABASE_URL,
   tables,
   testInstance,
   type TestInstance,
@@ -46,7 +45,7 @@ const turnOffPlugin: typeof turnOffNow = async (...args) => {
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 
-describe.skipIf(!TEST_DATABASE_URL)('switching off and uninstalling a plugin with item pages', () => {
+describe('switching off and uninstalling a plugin with item pages', () => {
   let test: TestInstance
 
   beforeAll(async () => {
