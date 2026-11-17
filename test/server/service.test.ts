@@ -68,7 +68,7 @@ describe('commerce', () => {
         refunds.push(amountCents)
         return { providerRefundId: 're_1' }
       },
-      parseWebhook: ({ rawBody }) => ({ providerPaymentId: new URLSearchParams(rawBody).get('id')! })
+      webhookId: { field: 'id', pattern: /tr_[A-Za-z0-9]+/ }
     }
     return { value, remote, refunds, cancelled }
   }
@@ -123,7 +123,7 @@ describe('commerce', () => {
     const [payment] = await test.db.select().from(tables.payments).where((await import('drizzle-orm')).eq(tables.payments.reference, orderId))
     const remote = provider.remote.get(payment!.providerPaymentId!)!
     provider.remote.set(payment!.providerPaymentId!, { ...remote, status, ...(amountCents ? { amountCents } : {}) })
-    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}`, headers: {} })
+    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}` })
   }
 
   it('turns a cart into an order with the server\'s prices, reserves stock and starts the payment', async () => {
@@ -461,8 +461,8 @@ describe('commerce', () => {
     // The business refunds €10 in Mollie's dashboard; Mollie calls the webhook (twice, as it may).
     const [payment] = await test.db.select().from(tables.payments).where(eq(tables.payments.reference, paid.orderId))
     provider.remote.set(payment!.providerPaymentId!, { ...provider.remote.get(payment!.providerPaymentId!)!, refundedCents: 1000 })
-    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}`, headers: {} })
-    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}`, headers: {} })
+    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}` })
+    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}` })
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid', refundedCents: 1000 })
     expect(await test.db.select({ totalCents: commerceInvoices.totalCents }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, paid.orderId), eq(commerceInvoices.kind, 'credit')))).toEqual([{ totalCents: -1000 }])
     await deliver()

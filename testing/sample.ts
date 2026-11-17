@@ -45,7 +45,7 @@ function standInProvider() {
       return { status: 'canceled' as const }
     },
     refund: async () => ({ providerRefundId: `re_sample${randomUUID().replaceAll('-', '').slice(0, 12)}` }),
-    parseWebhook: ({ rawBody }) => ({ providerPaymentId: new URLSearchParams(rawBody).get('id')! })
+    webhookId: { field: 'id', pattern: /tr_[A-Za-z0-9]+/ }
   }
   return { provider, remote }
 }
@@ -78,7 +78,7 @@ export async function seedSampleOrders(ctx: ServiceContext, options: { skus: rea
     const id = payment?.providerPaymentId
     if (!id || !remote.has(id)) throw new Error(`The order of ${customer.name} has no payment`)
     remote.set(id, { ...remote.get(id)!, status: 'paid' })
-    await handlePaymentWebhook(shop, { rawBody: `id=${id}`, headers: {} })
+    await handlePaymentWebhook(shop, { rawBody: `id=${id}` })
     if (customer.outcome === 'shipped') await updateOrderStatus(shop, orderId, { status: 'fulfilled' })
     if (customer.outcome === 'refunded') await refundOrder(shop, orderId, { reason: 'Retour: past niet' })
     placed++

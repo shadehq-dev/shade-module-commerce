@@ -50,7 +50,7 @@ describe('commerce', () => {
         refunds.push(amountCents)
         return { providerRefundId: 're_1' }
       },
-      parseWebhook: ({ rawBody }) => ({ providerPaymentId: new URLSearchParams(rawBody).get('id')! })
+      webhookId: { field: 'id', pattern: /tr_[A-Za-z0-9]+/ }
     }
     return { value, remote, refunds, cancelled }
   }

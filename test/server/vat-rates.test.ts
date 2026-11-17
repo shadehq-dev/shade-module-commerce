@@ -23,7 +23,7 @@ describe('commerce VAT rates', () => {
     getPayment: async () => ({ status: 'open', amountCents: 0, currency: 'EUR' }),
     cancel: async () => ({ status: 'canceled' as const }),
     refund: async () => ({ providerRefundId: 're_1' }),
-    parseWebhook: () => ({ providerPaymentId: '' })
+    webhookId: { field: 'id', pattern: /tr_[A-Za-z0-9]+/ }
   }
 
   beforeAll(async () => {

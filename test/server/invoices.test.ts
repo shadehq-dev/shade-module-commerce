@@ -49,7 +49,7 @@ describe('commerce', () => {
         refunds.push(amountCents)
         return { providerRefundId: 're_1' }
       },
-      parseWebhook: ({ rawBody }) => ({ providerPaymentId: new URLSearchParams(rawBody).get('id')! })
+      webhookId: { field: 'id', pattern: /tr_[A-Za-z0-9]+/ }
     }
     return { value, remote, refunds, cancelled }
   }
@@ -99,7 +99,7 @@ describe('commerce', () => {
     const [payment] = await test.db.select().from(tables.payments).where((await import('drizzle-orm')).eq(tables.payments.reference, orderId))
     const remote = provider.remote.get(payment!.providerPaymentId!)!
     provider.remote.set(payment!.providerPaymentId!, { ...remote, status, ...(amountCents ? { amountCents } : {}) })
-    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}`, headers: {} })
+    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}` })
   }
 
   it('makes an invoice when an order is paid, numbered without gaps, attached to the customer\'s email, and a credit invoice for a refund', async () => {
