@@ -74,7 +74,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments in one query each, SHADE's
   `getPaymentsByIds`), `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
   `getStockLevels` (public), `listStock` (at most 2,000 tracked SKUs; more is refused with CONFLICT), `setStock`, and `publishedVariants`, which reads the published product
-  versions' variants. `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
+  versions' variants. `server/email-templates.ts` declares the customer's order confirmation as an email an admin may edit (manifest `emailTemplates`, SHADE decision 0010 point 32: `commerce.order-confirmation`, English and Dutch; `notifyPaid` writes it with `composePluginEmail`, the order's lines, totals and invoice note filled in as text). `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
   `queue` capability's `emails` queue: 6 retries a minute apart, doubling); `server/order-emails.ts` queues one
   (`queueOrderEmail`, ids only) in the order change's transaction: paid (customer, with the invoice; shop), refunded
   (with the credit invoice) and shipped (with the carrier and tracking number; `shared/tracking.ts` holds the known

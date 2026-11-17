@@ -1,4 +1,4 @@
-import { readSiteSettings, sendEmail, sendEmailInLanguages, type PluginJob, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { composePluginEmail, readSiteSettings, sendEmail, sendEmailInLanguages, type PluginJob, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { formatVatRate } from '../shared/format.ts'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
@@ -33,22 +33,26 @@ function totalsText(order: Order, dutch: boolean, locale: string): string[] {
   ]
 }
 
-/** The customer's confirmation of a paid order, with its invoice when there is one. Throws when it cannot be sent (the job tries again). */
+/** The customer's confirmation of a paid order (an email an admin may edit), with its invoice when there is one. Throws when it cannot be sent (the job tries again). */
 export async function notifyPaid(ctx: ServiceContext, order: Order, orderLocale: string | null, invoice: IssuedInvoice | null): Promise<void> {
   const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
   const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
   const locale = dutch ? 'nl-NL' : 'en-GB'
   const lines = order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(eur(line.totalCents), locale)}`)
   const totals = totalsText(order, dutch, locale)
+  // The wording is the admin's to edit (the Messages screen, `commerce.order-confirmation`); the numbers are filled in as text.
+  const { subject, text } = await composePluginEmail(ctx, 'order-confirmation', dutch ? 'nl' : 'en', {
+    name: order.name,
+    siteName: site.siteName,
+    orderNumber: order.number,
+    lines: lines.join('\n'),
+    totals: totals.join('\n'),
+    invoice: invoice ? (dutch ? `Je factuur ${invoice.row.number} zit in de bijlage.` : `Your invoice ${invoice.row.number} is attached.`) : ''
+  })
   await sendEmail(ctx, {
     to: [order.email],
-    subject: dutch ? `Je bestelling ${order.number} bij ${site.siteName}` : `Your order ${order.number} at ${site.siteName}`,
-    text: [
-      dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '',
-      dutch ? 'Bedankt voor je bestelling. We hebben je betaling ontvangen.' : 'Thank you for your order. We received your payment.', '',
-      ...lines, '', ...totals,
-      ...(invoice ? ['', dutch ? `Je factuur ${invoice.row.number} zit in de bijlage.` : `Your invoice ${invoice.row.number} is attached.`] : [])
-    ].join('\n'),
+    subject,
+    text,
     ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {}),
     ...(invoice ? { attachments: [invoiceAttachment(invoice, dutch)] } : {})
   })

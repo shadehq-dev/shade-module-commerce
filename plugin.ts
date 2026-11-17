@@ -18,6 +18,7 @@ import {
 import { collectionTables } from './server/collections.generated.sql.ts'
 import { productsSource } from './server/products.ts'
 import { commerceTools } from './server/mcp.ts'
+import { EMAIL_TEMPLATES } from './server/email-templates.ts'
 import { routes } from './server/routes.ts'
 import { STARTERS } from './server/starters.ts'
 import { orderEmailJob } from './server/notify.ts'
@@ -90,6 +91,9 @@ export default definePlugin({
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
   },
+
+  // The emails admins may edit on SHADE's Messages screen (decision 0010 point 32): the order confirmation.
+  emailTemplates: EMAIL_TEMPLATES,
 
   server: { routes },
 

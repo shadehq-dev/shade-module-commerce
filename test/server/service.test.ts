@@ -240,6 +240,20 @@ describe('commerce', () => {
     expect(sent[0]!.text).toMatch(/waarvan btw 21%: €\s5,20/)
   })
 
+  it('sends the order confirmation in the wording an admin edited on the Messages screen (SHADE decision 0010 point 32)', async () => {
+    await test.db.insert(tables.emailTemplates).values({ template: 'commerce.order-confirmation', language: 'nl', subject: 'Bedankt! Bestelling {orderNumber}', body: 'Hoi {name}, we pakken {orderNumber} in:\n\n{lines}' })
+    try {
+      const { orderId } = await order([{ sku: 'MOK', quantity: 1 }])
+      await report(orderId, 'paid')
+      await deliver()
+      expect(sent[0]!.to).toEqual(['ann@example.org'])
+      expect(sent[0]!.subject).toMatch(/^Bedankt! Bestelling \d{4}-\d{6}$/)
+      expect(sent[0]!.text).toMatch(/^Hoi Ann[^,]*, we pakken \d{4}-\d{6} in:\n\n1 × Mok/)
+    } finally {
+      await test.db.delete(tables.emailTemplates)
+    }
+  })
+
   it('does not undo a payment when the checkout fails after it, and refuses moves the table does not allow', async () => {
     // The order is paid (its webhook handled) just before the answer that starts the payment fails.
     provider.value.createPayment = async () => {
