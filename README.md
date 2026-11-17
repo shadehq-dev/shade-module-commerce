@@ -67,7 +67,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `stock.manage` by default; manages the members of all three), *Order handler* (`orders.read`, `orders.manage`) and
   *Stock clerk* (`stock.manage`). `refundOrder` checks `commerce.orders.refund`; the Orders page shows the refund with
   it only.
-- Shared: `shared/format.ts` (`formatMoney`, `formatVatRate`, `languageOf`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
+- Shared: `shared/countries.ts` (`EU_COUNTRIES`, the 27 VAT knows; `SHIPPING_COUNTRY_CHOICES`, those and the export
+  countries a shop may ship to; `DEFAULT_SHIPPING_COUNTRIES`), `shared/format.ts` (`formatMoney`, `formatVatRate`, `languageOf`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
 - Services: `server/service.ts` — `checkout`, `orderStatus` (public); `myOrders` (a signed-in visitor's own: the
   orders placed with the account's verified address, as a guest too, the newest 50); `onPaymentStatus`,
   `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments in one query each, SHADE's
@@ -85,10 +86,11 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Data source: `server/products.ts` (`commerce.products`, reads public entries as the system actor).
 - Publish check: `uniqueSkus` (manifest `publishChecks`, `shade/features/entries/server/publish-checks.ts`); it locks
   the SKUs' stock rows (created when missing, in SKU order as checkout does), so two publishes with one SKU take turns.
-- Tables (`server/commerce.sql.ts`, migration `migrations/0000_commerce.sql`; VAT: `vat_cents` and `vat` on orders,
+- Tables (`server/commerce.sql.ts`, migrations `migrations/0000_commerce.sql` and `0001_vat_category.sql` (the products'
+  `vat_category`); VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
   `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`, and
-  `commerce_vat_rates` (the shop's own rate per country and kind, and one pending rate with its start date). Database checks keep
+  `commerce_vat_rates` (the shop's own rate per EU country and kind, and one pending rate with its start date). Database checks keep
   totals consistent (total = subtotal + shipping, refunded ≤ total, line total = unit × quantity, 0 ≤ reserved ≤ on
   hand). Products and categories are generated collection tables.
 - A reservation is open (`consumed_at` and `released_at` both empty), consumed (paid), released (failed, expired or
@@ -180,11 +182,15 @@ Webhooks.
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number
   of another country refused; the weight surcharge once the parcel reaches a band, and the cart's weights; a
   signed-in visitor's own orders by their account's address (in any letters), newest first, in the page's language,
-  nobody else's, and none without a user.
+  nobody else's, and none without a user; a country outside the shop's shipping countries refused, Czech VAT with
+  One-Stop-Shop once the shop ships there, and an export to the United States at 0% (a business there too), its
+  email saying so.
 - `plugins/commerce/test/shared/shipping.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
   reached.
-- `plugins/commerce/test/server/eu-vat.test.ts`: rates per country and category, VAT number formats, the same price
-  with another country's VAT, a business abroad charged without VAT, and charging from the rates in force.
+- `plugins/commerce/test/server/eu-vat.test.ts`: all 27 EU countries with rates and VAT number formats (Greece's `EL`),
+  a product's VAT category read or refused, rates per country and category, the same price with another country's
+  VAT, a business abroad charged without VAT, an export outside the EU without VAT at 0%, and charging from the rates
+  in force.
 - `plugins/commerce/test/server/vat-rates.test.ts` (Postgres): the defaults with their date, for plugin admins only; a
   rate of the shop's own in the cart and at checkout, audited with country and rate, and reset; rates outside 0–30 or
   with two decimals and start dates not after today refused; a pending rate before, at and after 00:00 in the site's
@@ -220,7 +226,10 @@ Facts the guide used to give, kept here for developers.
   order and payment page, and is refused if that attempt had failed. At checkout the tracked SKUs are locked in SKU
   order; a shortage is CONFLICT listing what is left. The order number is a sequence per UTC year taken inside the
   checkout transaction. Mollie's return address is `<site URL>/<order page>?order=<id>`. Shipping countries are
-  `SHIPPING_COUNTRIES` in `shared/schema.ts` (14, the same list the cart offers). Missing terms with *Require accepting
+  the setting *Shipping countries* (`shippingCountries`, chosen from `SHIPPING_COUNTRY_CHOICES` in
+  `shared/countries.ts`; by default the 14 of before), the same list the cart offers; VAT knows all 27 EU countries
+  whichever are chosen, and a country outside the EU is an export at 0%. A cart shown for a country the shop does
+  not ship to is worked out for its first shipping country. Missing terms with *Require accepting
   the terms*, or a text that is none of `termsTexts` (the setting, per language; `DEFAULT_TERMS_TEXTS` when empty),
   is VALIDATION on `terms`, and the shop's text is what is kept (security review S9); stock below reserved is VALIDATION; disallowed status changes are CONFLICT. The
   Shipped status is stored as `fulfilled`. During a refund the order and its payment stay locked from the check until

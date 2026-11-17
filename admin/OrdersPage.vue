@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Its actions, for `useCan` (the ActionRegistry augmentation).
 import '../shared/actions'
+import { isEuCountry } from '../shared/countries'
 import { formatMoney, formatVatRate } from '../shared/format'
 import type { Order, OrderStatus } from '../shared/schema'
 
@@ -299,7 +300,10 @@ async function reloadStock() {
                   · {{ selected.vatNumber }}
                 </template>
               </li>
-              <li v-if="selected.vatCountry !== 'NL'" class="text-muted">
+              <li v-if="!isEuCountry(selected.vatCountry)" class="text-muted" data-testid="commerce-export">
+                {{ t('commerce.orders.export', { country: selected.vatCountry }) }}
+              </li>
+              <li v-else-if="selected.vatCountry !== 'NL'" class="text-muted">
                 {{ t('commerce.orders.vatCountry', { country: selected.vatCountry }) }}
               </li>
               <li v-for="line in selected.vat" :key="line.rate" class="flex justify-between text-muted">

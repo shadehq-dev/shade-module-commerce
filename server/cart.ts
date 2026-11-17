@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound, parseInput, readSiteSettings, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { CartChangeInput, CartCheckoutInput, CartViewQuery, SHIPPING_COUNTRIES, type CheckoutResult } from '../shared/schema.ts'
+import { CartChangeInput, CartCheckoutInput, CartViewQuery, type CheckoutResult } from '../shared/schema.ts'
 import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
 import { vatRatesAt } from './vat-rates.ts'
 import { shippingFor } from '../shared/shipping.ts'
@@ -79,9 +79,12 @@ export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date
   const lines = (cart?.lines ?? []).flatMap(line => (variants.has(line.sku) ? [{ ...line, variant: variants.get(line.sku)! }] : []))
   const grossSubtotal = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
   const vatNumber = query.vatNumber ? normalizeVatNumber(query.vatNumber) : undefined
-  const reverseCharge = isReverseCharge(settings, query.country, vatNumber)
-  const shipping = lines.length ? shippingFor(grossSubtotal, settings, query.country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)) : 0
-  const charged = chargeOrder(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatRate: line.variant.vatRate })), shipping, { country: query.country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx.db, now) })
+  // A country the shop does not ship to (the page's first choice, NL, when the shop leaves it out) shows the cart for
+  // the shop's first country, which the country list then shows chosen; checkout refuses it.
+  const country = settings.shipsTo.includes(query.country) ? query.country : settings.shipsTo[0]!
+  const reverseCharge = isReverseCharge(settings, country, vatNumber)
+  const shipping = lines.length ? shippingFor(grossSubtotal, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)) : 0
+  const charged = chargeOrder(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatCategory: line.variant.vatCategory })), shipping, { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx.db, now) })
   const countries = new Intl.DisplayNames([language], { type: 'region' })
   const free = language.startsWith('nl') ? 'gratis' : 'free'
   return {
@@ -93,7 +96,7 @@ export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date
     total: formatMoney(charged.totalCents, language),
     vat: charged.vat.map(line => ({ rate: formatVatRate(line.rate, language), amount: formatMoney(line.vatCents, language) })),
     reverseCharge: charged.reverseCharge,
-    countries: SHIPPING_COUNTRIES.map(code => ({ code, name: countries.of(code) ?? code })),
+    countries: settings.shipsTo.map(code => ({ code, name: countries.of(code) ?? code })),
     businessCustomers: settings.businessCustomers,
     requireTerms: settings.requireTerms,
     termsText: textFor(settings.termsTexts, query.locale, (await readSiteSettings(ctx.db)).languages.default)

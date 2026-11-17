@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { commerceInvoiceNumbers, commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf.ts'
 import type { VatLine } from './vat.ts'
+import { isEuCountry } from '../shared/countries.ts'
 import { formatMoney, formatVatRate } from '../shared/format.ts'
 
 /*
@@ -273,6 +274,11 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
     y = doc.paragraph(LEFT, y, dutch
       ? `Btw verlegd: de afnemer is de btw verschuldigd (artikel 196 Btw-richtlijn). Btw-nummer afnemer: ${order.vatNumber ?? ''}.`
       : `VAT reverse charged: the customer owes the VAT (article 196 of the VAT Directive). Customer's VAT number: ${order.vatNumber ?? ''}.`, RIGHT - LEFT, { size: 9 })
+  }
+  if (!isEuCountry(order.vatCountry)) {
+    y = doc.paragraph(LEFT, y, dutch
+      ? `Export buiten de EU: 0% btw (artikel 146 Btw-richtlijn), geleverd in ${order.vatCountry}.`
+      : `Export outside the EU: 0% VAT (article 146 of the VAT Directive), delivered in ${order.vatCountry}.`, RIGHT - LEFT, { size: 9 })
   }
   doc.paragraph(LEFT, y, credit
     ? (dutch ? 'Het bedrag wordt teruggestort op de rekening waarmee je betaalde.' : 'The amount is refunded to the account you paid with.')

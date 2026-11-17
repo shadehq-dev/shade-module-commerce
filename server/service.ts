@@ -43,6 +43,7 @@ import { queueOrderEmail } from './order-emails.ts'
 import { shopSettings } from './settings.ts'
 import { publishedVariants, releaseReservations } from './stock.ts'
 import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
+import { isEuCountry } from '../shared/countries.ts'
 import { vatRatesAt } from './vat-rates.ts'
 
 /*
@@ -207,16 +208,18 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
 
   const lines = [...quantities].map(([sku, quantity]) => ({ variant: variants.get(sku)!, quantity }))
   const country = parsed.shippingAddress.country
+  if (!settings.shipsTo.includes(country)) throw validation('Invalid input', [{ path: 'shippingAddress.country', message: 'The shop does not ship to this country' }])
   const grossSubtotal = lines.reduce((sum, line) => sum + line.variant.priceCents * line.quantity, 0)
-  // Decision 0018: the VAT of the delivery country with One-Stop-Shop, none for a business abroad (reverse charge).
-  // A VAT number that does not fit the country is refused rather than charged silently with VAT.
+  // Decision 0018: the VAT of the delivery country with One-Stop-Shop, none for a business abroad (reverse charge),
+  // 0% outside the EU (export). A VAT number that does not fit an EU country is refused rather than charged silently
+  // with VAT; outside the EU the number is kept as given, unchecked.
   const vatNumber = parsed.business ? normalizeVatNumber(parsed.business.vatNumber) : undefined
-  if (parsed.business && settings.businessCustomers && country !== HOME_COUNTRY && !isVatNumberOf(country, vatNumber!)) {
+  if (parsed.business && settings.businessCustomers && country !== HOME_COUNTRY && isEuCountry(country) && !isVatNumberOf(country, vatNumber!)) {
     throw validation('Invalid input', [{ path: 'business.vatNumber', message: 'This is not a VAT number of the delivery country' }])
   }
   const reverseCharge = isReverseCharge(settings, country, vatNumber)
   const charged = chargeOrder(
-    lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatRate: line.variant.vatRate })),
+    lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatCategory: line.variant.vatCategory })),
     shippingFor(grossSubtotal, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)),
     // The rates in force now (the shop's own over the defaults): an order just after a rate's start gets the new one.
     { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx.db, now) }
@@ -254,7 +257,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       totalCents: subtotalCents + shippingCents,
       vatCents: totalVat(vat),
       vat,
-      vatCountry: settings.oss && !reverseCharge ? country : HOME_COUNTRY,
+      vatCountry: charged.export || (settings.oss && !reverseCharge) ? country : HOME_COUNTRY,
       reverseCharge,
       company: parsed.business?.company ?? null,
       vatNumber: vatNumber ?? null,

@@ -31,16 +31,17 @@ export const products = defineCollection({
     { kind: 'slug', name: 'slug', label: 'Slug', required: true, unique: true, from: 'title' },
     { kind: 'richtext', name: 'description', label: 'Description' },
     { kind: 'relation', name: 'category', label: 'Category', to: 'commerce-categories' },
-    // Prices include VAT; the rate says how much of it is VAT (decision 0018).
+    // Prices include VAT; the category says at which rate (decision 0018): the rate per category and country is the
+    // shop's VAT rates (`server/eu-vat.ts`, `server/vat-rates.ts`), so a rate change never needs the products edited.
     {
       kind: 'select',
-      name: 'vatRate',
-      label: 'VAT rate',
-      help: 'Prices include VAT. 9% for food, books and other reduced-rate goods.',
+      name: 'vatCategory',
+      label: 'VAT category',
+      help: "Prices include VAT. Reduced: food, books and other reduced-rate goods. The rates per country are in the shop's VAT rates settings.",
       required: true,
       translatable: false,
-      defaultValue: '21',
-      options: [{ label: '21% (standard)', value: '21' }, { label: '9% (reduced)', value: '9' }, { label: '0%', value: '0' }]
+      defaultValue: 'standard',
+      options: [{ label: 'Standard rate', value: 'standard' }, { label: 'Reduced rate', value: 'reduced' }, { label: 'Zero rate', value: 'zero' }]
     },
     {
       kind: 'repeater',

@@ -71,7 +71,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     // Two products: a mug with tracked stock (no rate set: standard 21% VAT), a poster in two sizes without, at 9%.
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
     await publishEntry(ctx(), 'commerce-products', mug.id, {})
-    const poster = await createEntry(ctx(), 'commerce-products', { data: { title: 'Poster', slug: 'poster', vatRate: '9', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500, trackStock: false }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, trackStock: false }] } })
+    const poster = await createEntry(ctx(), 'commerce-products', { data: { title: 'Poster', slug: 'poster', vatCategory: 'reduced', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500, trackStock: false }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, trackStock: false }] } })
     await publishEntry(ctx(), 'commerce-products', poster.id, {})
     const draft = await createEntry(ctx(), 'commerce-products', { data: { title: 'Geheim', slug: 'geheim', variants: [{ sku: 'SECRET', priceCents: 100 }] } })
     void draft
@@ -115,7 +115,9 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
         vat: [{ rate: '21%' }, { rate: '9%' }],
         reverseCharge: false
       })
+      // The shop's shipping countries in their order (the 14 by default), the first chosen.
       expect(shown.countries[0]).toEqual({ code: 'NL', name: 'Nederland' })
+      expect(shown.countries).toHaveLength(14)
       // Set to 0, a line goes; an unknown or empty cart shows empty.
       expect(await changeCart(ctx(null), { cart: first.id, sku: 'POS-L', quantity: 0 }, false)).toEqual({ id: first.id, count: 3 })
       expect(await view('')).toMatchObject({ id: '', count: 0, lines: [] })

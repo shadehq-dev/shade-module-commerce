@@ -47,6 +47,7 @@
       "refundReason": "Reason (optional, the customer sees it)",
       "reverseCharge": "VAT reverse-charged: {company}, VAT number {vatNumber}",
       "vatCountry": "VAT of {country} (One-Stop-Shop)",
+      "export": "Export outside the EU to {country}: 0% VAT",
       "invoices": "Invoices",
       "invoice": "Invoice {number}",
       "creditInvoice": "Credit invoice {number}"
@@ -96,8 +97,8 @@
       "notifyHelp": "Who hears of new orders: type an email address and press Enter.",
       "requireTerms": "Require accepting the terms",
       "requireTermsHelp": "Customers must tick that they accept the terms before paying; orders without it, or with another text than the terms text below, are refused.",
-      "shippingCountries": "Shipping per country",
-      "shippingCountriesHelp": "Countries with a shipping amount of their own. Other countries pay the shipping above; free shipping from the amount below applies everywhere.",
+      "shippingCountries": "Shipping countries",
+      "shippingCountriesHelp": "The countries the shop ships to; the cart offers them in this order, the first chosen. A country with an amount of its own pays that, the others the shipping above; free shipping from the amount below applies everywhere. Outside the EU an order is an export: the price without VAT, at 0%.",
       "addShippingCountry": "Add a country",
       "country": "Country",
       "countryCents": "Shipping",
@@ -129,7 +130,7 @@
     },
     "vatRates": {
       "title": "VAT rates",
-      "intro": "The rates the shop charges per country it ships to: the standard rate and the main reduced rate. The defaults are as of {date}; your bookkeeper checks the rates, and you set a rate of your own when a country changes one. A rate from a date starts at 00:00 that day ({timeZone}). Orders already placed keep the rates they were charged.",
+      "intro": "The rates the shop charges per EU country, whichever it ships to: the standard rate and the main reduced rate (a product's VAT category). The defaults are as of {date}; your bookkeeper checks the rates, and you set a rate of your own when a country changes one. A rate from a date starts at 00:00 that day ({timeZone}). Orders already placed keep the rates they were charged. Outside the EU an order is an export at 0%.",
       "country": "Country",
       "kinds": {
         "standard": "Standard",
@@ -182,7 +183,28 @@
       "FI": "Finland",
       "IE": "Ireland",
       "PT": "Portugal",
-      "PL": "Poland"
+      "PL": "Poland",
+      "BG": "Bulgaria",
+      "CY": "Cyprus",
+      "CZ": "Czechia",
+      "EE": "Estonia",
+      "GR": "Greece",
+      "HR": "Croatia",
+      "HU": "Hungary",
+      "LT": "Lithuania",
+      "LV": "Latvia",
+      "MT": "Malta",
+      "RO": "Romania",
+      "SI": "Slovenia",
+      "SK": "Slovakia",
+      "GB": "United Kingdom",
+      "CH": "Switzerland",
+      "NO": "Norway",
+      "IS": "Iceland",
+      "LI": "Liechtenstein",
+      "US": "United States",
+      "CA": "Canada",
+      "AU": "Australia"
     },
     "email": {
       "source": "Shop"

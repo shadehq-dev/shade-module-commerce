@@ -1,23 +1,12 @@
 /*
- * VAT for a Dutch shop selling to consumers (decision 0018). Prices are entered including VAT, with a rate per
- * product: 21% (standard), 9% (reduced: food, books…) or 0%. Only server code uses it: the cart is rendered by the
+ * VAT for a Dutch shop selling to consumers (decision 0018). Prices are entered including VAT, with a VAT category per
+ * product (standard, reduced: food, books…, or zero) whose rate is in `eu-vat.ts`. Only server code uses it: the cart is rendered by the
  * server, with the same numbers the checkout stores.
  * - VAT per rate is worked out from the amount including VAT: vat = round(gross × rate / (100 + rate)).
  * - Other EU countries (One-Stop-Shop) and businesses (reverse charge): `eu-vat.ts`, decision 0018. Shipping: `../shared/shipping.ts`.
  * - Shipping follows the goods: on an order with several rates, its VAT is split in proportion to the goods at each
  *   rate (the Dutch tax office's rule for mixed orders). Without goods, shipping counts at the standard rate.
  */
-
-export const VAT_RATES = [21, 9, 0] as const
-export type VatRate = (typeof VAT_RATES)[number]
-export const STANDARD_VAT_RATE: VatRate = 21
-
-/** A stored or entered rate as a known VAT rate; anything else counts as the standard rate. */
-export function toVatRate(value: unknown): VatRate {
-  if (value === null || value === undefined || value === '') return STANDARD_VAT_RATE
-  const rate = Number(value)
-  return (VAT_RATES as readonly number[]).includes(rate) ? rate as VatRate : STANDARD_VAT_RATE
-}
 
 export interface VatLine {
   /** The rate charged: a product rate, or the delivery country's with One-Stop-Shop (5.5, 25.5…; decision 0018). */
@@ -29,9 +18,9 @@ export interface VatLine {
 
 /**
  * The VAT in an order, per rate (highest rate first; rates without an amount left out).
- * `lines`: each line's total including VAT and its rate. `shippingCents`: shipping including VAT.
+ * `lines`: each line's total including VAT and its rate. `shippingCents`: shipping including VAT, at `standardRate` when there are no goods.
  */
-export function vatBreakdown(lines: readonly { totalCents: number, vatRate: number }[], shippingCents: number, standardRate: number = STANDARD_VAT_RATE): VatLine[] {
+export function vatBreakdown(lines: readonly { totalCents: number, vatRate: number }[], shippingCents: number, standardRate: number): VatLine[] {
   const gross = new Map<number, number>()
   for (const line of lines) gross.set(line.vatRate, (gross.get(line.vatRate) ?? 0) + line.totalCents)
   const goods = [...gross.values()].reduce((sum, value) => sum + value, 0)

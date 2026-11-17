@@ -1,5 +1,6 @@
 import { readSiteSettings, sendEmail, sendEmailInLanguages, type PluginJob, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { formatMoney, formatVatRate } from '../shared/format.ts'
+import { isEuCountry } from '../shared/countries.ts'
 import type { Order } from '../shared/schema.ts'
 import { invoiceAttachment, issuedInvoiceOf, type IssuedInvoice } from './invoices.ts'
 import { ORDER_EMAIL_JOB, type OrderEmail } from './order-emails.ts'
@@ -22,7 +23,10 @@ function totalsText(order: Order, dutch: boolean, locale: string): string[] {
       ? [dutch
           ? `Btw verlegd (artikel 196 Btw-richtlijn): ${order.company ?? ''}, btw-nummer ${order.vatNumber ?? ''}`
           : `VAT reverse-charged (Article 196 VAT Directive): ${order.company ?? ''}, VAT number ${order.vatNumber ?? ''}`]
-      : order.company ? [`${order.company}${order.vatNumber ? `, ${dutch ? 'btw-nummer' : 'VAT number'} ${order.vatNumber}` : ''}`] : [])
+      : []),
+    // An export outside the EU is at 0% (article 146 VAT Directive).
+    ...(!isEuCountry(order.vatCountry) ? [dutch ? 'Export buiten de EU: 0% btw (artikel 146 Btw-richtlijn)' : 'Export outside the EU: 0% VAT (Article 146 VAT Directive)'] : []),
+    ...(!order.reverseCharge && order.company ? [`${order.company}${order.vatNumber ? `, ${dutch ? 'btw-nummer' : 'VAT number'} ${order.vatNumber}` : ''}`] : [])
   ]
 }
 

@@ -8,6 +8,13 @@
       "when": 1794876873620,
       "tag": "0000_commerce",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794921101188,
+      "tag": "0001_vat_category",
+      "breakpoints": true
     }
   ]
 }

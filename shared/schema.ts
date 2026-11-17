@@ -1,5 +1,6 @@
 import { ConsentText, GivenConsent, Id, ListQuery, Timestamp } from '@shadestack/plugin-sdk/shared'
 import * as z from 'zod'
+import { EU_COUNTRIES, SHIPPING_COUNTRY_CHOICES, type EuCountry } from './countries.ts'
 
 export const Currency = z.enum(['EUR'])
 export type Currency = z.infer<typeof Currency>
@@ -25,8 +26,8 @@ export const CartLine = z.object({
 })
 export type CartLine = z.infer<typeof CartLine>
 
-/** The countries the shop ships to (ISO 3166-1 alpha-2): the cart offers these, and checkout accepts only these. */
-export const SHIPPING_COUNTRIES = ['NL', 'BE', 'DE', 'FR', 'LU', 'AT', 'ES', 'IT', 'DK', 'SE', 'FI', 'IE', 'PT', 'PL'] as const
+/** A country a shop may ship to; checkout and the cart also check that this shop does (its *Shipping countries*). */
+const ShipTo = z.enum(SHIPPING_COUNTRY_CHOICES, { message: 'The shop does not ship to this country' })
 
 export const Address = z.object({
   line1: z.string().trim().min(1).max(200),
@@ -34,7 +35,7 @@ export const Address = z.object({
   postalCode: z.string().trim().min(1).max(20),
   city: z.string().trim().min(1).max(100),
   /** One of the countries the shop ships to. */
-  country: z.enum(SHIPPING_COUNTRIES, { message: 'The shop does not ship to this country' })
+  country: ShipTo
 })
 export type Address = z.infer<typeof Address>
 
@@ -72,7 +73,7 @@ export const OrderLine = z.object({
   unitCents: z.number().int(),
   quantity: z.number().int(),
   totalCents: z.number().int(),
-  /** VAT rate of the line (21, 9 or 0); prices include it. */
+  /** The VAT rate charged on the line (the product's category at the rate in force); prices include it. */
   vatRate: z.number()
 })
 export type OrderLine = z.infer<typeof OrderLine>
@@ -91,7 +92,7 @@ export const Order = z.object({
   /** VAT included in the total, and per rate (decision 0018). Orders from before VAT was recorded have none. */
   vatCents: z.number().int(),
   vat: z.array(z.object({ rate: z.number(), grossCents: z.number().int(), vatCents: z.number().int() })),
-  /** The country whose VAT applies (the delivery country with One-Stop-Shop; else NL), decision 0018. */
+  /** The country whose VAT applies (the delivery country with One-Stop-Shop, or outside the EU an export at 0%; else NL), decision 0018. */
   vatCountry: z.string(),
   /** No VAT charged: an EU business outside the Netherlands with a VAT number (reverse charge). */
   reverseCharge: z.boolean(),
@@ -144,7 +145,7 @@ export const VatRateValue = z.number({ message: 'Enter a rate' }).min(0, { messa
  * default again), `pending` a rate from a later date, 00:00 in the site's time zone (null: none pending).
  */
 export const VatRateChange = z.object({
-  country: z.enum(SHIPPING_COUNTRIES, { message: 'The shop does not ship to this country' }),
+  country: z.enum(EU_COUNTRIES, { message: 'Not an EU country' }),
   kind: z.enum(['standard', 'reduced']),
   rate: VatRateValue.nullable().optional(),
   pending: z.object({ rate: VatRateValue, from: z.iso.date({ message: 'Not a date' }) }).nullable().optional()
@@ -163,7 +164,7 @@ export interface VatRatesView {
   asOf: string
   timeZone: string
   today: string
-  countries: ({ country: (typeof SHIPPING_COUNTRIES)[number] } & Record<'standard' | 'reduced', VatRateState>)[]
+  countries: ({ country: EuCountry } & Record<'standard' | 'reduced', VatRateState>)[]
 }
 
 export const SetStockInput = z.object({
@@ -196,7 +197,7 @@ export type CartChangeInput = z.infer<typeof CartChangeInput>
 export const CartViewQuery = z.object({
   cart: CartId.default(''),
   locale: z.string().max(10).optional(),
-  country: z.enum(SHIPPING_COUNTRIES).default('NL'),
+  country: ShipTo.default('NL'),
   vatNumber: z.string().trim().max(20).optional()
 })
 
@@ -212,7 +213,7 @@ export const CartCheckoutInput = z.object({
   line2: z.string().trim().max(200).optional(),
   postalCode: z.string().trim().min(1).max(20),
   city: z.string().trim().min(1).max(100),
-  country: z.enum(SHIPPING_COUNTRIES, { message: 'The shop does not ship to this country' }),
+  country: ShipTo,
   isBusiness: z.boolean().optional(),
   company: z.string().trim().max(200).optional(),
   vatNumber: z.string().trim().max(20).optional(),

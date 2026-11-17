@@ -60,8 +60,8 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce VAT rates', () => {
   it('shows the defaults with their date, and only to plugin admins', async () => {
     const view = await listVatRates(ctx())
     expect(view).toMatchObject({ asOf: EU_VAT_RATES_AS_OF, timeZone: 'Europe/Amsterdam' })
-    expect(view.countries).toHaveLength(14)
-    expect(view.countries.find(entry => entry.country === 'FI')).toMatchObject({ standard: { default: 25.5, own: null, current: 25.5, pending: null }, reduced: { default: 14, current: 14 } })
+    expect(view.countries).toHaveLength(27)
+    expect(view.countries.find(entry => entry.country === 'FI')).toMatchObject({ standard: { default: 25.5, own: null, current: 25.5, pending: null }, reduced: { default: 13.5, current: 13.5 } })
     await expect(listVatRates(ctx('editor'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(setVatRate(ctx('editor'), { country: 'DE', kind: 'standard', rate: 20 })).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })

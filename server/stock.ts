@@ -4,7 +4,7 @@ import * as z from 'zod'
 import { SetStockInput, type StockLevel } from '../shared/schema.ts'
 import { commerceReservations, commerceStock } from './commerce.sql.ts'
 import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql.ts'
-import { toVatRate, type VatRate } from './vat.ts'
+import { toVatCategory, type VatCategory } from './eu-vat.ts'
 
 /*
  * Stock (decision 0010): what can be bought and how much of it is left, the reservations of orders being paid, and
@@ -18,7 +18,7 @@ export interface Variant {
   title: string
   priceCents: number
   trackStock: boolean
-  vatRate: VatRate
+  vatCategory: VatCategory
   /** With packaging; 0 when not filled in (decision 0018). */
   weightGrams: number
 }
@@ -34,7 +34,7 @@ export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Pr
     priceCents: commerceProductsVersionsVariants.priceCents,
     trackStock: commerceProductsVersionsVariants.trackStock,
     weightGrams: commerceProductsVersionsVariants.weightGrams,
-    vatRate: commerceProductsVersions.vatRate
+    vatCategory: commerceProductsVersions.vatCategory
   })
     .from(commerceProducts)
     .innerJoin(commerceProductsVersions, eq(commerceProducts.publishedVersionId, commerceProductsVersions.id))
@@ -46,7 +46,7 @@ export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Pr
     title: row.label ? `${row.title ?? ''} — ${row.label}` : row.title ?? '',
     priceCents: row.priceCents!,
     trackStock: row.trackStock,
-    vatRate: toVatRate(row.vatRate),
+    vatCategory: toVatCategory(row.vatCategory),
     weightGrams: row.weightGrams ?? 0
   }]))
 }

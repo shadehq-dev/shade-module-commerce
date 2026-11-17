@@ -1,5 +1,5 @@
 import type { FieldDescriptor, InferSettings } from '@shadestack/plugin-sdk/shared'
-import { SHIPPING_COUNTRIES } from './schema.ts'
+import { DEFAULT_SHIPPING_COUNTRIES, SHIPPING_COUNTRY_CHOICES } from './countries.ts'
 
 /** The terms text per language until the shop sets its own (*Terms text*), and when it removes them all. */
 export const DEFAULT_TERMS_TEXTS = [
@@ -15,18 +15,22 @@ export const DEFAULT_TERMS_TEXTS = [
 export const SETTINGS_FIELDS = [
   { kind: 'money', name: 'shippingCents', section: 'commerce.settings.sections.shipping', label: 'commerce.settings.shippingCents', help: 'commerce.settings.shippingCentsHelp', min: 0, max: 100_000, defaultValue: 0 },
   {
+    // The countries the shop ships to (K3), each with a shipping amount of its own or the one above. VAT knows all EU
+    // countries whichever are here; a country outside the EU is an export at 0% (decision 0018).
     kind: 'repeater',
     name: 'shippingCountries',
     section: 'commerce.settings.sections.shipping',
     label: 'commerce.settings.shippingCountries',
     help: 'commerce.settings.shippingCountriesHelp',
-    max: 14,
+    min: 1,
+    max: SHIPPING_COUNTRY_CHOICES.length,
     itemLabel: 'country',
     addLabel: 'commerce.settings.addShippingCountry',
     fields: [
-      { kind: 'select', name: 'country', label: 'commerce.settings.country', required: true, options: SHIPPING_COUNTRIES.map(code => ({ label: `commerce.countries.${code}`, value: code })) },
-      { kind: 'money', name: 'cents', label: 'commerce.settings.countryCents', required: true, min: 0, max: 100_000 }
-    ]
+      { kind: 'select', name: 'country', label: 'commerce.settings.country', required: true, options: SHIPPING_COUNTRY_CHOICES.map(code => ({ label: `commerce.countries.${code}`, value: code })) },
+      { kind: 'money', name: 'cents', label: 'commerce.settings.countryCents', min: 0, max: 100_000 }
+    ],
+    defaultValue: DEFAULT_SHIPPING_COUNTRIES.map(country => ({ country }))
   },
   {
     // Decision 0018: a surcharge on top of the shipping above, from a parcel weight.

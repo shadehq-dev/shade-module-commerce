@@ -1,9 +1,10 @@
 import { and, eq } from 'drizzle-orm'
 import { assertPluginAdmin, inTransaction, localParts, parseInput, readSiteSettings, recordAudit, teamMemberIdOf, validation, zonedInstant, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import type * as z from 'zod'
-import { SHIPPING_COUNTRIES, VatRateChange, type VatRatesView } from '../shared/schema.ts'
+import { EU_COUNTRIES, isEuCountry, type EuCountry } from '../shared/countries.ts'
+import { VatRateChange, type VatRatesView } from '../shared/schema.ts'
 import { commerceVatRates } from './commerce.sql.ts'
-import { EU_VAT_RATES, EU_VAT_RATES_AS_OF, VAT_KINDS, type ShippingCountry, type VatKind, type VatRateTable } from './eu-vat.ts'
+import { EU_VAT_RATES, EU_VAT_RATES_AS_OF, VAT_KINDS, type VatKind, type VatRateTable } from './eu-vat.ts'
 
 /*
  * The shop's own VAT rates (V1a, 16 November 2026): the defaults (`EU_VAT_RATES`, dated `EU_VAT_RATES_AS_OF`) unless
@@ -27,10 +28,10 @@ function settled(row: Pick<Row, 'rate' | 'pendingRate' | 'pendingFrom'>, at: Dat
 
 /** The rates in force at `at`, from the shop's rows over the defaults. */
 export function ratesInForce(rows: readonly Pick<Row, 'country' | 'kind' | 'rate' | 'pendingRate' | 'pendingFrom'>[], at: Date, timeZone: string): VatRateTable {
-  const table = Object.fromEntries(SHIPPING_COUNTRIES.map(country => [country, { ...EU_VAT_RATES[country] }])) as Record<ShippingCountry, Record<VatKind, number>>
+  const table = Object.fromEntries(EU_COUNTRIES.map(country => [country, { ...EU_VAT_RATES[country] }])) as Record<EuCountry, Record<VatKind, number>>
   for (const row of rows) {
     const rate = settled(row, at, timeZone).rate
-    if (rate !== null && row.country in table) table[row.country as ShippingCountry][row.kind] = rate
+    if (rate !== null && isEuCountry(row.country)) table[row.country][row.kind] = rate
   }
   return table
 }
@@ -50,7 +51,7 @@ export async function listVatRates(ctx: ServiceContext, now = new Date()): Promi
     asOf: EU_VAT_RATES_AS_OF,
     timeZone,
     today: localParts(now, timeZone).date,
-    countries: SHIPPING_COUNTRIES.map(country => ({
+    countries: EU_COUNTRIES.map(country => ({
       country,
       ...Object.fromEntries(VAT_KINDS.map((kind) => {
         const row = rows.find(entry => entry.country === country && entry.kind === kind)

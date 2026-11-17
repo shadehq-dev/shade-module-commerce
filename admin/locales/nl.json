@@ -47,6 +47,7 @@
       "refundReason": "Reden (optioneel, de klant ziet die)",
       "reverseCharge": "Btw verlegd: {company}, btw-nummer {vatNumber}",
       "vatCountry": "Btw van {country} (One-Stop-Shop)",
+      "export": "Export buiten de EU naar {country}: 0% btw",
       "invoices": "Facturen",
       "invoice": "Factuur {number}",
       "creditInvoice": "Creditfactuur {number}"
@@ -96,8 +97,8 @@
       "notifyHelp": "Wie hoort van nieuwe bestellingen: typ een e-mailadres en druk op Enter.",
       "requireTerms": "Akkoord met de voorwaarden verplicht",
       "requireTermsHelp": "Klanten moeten aanvinken dat ze akkoord gaan met de voorwaarden voor ze betalen; bestellingen zonder, of met een andere tekst dan de tekst hieronder, worden geweigerd.",
-      "shippingCountries": "Verzending per land",
-      "shippingCountriesHelp": "Landen met een eigen verzendbedrag. Andere landen betalen de verzending hierboven; gratis verzending vanaf het bedrag hieronder geldt overal.",
+      "shippingCountries": "Verzendlanden",
+      "shippingCountriesHelp": "De landen waarheen de winkel verzendt; de winkelwagen biedt ze in deze volgorde aan, de eerste gekozen. Een land met een eigen bedrag betaalt dat, de andere de verzending hierboven; gratis verzending vanaf het bedrag hieronder geldt overal. Buiten de EU is een bestelling export: de prijs zonder btw, tegen 0%.",
       "addShippingCountry": "Land toevoegen",
       "country": "Land",
       "countryCents": "Verzending",
@@ -129,7 +130,7 @@
     },
     "vatRates": {
       "title": "Btw-tarieven",
-      "intro": "De tarieven die de winkel rekent per land waarheen hij verzendt: het standaardtarief en het belangrijkste verlaagde tarief. De standaardwaarden zijn van {date}; je boekhouder controleert de tarieven, en je stelt een eigen tarief in als een land er een wijzigt. Een tarief vanaf een datum gaat in om 00:00 die dag ({timeZone}). Bestellingen die al geplaatst zijn houden de tarieven waarmee ze zijn berekend.",
+      "intro": "De tarieven die de winkel rekent per EU-land, ook als hij er niet heen verzendt: het standaardtarief en het belangrijkste verlaagde tarief (de btw-categorie van een product). De standaardwaarden zijn van {date}; je boekhouder controleert de tarieven, en je stelt een eigen tarief in als een land er een wijzigt. Een tarief vanaf een datum gaat in om 00:00 die dag ({timeZone}). Bestellingen die al geplaatst zijn houden de tarieven waarmee ze zijn berekend. Buiten de EU is een bestelling export tegen 0%.",
       "country": "Land",
       "kinds": {
         "standard": "Standaard",
@@ -182,7 +183,28 @@
       "FI": "Finland",
       "IE": "Ierland",
       "PT": "Portugal",
-      "PL": "Polen"
+      "PL": "Polen",
+      "BG": "Bulgarije",
+      "CY": "Cyprus",
+      "CZ": "Tsjechië",
+      "EE": "Estland",
+      "GR": "Griekenland",
+      "HR": "Kroatië",
+      "HU": "Hongarije",
+      "LT": "Litouwen",
+      "LV": "Letland",
+      "MT": "Malta",
+      "RO": "Roemenië",
+      "SI": "Slovenië",
+      "SK": "Slowakije",
+      "GB": "Verenigd Koninkrijk",
+      "CH": "Zwitserland",
+      "NO": "Noorwegen",
+      "IS": "IJsland",
+      "LI": "Liechtenstein",
+      "US": "Verenigde Staten",
+      "CA": "Canada",
+      "AU": "Australië"
     },
     "email": {
       "source": "Winkel"

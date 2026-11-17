@@ -89,7 +89,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     // Two products: a mug with tracked stock (no rate set: standard 21% VAT), a poster in two sizes without, at 9%.
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
     await publishEntry(ctx(), 'commerce-products', mug.id, {})
-    const poster = await createEntry(ctx(), 'commerce-products', { data: { title: 'Poster', slug: 'poster', vatRate: '9', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500, trackStock: false }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, trackStock: false }] } })
+    const poster = await createEntry(ctx(), 'commerce-products', { data: { title: 'Poster', slug: 'poster', vatCategory: 'reduced', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500, trackStock: false }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, trackStock: false }] } })
     await publishEntry(ctx(), 'commerce-products', poster.id, {})
     const draft = await createEntry(ctx(), 'commerce-products', { data: { title: 'Geheim', slug: 'geheim', variants: [{ sku: 'SECRET', priceCents: 100 }] } })
     void draft
@@ -601,7 +601,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
     } finally {
       await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } }).where(eq(tables.plugins.name, 'commerce'))
     }
-    const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'US' as never }, locale: 'nl' }, { idempotencyKey: 'abroad' })
+    const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'US' as const }, locale: 'nl' }, { idempotencyKey: 'abroad' })
     await expect(abroad).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
   })
 
@@ -711,7 +711,7 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
   })
 
   it('charges a country its own shipping when the shop sets one', async () => {
-    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingCountries: [{ country: 'BE', cents: 995 }] } }).where(eq(tables.plugins.name, 'commerce'))
+    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingCountries: [{ country: 'NL' }, { country: 'BE', cents: 995 }] } }).where(eq(tables.plugins.name, 'commerce'))
     try {
       const belgium = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'BE' }, locale: 'nl' }, { idempotencyKey: 'belgium-1' })
       const netherlands = await order([{ sku: 'POS-S', quantity: 1 }])
@@ -762,6 +762,37 @@ describe.skipIf(!TEST_DATABASE_URL)('commerce', () => {
       // A number that is not the delivery country's is refused, not silently charged VAT.
       await expect(checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'x@firma.de', name: 'X', shippingAddress: germany, business: { company: 'X', vatNumber: 'BE0123456789' } }, { idempotencyKey: 'rc-2' }))
         .rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'business.vatNumber' }] })
+    } finally {
+      await test.db.update(tables.plugins).set({ settings }).where(eq(tables.plugins.name, 'commerce'))
+    }
+  })
+
+  it('knows VAT for every EU country, ships only to its shipping countries, and exports at 0% (K3)', async () => {
+    const settings = { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] }
+    const czechia = { ...address, country: 'CZ' as const }
+    // Czechia is not among the default shipping countries.
+    await expect(checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: czechia }, { idempotencyKey: 'cz-0' }))
+      .rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
+    await test.db.update(tables.plugins).set({ settings: { ...settings, oss: true, businessCustomers: true, shippingCountries: [{ country: 'NL' }, { country: 'CZ' }, { country: 'US', cents: 1995 }] } }).where(eq(tables.plugins.name, 'commerce'))
+    try {
+      // A consumer in Czechia with One-Stop-Shop: the same price, the Czech reduced rate in it.
+      const consumer = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: czechia, locale: 'en' }, { idempotencyKey: 'cz-1' })
+      // A customer in the United States: the price without Dutch VAT (the poster's 9%, shipping in proportion), at 0%.
+      const us = { ...address, country: 'US' as const }
+      const exported = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'bob@example.com', name: 'Bob', shippingAddress: us, locale: 'en' }, { idempotencyKey: 'us-1' })
+      // A business outside the EU needs no EU VAT number, and is not reverse-charged.
+      const business = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'buy@firm.com', name: 'Cy', shippingAddress: us, locale: 'en', business: { company: 'Firm Inc', vatNumber: '12-3456789' } }, { idempotencyKey: 'us-2' })
+      const { items } = await listOrders(ctx(), {})
+      expect(items.find(order => order.id === consumer.orderId)).toMatchObject({ totalCents: 1500 + 495, vatCountry: 'CZ', lines: [{ vatRate: 12 }] })
+      const exportOrder = items.find(order => order.id === exported.orderId)!
+      expect(exportOrder).toMatchObject({ vatCountry: 'US', reverseCharge: false, vatCents: 0, lines: [{ unitCents: 1376, vatRate: 0 }], shippingCents: 1830, totalCents: 1376 + 1830 })
+      expect(exportOrder.vat).toEqual([{ rate: 0, grossCents: 1376 + 1830, vatCents: 0 }])
+      expect(items.find(order => order.id === business.orderId)).toMatchObject({ vatCountry: 'US', reverseCharge: false, company: 'Firm Inc', vatCents: 0 })
+      // The confirmation says it is an export.
+      sent = []
+      await report(exported.orderId, 'paid')
+      await deliver()
+      expect(sent[0]!.text).toContain('Export outside the EU: 0% VAT (Article 146 VAT Directive)')
     } finally {
       await test.db.update(tables.plugins).set({ settings }).where(eq(tables.plugins.name, 'commerce'))
     }

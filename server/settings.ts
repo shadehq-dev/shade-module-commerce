@@ -16,8 +16,10 @@ export async function shopSettings(ctx: ServiceContext) {
   const values = await getPluginSettings<ShopSettingValues>(ctx, 'commerce')
   return {
     shippingCents: values.shippingCents,
-    /** Shipping to a country of its own, in cents, by country code (*Shipping per country*). */
-    byCountry: Object.fromEntries(values.shippingCountries.map(row => [row.country, row.cents])) as Record<string, number>,
+    /** The countries the shop ships to, in the setting's order (*Shipping countries*; the first is the cart's default). */
+    shipsTo: [...new Set(values.shippingCountries.map(row => row.country))],
+    /** Shipping to a country of its own, in cents, by country code (*Shipping countries* with an amount). */
+    byCountry: Object.fromEntries(values.shippingCountries.flatMap(row => (row.cents === null || row.cents === undefined ? [] : [[row.country, row.cents]]))) as Record<string, number>,
     /** Surcharges from a parcel weight (*Shipping by weight*, decision 0018). */
     byWeight: values.shippingWeights.map(row => ({ fromGrams: row.fromGrams, cents: row.cents })).sort((a, b) => a.fromGrams - b.fromGrams),
     freeShippingFromCents: values.freeShippingFromCents,
