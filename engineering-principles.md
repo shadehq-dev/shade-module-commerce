@@ -1,12 +1,16 @@
 # Engineering principles
 
-These rules apply to every change in this repo. They sit on top of the project's own conventions in CLAUDE.md; when the two disagree, the project conventions win.
+These rules apply to every change in this repo. They sit on top of the project's own conventions in its AGENTS.md or CLAUDE.md; when the two disagree, the project conventions win.
+
+One source: SHADE's `engineering-principles.md`. The SHADE workspace copies it into the docs, the site, the official plugins and itself (`pnpm copies --write`), and its `pnpm test` fails while a copy differs: change it in SHADE, not in a copy.
 
 ## Before changing code
 
 **Chesterton's Fence.** Don't remove or replace code until you know why it's there. Read the code the change touches and the code that calls it, and trace the real flow before choosing a solution.
 
 **Principle of Least Astonishment.** Follow the patterns, naming and structure already used in this repo. New code should look like it was written by the same person as the code around it.
+
+**British English in text people read.** The site, the admin's texts and the docs use British spelling (colour, licence, organisation) and dates such as 16 November 2026. Code identifiers, CSS properties, API and package fields and proper names stay as they are (`color`, `license`, Apache License 2.0).
 
 ## Scope
 
@@ -18,6 +22,8 @@ These rules apply to every change in this repo. They sit on top of the project's
 
 **Small batches.** One concern per change. Don't refactor unrelated code in the same change; mention it in the summary instead.
 
+**No live data before 0.1.0.** Until 0.1.0 is released there are no instances to protect, so a schema change is a plain generated migration, an old name is renamed in place (no alias, no kept stored name, no conversion of rows, no test on data), and the migration history is squashed again just before 0.1.0. From 0.1.0 on, the full rules apply.
+
 ## Structure
 
 **DRY (Don't Repeat Yourself), with the Rule of Three.** Don't duplicate knowledge that already exists in the repo. But don't extract a shared abstraction until the same thing appears a third time; two similar pieces of code are cheaper than the wrong abstraction.
@@ -28,7 +34,7 @@ These rules apply to every change in this repo. They sit on top of the project's
 
 **Composition over Inheritance.** Prefer small functions and composables over class hierarchies and base classes.
 
-**Tests in a mirrored tree.** Tests live outside the code that runs, in `test/` at the repo root, mirroring the source path (`server/cart.ts` is tested in `test/server/cart.test.ts`). A test goes where the file it would fail for would be; shared test-only helpers go in `test/testing/`. `e2e/` stays separate.
+**Tests in a mirrored tree.** Tests live outside the code that runs, in a `test/` folder at each package's root that mirrors the source path: in SHADE `src/x/y.ts` is tested by `test/x/y.test.ts`, in a plugin `server/cart.ts` by `test/server/cart.test.ts`, and in the site `src/lib/sitemap.ts` by `test/src/lib/sitemap.test.ts`. A test goes where the file it would fail for is; one that fits no single file goes in a named folder of `test/` (`sweep/`, `flows/`, `contract/`, `migrations/`, `checks/`), not a made-up mirror. Helpers and fixtures only tests use go in `test/testing/`, and the name is `fixtures`. What a package exports for others, such as a testing entry, stays in its source. Browser tests stay in `e2e/`.
 
 ## Safety
 
@@ -51,6 +57,18 @@ These rules apply to every change in this repo. They sit on top of the project's
 ## Dependencies
 
 **Dependency hygiene.** No new dependency without asking first. Name the package, why it's needed, its licence and maintenance status, and what the alternative without it would be.
+
+## Working with an AI agent
+
+These hold for anyone making a change here, and for any AI agent doing it for them.
+
+**Ask when it is unclear.** If the task or what "done" means is unclear, ask one to three targeted questions before writing code.
+
+**Plan across modules.** Work that spans several modules starts with a short plan, agreed before the code.
+
+**Three strikes.** After three failed attempts at the same thing, stop and report what was tried instead of trying harder.
+
+**Every loop ends.** An autonomous loop has an exit condition: the checks pass, a maximum number of iterations, or a maximum diff size.
 
 ## Done
 

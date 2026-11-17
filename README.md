@@ -151,11 +151,11 @@ API routes (`server/routes.ts`):
 | `GET /api/plugins/commerce/stock-levels` | session | Tracked SKUs with stock |
 | `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count (`{ onHand, expectedOnHand }`: CONFLICT when the count it replaces changed meanwhile) |
 
-**Order events** (decision 0010 point 20): `capabilities.webhooks` in `plugin.ts` (optional) lists `order.created`,
-`order.paid`, `order.cancelled` and `order.refunded`; `sendOrderEvent` in `server/service.ts` sends one in the
-transaction of the change (checkout, a payment's status, the reservation's expiry, a cancel, a refund) through the SDK's
-`sendWebhookEvent`, and nothing while the capability is skipped (`hasCapability`). See
-Webhooks.
+**Order events** (decisions 0010 point 20 and 0051): the manifest part `emits` in `plugin.ts` declares `order.created`,
+`order.paid`, `order.cancelled` and `order.refunded`, each with its data (`OrderEventData`, `shared/events.ts`) as its
+external view and marked personal; `sendOrderEvent` in `server/service.ts` emits one in the transaction of the change
+(checkout, a payment's status, the reservation's expiry, a cancel, a refund) through the SDK's `emit`. The optional
+`webhooks` capability sends them to the addresses an admin picked, and nothing while it is skipped. See Webhooks.
 
 ### Tests
 

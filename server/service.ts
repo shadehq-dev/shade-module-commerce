@@ -83,7 +83,7 @@ export const uniqueSkus: PublishCheck = async (tx, entry) => {
   })
 }
 
-/** The shop's webhook events (`webhooks` in plugin.ts). */
+/** The shop's order events (`emits` in plugin.ts). */
 type OrderEvent = 'order.created' | 'order.paid' | 'order.cancelled' | 'order.refunded'
 
 /**

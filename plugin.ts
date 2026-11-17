@@ -2,6 +2,7 @@ import { and, count, eq, gte, inArray, isNull, lt, notExists, sql } from 'drizzl
 import { definePlugin } from '@shadestack/plugin-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions.ts'
 import { categories, products } from './shared/collections.ts'
+import { OrderEventData } from './shared/events.ts'
 import { SETTINGS_FIELDS } from './shared/settings.ts'
 import {
   commerceOrderLines,
@@ -61,17 +62,18 @@ export default definePlugin({
     // The order emails (paid, refunded, shipped) as jobs queued with the order's change, so none is lost when SHADE
     // stops between the change and the send. A job holds only ids; the email is written when it runs.
     queue: { queues: { emails: { retries: 6, backoffMs: 60_000, concurrency: 2 } }, data: { purpose: 'commerce.privacy.emails', personal: 'none' } },
-    // Its order events for other systems (decision 0010 point 20; Dimitri, 31 October 2026): optional, so a shop
-    // without a bookkeeping or warehouse link skips it, and sends nothing.
-    webhooks: {
-      need: 'optional',
-      events: {
-        'order.created': 'A customer placed an order and went to pay (not paid yet)',
-        'order.paid': 'An order was paid',
-        'order.cancelled': 'An order was cancelled, or its payment failed or expired',
-        'order.refunded': 'An order was refunded, in part or in full'
-      }
-    }
+    // Its order events (`emits`, below) for other systems (decision 0010 point 20; Dimitri, 31 October 2026): optional,
+    // so a shop without a bookkeeping or warehouse link skips it, and sends nothing.
+    webhooks: { need: 'optional' }
+  },
+
+  // The order events (decision 0051), emitted with each change and sent to the webhook addresses that take them, with
+  // who ordered, where it goes, what is in it and the money: personal data, so the consent says so.
+  emits: {
+    'order.created': { description: 'A customer placed an order and went to pay (not paid yet)', data: OrderEventData, external: true, personal: true },
+    'order.paid': { description: 'An order was paid', data: OrderEventData, external: true, personal: true },
+    'order.cancelled': { description: 'An order was cancelled, or its payment failed or expired', data: OrderEventData, external: true, personal: true },
+    'order.refunded': { description: 'An order was refunded, in part or in full', data: OrderEventData, external: true, personal: true }
   },
 
   settings: { fields: SETTINGS_FIELDS },
