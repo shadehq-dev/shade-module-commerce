@@ -120,15 +120,14 @@ export default definePlugin({
     grants: {
       editor: ['commerce.orders.read', 'commerce.orders.manage', 'commerce.stock.manage']
     },
-    // Its team roles, given to editors on the Team screen; admins keep everything. The shop manager manages the
-    // members of all three (invites, removes, moves them between these roles).
+    // Its team roles, given to editors on the Team screen; admins keep everything. The shop manager gives all three
+    // (`team.roles.give`: invites, removes and moves their members between these roles; SHADE decision 0050).
     roles: {
       'shop-manager': {
         label: 'commerce.roles.shopManager.label',
         description: 'commerce.roles.shopManager.description',
-        required: ['commerce.orders.read', 'commerce.orders.refund'],
-        actions: ['commerce.orders.manage', 'commerce.stock.manage'],
-        manages: ['shop-manager', 'order-handler', 'stock-clerk']
+        required: ['commerce.orders.read', 'commerce.orders.refund', { action: 'team.roles.give', roles: ['shop-manager', 'order-handler', 'stock-clerk'] }],
+        actions: ['commerce.orders.manage', 'commerce.stock.manage']
       },
       'order-handler': {
         label: 'commerce.roles.orderHandler.label',
