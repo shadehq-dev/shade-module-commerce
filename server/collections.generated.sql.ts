@@ -32,7 +32,8 @@ export const commerceCategories = pgTable('commerce_categories', {
 }, t => [
   publishedVersionCheck('commerce_categories', t.status, t.publishedVersionId),
   index('commerce_categories_status_idx').on(t.status),
-  index('commerce_categories_updated_at_idx').on(t.updatedAt)
+  index('commerce_categories_updated_at_idx').on(t.updatedAt),
+  uniqueIndex('commerce_categories_published_version_unique').on(t.publishedVersionId).where(sql`${t.publishedVersionId} is not null`)
 ])
 
 export const commerceCategoriesLocales = pgTable('commerce_categories_locales', {
@@ -55,6 +56,7 @@ export const commerceCategoriesVersions = pgTable('commerce_categories_versions'
   description: text('description'),
   imageId: uuid('image_id').references(() => media.id, { onDelete: 'set null' })
 }, t => [
+  index('commerce_categories_versions_slug_idx').on(t.slug),
   index('commerce_categories_versions_parent_idx').on(t.parentId, t.versionCreatedAt)
 ])
 
@@ -66,7 +68,8 @@ export const commerceCategoriesVersionsLocales = pgTable('commerce_categories_ve
   description: text('description')
 }, t => [
   foreignKey({ name: 'commerce_categories_versions_locales_parent_fk', columns: [t.parentId], foreignColumns: [commerceCategoriesVersions.id] }).onDelete('cascade'),
-  uniqueIndex('commerce_categories_versions_locales_parent_locale_unique').on(t.parentId, t.locale)
+  uniqueIndex('commerce_categories_versions_locales_parent_locale_unique').on(t.parentId, t.locale),
+  index('commerce_categories_versions_locales_locale_slug_idx').on(t.locale, t.slug)
 ])
 
 // ─── commerce-products ────────────────────────────────────────────────────────────────────────────
@@ -87,6 +90,7 @@ export const commerceProducts = pgTable('commerce_products', {
   index('commerce_products_title_idx').on(t.title),
   index('commerce_products_status_idx').on(t.status),
   index('commerce_products_updated_at_idx').on(t.updatedAt),
+  uniqueIndex('commerce_products_published_version_unique').on(t.publishedVersionId).where(sql`${t.publishedVersionId} is not null`),
   check('commerce_products_vat_category_check', sql`${t.vatCategory} in ('standard', 'reduced', 'zero')`)
 ])
 
@@ -147,6 +151,8 @@ export const commerceProductsVersions = pgTable('commerce_products_versions', {
   seoTitle: text('seo_title'),
   seoDescription: text('seo_description')
 }, t => [
+  index('commerce_products_versions_title_idx').on(t.title),
+  index('commerce_products_versions_slug_idx').on(t.slug),
   index('commerce_products_versions_parent_idx').on(t.parentId, t.versionCreatedAt)
 ])
 
@@ -160,7 +166,9 @@ export const commerceProductsVersionsLocales = pgTable('commerce_products_versio
   seoDescription: text('seo_description')
 }, t => [
   foreignKey({ name: 'commerce_products_versions_locales_parent_fk', columns: [t.parentId], foreignColumns: [commerceProductsVersions.id] }).onDelete('cascade'),
-  uniqueIndex('commerce_products_versions_locales_parent_locale_unique').on(t.parentId, t.locale)
+  uniqueIndex('commerce_products_versions_locales_parent_locale_unique').on(t.parentId, t.locale),
+  index('commerce_products_versions_locales_locale_title_idx').on(t.locale, t.title),
+  index('commerce_products_versions_locales_locale_slug_idx').on(t.locale, t.slug)
 ])
 
 export const commerceProductsVersionsImages = pgTable('commerce_products_versions_images', {

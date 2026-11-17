@@ -88,7 +88,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Publish check: `uniqueSkus` (manifest `publishChecks`, `shade/features/entries/server/publish-checks.ts`); it locks
   the SKUs' stock rows (created when missing, in SKU order as checkout does), so two publishes with one SKU take turns.
 - Tables (`server/commerce.sql.ts`, migrations `migrations/0000_commerce.sql` and `0001_vat_category.sql` (the products'
-  `vat_category`); VAT: `vat_cents` and `vat` on orders,
+  `vat_category`) to `0003_commerce_published_read_indexes.sql` (the versions tables' indexes and the unique
+  `published_version_id` SHADE plans for published reads); VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
   `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`, and
   `commerce_vat_rates` (the shop's own rate per EU country and kind, and one pending rate with its start date). Database checks keep
