@@ -1,22 +1,26 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createEntry, publishEntry, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { createEntry, grantCapability, publishEntry, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import payments from '@shadestack/plugin-payments'
+import { storeMollieKey } from '@shadestack/plugin-payments/testing'
 import commerce from '../../plugin.ts'
 import { commerceStock } from '../../server/commerce.sql.ts'
 import { listOrders } from '../../server/service.ts'
 import { seedSampleOrders } from '../../testing/sample.ts'
 
-const pluginDirs = { commerce: fileURLToPath(new URL('../..', import.meta.url)) }
+const pluginDirs = { commerce: fileURLToPath(new URL('../..', import.meta.url)), payments: fileURLToPath(new URL('../../../payments', import.meta.url)) }
 
 describe('sample orders', () => {
   let test: TestInstance
 
   beforeAll(async () => {
-    test = await testInstance([commerce], {
+    test = await testInstance([commerce, payments], {
       pluginDirs,
       settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: [] } },
       context: () => ({ mail: { send: async () => {} } })
     })
+    await grantCapability(test.db, 'payments', 'network', { hosts: ['api.mollie.com'] })
+    await storeMollieKey(test)
     const ctx = test.ctx()
     await updateEmailSettings(ctx, { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     const band = await createEntry(ctx, 'commerce-products', { data: { title: 'Band', slug: 'band', variants: [{ sku: 'BAND', label: '', priceCents: 2995, trackStock: true }] } })

@@ -1,5 +1,8 @@
 import * as z from 'zod'
 
+/** A money amount (SHADE's `Money`, decision 0055 point 7.2): whole cents and the currency, always EUR in the shop. */
+const Money = z.object({ amount: z.number().int(), currency: z.string() })
+
 /**
  * What an order event carries (SHADE decisions 0010 point 20 and 0051): who ordered, where it goes, what is in it and
  * the money, for a bookkeeping or warehouse system. The same data goes to the webhooks that take the event.
@@ -13,23 +16,24 @@ export const OrderEventData = z.looseObject({
   shippingAddress: z.looseObject({}),
   company: z.string().nullable(),
   vatNumber: z.string().nullable(),
-  currency: z.literal('EUR'),
-  subtotalCents: z.number().int(),
-  shippingCents: z.number().int(),
-  totalCents: z.number().int(),
-  vatCents: z.number().int(),
-  vat: z.array(z.looseObject({})),
+  subtotal: Money,
+  shipping: Money,
+  total: Money,
+  /** The VAT in the total. */
+  vatTotal: Money,
+  /** The VAT per rate: the rate in percent, what was charged at it and the VAT in that. */
+  vat: z.array(z.object({ rate: z.number(), gross: Money, vat: Money })),
   reverseCharge: z.boolean(),
-  refundedCents: z.number().int(),
+  refunded: Money,
   carrier: z.string().nullable(),
   trackingNumber: z.string().nullable(),
   lines: z.array(z.object({
     sku: z.string(),
     productId: z.string().nullable(),
     title: z.string(),
-    unitCents: z.number().int(),
+    unit: Money,
     quantity: z.number().int(),
-    totalCents: z.number().int(),
+    total: Money,
     vatRate: z.number()
   })),
   /** `order.paid`: the payment came after the order was cancelled. */
@@ -37,6 +41,6 @@ export const OrderEventData = z.looseObject({
   /** `order.paid`: the stock could not cover it. */
   oversold: z.boolean().optional(),
   /** `order.refunded`: what this refund gave back. */
-  amountCents: z.number().int().optional()
+  amount: Money.optional()
 })
 export type OrderEventData = z.infer<typeof OrderEventData>

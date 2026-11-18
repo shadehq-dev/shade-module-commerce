@@ -1,18 +1,18 @@
 import { fileURLToPath } from 'node:url'
 import { and, eq } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PaymentStatus } from '@shadestack/plugin-payments/shared'
+import payments from '@shadestack/plugin-payments'
+import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
 import commerce from '../../plugin.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceProfiles, commerceStock } from '../../server/commerce.sql.ts'
 import { deleteMyProfile, myProfile, saveMyProfile } from '../../server/profile.ts'
 import {
   createEntry,
-  deliverMissedPaymentStatuses,
   erasePersonalData,
   findPersonalData,
   getRetention,
-  handlePaymentWebhook,
   listAudit,
-  listPayments,
   publishEntry,
   purgeExpired,
   resolveDataSource,
@@ -22,19 +22,33 @@ import {
   setPluginSettings,
   grantCapability
 } from '@shadestack/plugin-sdk/testing'
-import { findOrAddContact, SYSTEM_ACTOR_ID, visitorKey, withDb, type PaymentStatus } from '@shadestack/plugin-sdk/server'
+import { findOrAddContact, SYSTEM_ACTOR_ID, visitorKey, withDb, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   createVault,
   setPluginSwitch,
   testInstance,
   type EmailDriver,
-  type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
 import { checkout, contactOrders, getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, listStock, reservedOf, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
+
+/** Counters in memory, as the payments plugin's tests give them. */
+function memoryCounters(): NonNullable<ServiceContext['counters']> {
+  const counts = new Map<string, number>()
+  return {
+    hit: async (key, window) => {
+      const count = (counts.get(key) ?? 0) + 1
+      counts.set(key, count)
+      return { count, allowed: count <= window.limit, resetAt: Date.now() + window.windowMs }
+    },
+    peek: async key => counts.get(key) ?? 0,
+    reset: async key => void counts.delete(key),
+    keys: async prefix => [...counts.keys()].filter(key => key.startsWith(prefix))
+  }
+}
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
@@ -44,49 +58,23 @@ describe('commerce', () => {
   let sent: Parameters<EmailDriver['send']>[0][]
   /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */
   let published: string[]
-  let provider: ReturnType<typeof fakeProvider>
-
-  /** A payment provider in memory: tests set what "Mollie" reports. */
-  function fakeProvider() {
-    const remote = new Map<string, { status: PaymentStatus, amountCents: number, currency: string, refundedCents?: number }>()
-    const refunds: number[] = []
-    const cancelled: string[] = []
-    const value: PaymentProvider = {
-      name: 'mollie',
-      mode: 'test',
-      createPayment: async (input) => {
-        const id = `tr_${remote.size + 1}abcd`
-        remote.set(id, { status: 'open', amountCents: input.amountCents, currency: 'EUR' })
-        return { providerPaymentId: id, checkoutUrl: `https://mollie.test/${id}?back=${encodeURIComponent(input.redirectUrl)}` }
-      },
-      getPayment: async id => remote.get(id)!,
-      cancel: async (id) => {
-        cancelled.push(id)
-        remote.set(id, { ...remote.get(id)!, status: 'canceled' })
-        return { status: 'canceled' as const }
-      },
-      refund: async (_id, amountCents) => {
-        // Takes a moment, like a real call, so refunds started together really overlap.
-        await new Promise(resolve => setTimeout(resolve, 20))
-        refunds.push(amountCents)
-        return { providerRefundId: 're_1' }
-      },
-      webhookId: { field: 'id', pattern: /tr_[A-Za-z0-9]+/ }
-    }
-    return { value, remote, refunds, cancelled }
-  }
+  let mollie: FakeMollie
+  let counters: ReturnType<typeof memoryCounters>
 
   beforeAll(async () => {
-    test = await testInstance([commerce], {
+    // SHADE counts a plugin's calls to a host per minute for the whole process (120 at most): a minute passes between tests.
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
+    test = await testInstance([commerce, payments], {
       pluginsDir,
       settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } },
       // What every context carries: the mail, the messages between containers and the payment provider of the moment.
       context: () => ({
         mail: { send: async message => void sent.push(message) },
         messages: { publish: async channel => void published.push(channel), subscribe: async () => async () => {} },
-        ...(provider ? { payments: provider.value } : {})
+        ...(counters ? { counters } : {})
       })
     })
+    await grantCapability(test.db, 'payments', 'network', { hosts: ['api.mollie.com'] })
     await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     // Two products: a mug with tracked stock (no rate set: standard 21% VAT), a poster in two sizes without, at 9%.
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
@@ -97,16 +85,23 @@ describe('commerce', () => {
     void draft
     // A fresh database, migrations and products: more than the default 10 seconds on a busy machine.
   }, 60_000)
-  afterAll(() => test.close())
+  afterAll(async () => {
+    vi.useRealTimers()
+    await test.close()
+  })
+  afterEach(() => mollie.restore())
   beforeEach(async () => {
+    vi.setSystemTime(Date.now() + 61_000)
     sent = []
     published = []
-    provider = fakeProvider()
+    counters = memoryCounters()
+    mollie = fakeMollie()
     await test.db.delete(tables.queueOutbox)
     await test.db.delete(tables.holds)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
-    await test.db.delete(tables.payments)
+    await test.db.delete(paymentsPayments)
+    await storeMollieKey(test)
     await test.db.delete(commerceStock)
     await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
@@ -124,16 +119,17 @@ describe('commerce', () => {
   const stock = async () => ({ ...(await test.db.select().from(commerceStock)).find(row => row.sku === 'MOK')!, reserved: (await reservedOf(ctx(), ['MOK'])).get('MOK') })
   /** "Mollie" reports a status for the order's payment, and calls the webhook. */
   async function report(orderId: string, status: PaymentStatus, amountCents?: number) {
-    const [payment] = await test.db.select().from(tables.payments).where((await import('drizzle-orm')).eq(tables.payments.reference, orderId))
-    const remote = provider.remote.get(payment!.providerPaymentId!)!
-    provider.remote.set(payment!.providerPaymentId!, { ...remote, status, ...(amountCents ? { amountCents } : {}) })
-    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}` })
+    const [payment] = await test.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, orderId))
+    mollie.report(payment!.providerPaymentId!, { status, ...(amountCents ? { amountCents } : {}) })
+    await callMollieWebhook(test, payment!.providerPaymentId!)
+    await runQueuedJobs(ctx())
   }
 
   it('turns a cart into an order with the server\'s prices, reserves stock and starts the payment', async () => {
     const result = await order([{ sku: 'MOK', quantity: 2 }, { sku: 'POS-L', quantity: 1 }, { sku: 'MOK', quantity: 1 }], 'retry-me')
     expect(result.orderNumber).toMatch(/^\d{4}-000001$/)
-    expect(result.checkoutUrl).toContain(encodeURIComponent(`https://example.org/bestelling?order=${result.orderId}`))
+    expect(result.checkoutUrl).toMatch(/^https:\/\/mollie\.test\/checkout\/tr_/)
+    expect(mollie.created[0]!.redirectUrl).toBe(`https://example.org/bestelling?order=${result.orderId}`)
 
     const [row] = await test.db.select().from(commerceOrders)
     expect(row!.terms).toBeNull() // no terms box ticked in this cart
@@ -182,8 +178,8 @@ describe('commerce', () => {
     const sent = await events()
     expect(sent.map(entry => entry.event)).toEqual(['commerce.order.created', 'commerce.order.paid', 'commerce.order.refunded', 'commerce.order.created', 'commerce.order.cancelled'])
     // What a bookkeeping or warehouse system needs: who, where, what and the money.
-    expect(sent[1]!.data).toMatchObject({ id: orderId, status: 'paid', email: 'ann@example.org', name: 'Ann de Vries', currency: 'EUR', totalCents: expect.any(Number), lines: [{ sku: 'MOK', quantity: 1 }], paidAfterCancel: false })
-    expect(sent[2]!.data).toMatchObject({ id: orderId, amountCents: 500, refundedCents: 500 })
+    expect(sent[1]!.data).toMatchObject({ id: orderId, status: 'paid', email: 'ann@example.org', name: 'Ann de Vries', total: { amount: expect.any(Number), currency: 'EUR' }, lines: [{ sku: 'MOK', quantity: 1 }], paidAfterCancel: false })
+    expect(sent[2]!.data).toMatchObject({ id: orderId, amount: { amount: 500, currency: 'EUR' }, refunded: { amount: 500, currency: 'EUR' } })
     expect(sent[4]!.data).toMatchObject({ id: cancelled.orderId, status: 'failed' })
     await test.db.delete(tables.webhookEndpoints)
     await test.db.delete(tables.pluginCapabilities)
@@ -264,13 +260,16 @@ describe('commerce', () => {
   it('takes the stock when paid, once, and emails the customer and the shop', async () => {
     const { orderId } = await order([{ sku: 'MOK', quantity: 2 }])
     await report(orderId, 'paid')
-    await report(orderId, 'paid')
     expect(await stock()).toMatchObject({ onHand: 1, reserved: 0 })
     expect((await orderStatus(ctx(null), orderId)).status).toBe('paid')
     // The emails are jobs written with the payment's change: none is lost when SHADE stops right after the commit.
     expect(sent).toEqual([])
-    expect((await test.db.select({ queue: tables.queueOutbox.queue }).from(tables.queueOutbox)).map(row => row.queue)).toEqual(['plugin:commerce:emails', 'plugin:commerce:emails'])
-    await deliver()
+    const emailJobs = async () => (await test.db.select({ queue: tables.queueOutbox.queue }).from(tables.queueOutbox)).map(row => row.queue).filter(queue => queue === 'plugin:commerce:emails')
+    expect(await emailJobs()).toEqual(['plugin:commerce:emails', 'plugin:commerce:emails'])
+    // Mollie says the same again: nothing changes, and no more emails are made (the report runs the jobs, so these two go out now).
+    await report(orderId, 'paid')
+    expect(await stock()).toMatchObject({ onHand: 1, reserved: 0 })
+    expect(await emailJobs()).toEqual(['plugin:commerce:emails', 'plugin:commerce:emails'])
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     expect(sent[0]!.subject).toMatch(/^Je bestelling \d{4}-\d{6} bij Voorbeeld$/)
     expect(sent[0]!.text).toContain('2 × Mok')
@@ -294,11 +293,11 @@ describe('commerce', () => {
 
   it('does not undo a payment when the checkout fails after it, and refuses moves the table does not allow', async () => {
     // The order is paid (its webhook handled) just before the answer that starts the payment fails.
-    provider.value.createPayment = async () => {
+    mollie.failCreate = async () => {
       await test.db.update(commerceOrders).set({ status: 'paid', paidAt: new Date() })
       throw new Error('Mollie is down')
     }
-    await expect(order([{ sku: 'MOK', quantity: 1 }])).rejects.toThrow('Mollie is down')
+    await expect(order([{ sku: 'MOK', quantity: 1 }])).rejects.toThrow('The payment could not be started')
     const [paid] = await test.db.select().from(commerceOrders)
     expect(paid!.status).toBe('paid')
 
@@ -371,18 +370,21 @@ describe('commerce', () => {
 
   it('hears about a payment made while the shop was off once it is on again', async () => {
     const paid = await order([{ sku: 'MOK', quantity: 1 }])
-    setPluginSwitch(['commerce'], [])
+    setPluginSwitch(['commerce', 'payments'], ['payments'])
     await report(paid.orderId, 'paid')
     // Off: the shop is not told, so the order is still waiting.
     expect((await test.db.select().from(commerceOrders)).find(row => row.id === paid.orderId)).toMatchObject({ status: 'pending' })
     sent = []
-    setPluginSwitch(['commerce'], ['commerce'])
-    expect(await deliverMissedPaymentStatuses(ctx(), 'commerce')).toBe(1)
+    setPluginSwitch(['commerce', 'payments'], ['commerce', 'payments'])
+    // The payments plugin's event waits as a queued job while the shop is off; the shop acts when it is on and the jobs run.
+    await deliver()
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid' })
     await deliver()
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     // Nothing left to pass on.
-    expect(await deliverMissedPaymentStatuses(ctx(), 'commerce')).toBe(0)
+    sent = []
+    await deliver()
+    expect(sent).toEqual([])
   })
 
   it('lists a page of orders with a fixed number of queries, each as getOrder gives it', async () => {
@@ -427,7 +429,7 @@ describe('commerce', () => {
     expect((await refundOrder(as('shop-manager'), paid.orderId, { amountCents: 1000 })).refundedCents).toBe(1000)
     const refunded = await refundOrder(ctx(), paid.orderId, {})
     expect(refunded).toMatchObject({ status: 'refunded', refundedCents: 2 * 1500 + 495 })
-    expect(provider.refunds).toEqual([1000, 2 * 1500 + 495 - 1000])
+    expect(mollie.refunds.map(refund => refund.amountCents)).toEqual([1000, 2 * 1500 + 495 - 1000])
 
     const pending = await order([{ sku: 'MOK', quantity: 1 }])
     expect((await updateOrderStatus(ctx('editor'), pending.orderId, { status: 'cancelled' })).status).toBe('cancelled')
@@ -473,7 +475,7 @@ describe('commerce', () => {
   it('records refunds of one order made at the same moment', async () => {
     const paid = await order([{ sku: 'POS-S', quantity: 2 }])
     await report(paid.orderId, 'paid')
-    const before = provider.refunds.length
+    const before = mollie.refunds.length
     // Two partial refunds at once: both reach Mollie, and the order and the payment record both.
     await Promise.all([
       refundOrder(as('shop-manager'), paid.orderId, { amountCents: 1000 }),
@@ -482,7 +484,7 @@ describe('commerce', () => {
     // Two "refund the rest" at once: one refunds what is left, the other finds nothing left to refund.
     const results = await Promise.allSettled([refundOrder(as('shop-manager'), paid.orderId, {}), refundOrder(as('shop-manager'), paid.orderId, {})])
     expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected'])
-    expect(provider.refunds.slice(before)).toHaveLength(3)
+    expect(mollie.refunds.slice(before)).toHaveLength(3)
     const total = 2 * 1500 + 495
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'refunded', refundedCents: total })
   })
@@ -495,12 +497,12 @@ describe('commerce', () => {
     const [invoice] = await test.db.select().from(commerceInvoices).where(eq(commerceInvoices.orderId, paid.orderId))
     await test.db.delete(commerceInvoices).where(eq(commerceInvoices.id, invoice!.id))
     await expect(refundOrder(as('shop-manager'), paid.orderId, {})).rejects.toThrow('has no invoice')
-    expect(provider.refunds).toEqual([total])
+    expect(mollie.refunds.map(refund => refund.amountCents)).toEqual([total])
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid', refundedCents: 0 })
     await test.db.insert(commerceInvoices).values(invoice!)
     // The retry records what Mollie already refunded, and asks Mollie for nothing more.
     expect(await refundOrder(as('shop-manager'), paid.orderId, {})).toMatchObject({ status: 'refunded', refundedCents: total })
-    expect(provider.refunds).toEqual([total])
+    expect(mollie.refunds.map(refund => refund.amountCents)).toEqual([total])
     expect(await test.db.$count(commerceInvoices, eq(commerceInvoices.kind, 'credit'))).toBe(1)
   })
 
@@ -511,18 +513,19 @@ describe('commerce', () => {
     sent = []
     const total = 2 * 1500 + 495
     // The business refunds €10 in Mollie's dashboard; Mollie calls the webhook (twice, as it may).
-    const [payment] = await test.db.select().from(tables.payments).where(eq(tables.payments.reference, paid.orderId))
-    provider.remote.set(payment!.providerPaymentId!, { ...provider.remote.get(payment!.providerPaymentId!)!, refundedCents: 1000 })
-    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}` })
-    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}` })
+    const [payment] = await test.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, paid.orderId))
+    mollie.report(payment!.providerPaymentId!, { refundedCents: 1000 })
+    await callMollieWebhook(test, payment!.providerPaymentId!)
+    await callMollieWebhook(test, payment!.providerPaymentId!)
+    await deliver()
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid', refundedCents: 1000 })
     expect(await test.db.select({ totalCents: commerceInvoices.totalCents }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, paid.orderId), eq(commerceInvoices.kind, 'credit')))).toEqual([{ totalCents: -1000 }])
     await deliver()
     expect(sent.map(message => message.subject)).toEqual([expect.stringMatching(/^Terugbetaling van bestelling/)])
-    expect(provider.refunds).toEqual([])
+    expect(mollie.refunds).toEqual([])
     // The rest, through SHADE: only what is left reaches Mollie, and the order ends refunded with two credit invoices.
     expect(await refundOrder(as('shop-manager'), paid.orderId, {})).toMatchObject({ status: 'refunded', refundedCents: total })
-    expect(provider.refunds).toEqual([total - 1000])
+    expect(mollie.refunds.map(refund => refund.amountCents)).toEqual([total - 1000])
     expect(await test.db.$count(commerceInvoices, eq(commerceInvoices.kind, 'credit'))).toBe(2)
   })
 
@@ -784,9 +787,9 @@ describe('commerce', () => {
     await test.db.update(tables.settings).set({ values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [{ code: 'en', visible: true }] }, defaultSeo: { titleTemplate: '%s' } } as never })
     try {
       const english = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'en' }, { idempotencyKey: 'english' })
-      expect(decodeURIComponent(english.checkoutUrl)).toContain(`https://example.org/en/bestelling?order=${english.orderId}`)
+      expect(mollie.created.at(-1)!.redirectUrl).toBe(`https://example.org/en/bestelling?order=${english.orderId}`)
       const dutch = await order([{ sku: 'POS-S', quantity: 1 }])
-      expect(decodeURIComponent(dutch.checkoutUrl)).toContain(`https://example.org/bestelling?order=${dutch.orderId}`)
+      expect(mollie.created.at(-1)!.redirectUrl).toBe(`https://example.org/bestelling?order=${dutch.orderId}`)
     } finally {
       await test.db.update(tables.settings).set({ values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others: [] }, defaultSeo: { titleTemplate: '%s' } } as never })
     }
@@ -813,8 +816,8 @@ describe('commerce', () => {
   it('cancels the payment at Mollie with the order, emails when shipped, and counts what is to ship (decision 12)', async () => {
     const pending = await order([{ sku: 'POS-S', quantity: 1 }])
     await updateOrderStatus(ctx(), pending.orderId, { status: 'cancelled' })
-    expect(provider.cancelled).toHaveLength(1)
-    expect((await listPayments(ctx(), {})).items.find(payment => payment.reference === pending.orderId)?.status).toBe('canceled')
+    expect(mollie.cancelled).toHaveLength(1)
+    expect((await test.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, pending.orderId)))[0]?.status).toBe('canceled')
 
     const paid = await order([{ sku: 'POS-L', quantity: 1 }])
     await report(paid.orderId, 'paid')

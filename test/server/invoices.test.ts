@@ -1,19 +1,36 @@
 import { fileURLToPath } from 'node:url'
 import { and, eq } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { PaymentStatus } from '@shadestack/plugin-payments/shared'
+import payments from '@shadestack/plugin-payments'
+import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
 import commerce from '../../plugin.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 import { invoiceFile } from '../../server/invoices.ts'
 import { ossSales } from '../../server/oss.ts'
-import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, runQueuedJobs, tables, updateEmailSettings, setPluginSettings } from '@shadestack/plugin-sdk/testing'
-import { findOrAddContact, type PaymentStatus } from '@shadestack/plugin-sdk/server'
+import { createEntry, findPersonalData, grantCapability, publishEntry, runQueuedJobs, tables, updateEmailSettings, setPluginSettings } from '@shadestack/plugin-sdk/testing'
+import { findOrAddContact, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   testInstance,
   type EmailDriver,
-  type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
 import { checkout, listOrders, refundOrder } from '../../server/service.ts'
+
+/** Counters in memory, as the payments plugin's tests give them. */
+function memoryCounters(): NonNullable<ServiceContext['counters']> {
+  const counts = new Map<string, number>()
+  return {
+    hit: async (key, window) => {
+      const count = (counts.get(key) ?? 0) + 1
+      counts.set(key, count)
+      return { count, allowed: count <= window.limit, resetAt: Date.now() + window.windowMs }
+    },
+    peek: async key => counts.get(key) ?? 0,
+    reset: async key => void counts.delete(key),
+    keys: async prefix => [...counts.keys()].filter(key => key.startsWith(prefix))
+  }
+}
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
@@ -23,49 +40,21 @@ describe('commerce', () => {
   let sent: Parameters<EmailDriver['send']>[0][]
   /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */
   let published: string[]
-  let provider: ReturnType<typeof fakeProvider>
-
-  /** A payment provider in memory: tests set what "Mollie" reports. */
-  function fakeProvider() {
-    const remote = new Map<string, { status: PaymentStatus, amountCents: number, currency: string }>()
-    const refunds: number[] = []
-    const cancelled: string[] = []
-    const value: PaymentProvider = {
-      name: 'mollie',
-      mode: 'test',
-      createPayment: async (input) => {
-        const id = `tr_${remote.size + 1}abcd`
-        remote.set(id, { status: 'open', amountCents: input.amountCents, currency: 'EUR' })
-        return { providerPaymentId: id, checkoutUrl: `https://mollie.test/${id}?back=${encodeURIComponent(input.redirectUrl)}` }
-      },
-      getPayment: async id => remote.get(id)!,
-      cancel: async (id) => {
-        cancelled.push(id)
-        remote.set(id, { ...remote.get(id)!, status: 'canceled' })
-        return { status: 'canceled' as const }
-      },
-      refund: async (_id, amountCents) => {
-        // Takes a moment, like a real call, so refunds started together really overlap.
-        await new Promise(resolve => setTimeout(resolve, 20))
-        refunds.push(amountCents)
-        return { providerRefundId: 're_1' }
-      },
-      webhookId: { field: 'id', pattern: /tr_[A-Za-z0-9]+/ }
-    }
-    return { value, remote, refunds, cancelled }
-  }
+  let mollie: FakeMollie
+  let counters: ReturnType<typeof memoryCounters>
 
   beforeAll(async () => {
-    test = await testInstance([commerce], {
+    test = await testInstance([commerce, payments], {
       pluginsDir,
       settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } },
       // What every context carries: the mail, the messages between containers and the payment provider of the moment.
       context: () => ({
         mail: { send: async message => void sent.push(message) },
         messages: { publish: async channel => void published.push(channel), subscribe: async () => async () => {} },
-        ...(provider ? { payments: provider.value } : {})
+        ...(counters ? { counters } : {})
       })
     })
+    await grantCapability(test.db, 'payments', 'network', { hosts: ['api.mollie.com'] })
     await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     // Two products: a mug with tracked stock (no rate set: standard 21% VAT), a poster in two sizes without, at 9%.
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
@@ -80,12 +69,14 @@ describe('commerce', () => {
   beforeEach(async () => {
     sent = []
     published = []
-    provider = fakeProvider()
+    counters = memoryCounters()
+    mollie = fakeMollie()
     await test.db.delete(tables.queueOutbox)
     await test.db.delete(tables.holds)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
-    await test.db.delete(tables.payments)
+    await test.db.delete(paymentsPayments)
+    await storeMollieKey(test)
     await test.db.delete(commerceStock)
     await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
@@ -97,10 +88,10 @@ describe('commerce', () => {
     checkout(ctx(null), { lines, email: 'ann@example.org', name: 'Ann de Vries', shippingAddress: address, locale: 'nl' }, { idempotencyKey: key })
   /** "Mollie" reports a status for the order's payment, and calls the webhook. */
   async function report(orderId: string, status: PaymentStatus, amountCents?: number) {
-    const [payment] = await test.db.select().from(tables.payments).where((await import('drizzle-orm')).eq(tables.payments.reference, orderId))
-    const remote = provider.remote.get(payment!.providerPaymentId!)!
-    provider.remote.set(payment!.providerPaymentId!, { ...remote, status, ...(amountCents ? { amountCents } : {}) })
-    await handlePaymentWebhook(ctx(null), { rawBody: `id=${payment!.providerPaymentId}` })
+    const [payment] = await test.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, orderId))
+    mollie.report(payment!.providerPaymentId!, { status, ...(amountCents ? { amountCents } : {}) })
+    await callMollieWebhook(test, payment!.providerPaymentId!)
+    await runQueuedJobs(ctx())
   }
 
   it('makes an invoice when an order is paid, numbered without gaps, attached to the customer\'s email, and a credit invoice for a refund', async () => {

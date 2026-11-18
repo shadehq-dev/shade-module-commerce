@@ -2,9 +2,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { textsIn } from '@shadestack/plugin-sdk/server'
-import { createEntry, publishEntry, setPluginLocales, testInstance, updateEmailSettings, type EmailDriver, type PaymentProvider, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { createEntry, grantCapability, publishEntry, setPluginLocales, testInstance, updateEmailSettings, type EmailDriver, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import payments from '@shadestack/plugin-payments'
+import { fakeMollie, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
 import commerce from '../../plugin.ts'
 import { changeCart, viewCart } from '../../server/cart.ts'
 import { notifyShipped } from '../../server/notify.ts'
@@ -16,26 +18,19 @@ const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amst
 
 // A third site language needs no code: one more locales/<language>.json (decision 0005 point 7, batch ES2).
 describe('a third language for the shop', () => {
-  /** A payment provider in memory: only what placing an order needs. */
-  const provider: PaymentProvider = {
-    name: 'mollie',
-    mode: 'test',
-    createPayment: async input => ({ providerPaymentId: 'tr_1abcd', checkoutUrl: `https://mollie.test/tr_1abcd?back=${encodeURIComponent(input.redirectUrl)}` }),
-    getPayment: async () => ({ status: 'open', amountCents: 0, currency: 'EUR' }),
-    cancel: async () => ({ status: 'canceled' as const }),
-    refund: async () => ({ providerRefundId: 're_1' }),
-    webhookId: { field: 'id', pattern: /tr_[A-Za-z0-9]+/ }
-  }
   let test: TestInstance
+  let mollie: FakeMollie
   let sent: Parameters<EmailDriver['send']>[0][]
   const ctx = (role: 'admin' | null = 'admin') => test.ctx(role)
 
   beforeAll(async () => {
-    test = await testInstance([commerce], {
+    test = await testInstance([commerce, payments], {
       pluginsDir,
       settings: { commerce: { shippingCents: 0, reservationMinutes: 30, notify: [] } },
-      context: () => ({ mail: { send: async message => void sent.push(message) }, payments: provider })
+      context: () => ({ mail: { send: async message => void sent.push(message) } })
     })
+    await grantCapability(test.db, 'payments', 'network', { hosts: ['api.mollie.com'] })
+    await storeMollieKey(test)
     await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: false }] } })
     await publishEntry(ctx(), 'commerce-products', mug.id, {})
@@ -55,7 +50,9 @@ describe('a third language for the shop', () => {
   })
   beforeEach(() => {
     sent = []
+    mollie = fakeMollie()
   })
+  afterEach(() => mollie.restore())
 
   it('shows the cart in German from the one file, and English for what the file lacks', async () => {
     const cart = await changeCart(ctx(null), { cart: '', sku: 'MOK', quantity: 1 }, true)

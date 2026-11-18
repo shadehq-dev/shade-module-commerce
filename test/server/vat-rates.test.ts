@@ -1,11 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import payments from '@shadestack/plugin-payments'
+import { fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
 import commerce from '../../plugin.ts'
 import { commerceOrderLines, commerceOrders } from '../../server/commerce.sql.ts'
 import { changeCart, viewCart } from '../../server/cart.ts'
 import { checkout, listOrders } from '../../server/service.ts'
-import { createEntry, publishEntry, stubVies, tables, testInstance, type PaymentProvider, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { createEntry, publishEntry, stubVies, tables, grantCapability, testInstance, type TestInstance } from '@shadestack/plugin-sdk/testing'
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const germany = { line1: 'Hauptstraße 1', postalCode: '10115', city: 'Berlin', country: 'DE' as const }
@@ -17,24 +19,15 @@ const germany = { line1: 'Hauptstraße 1', postalCode: '10115', city: 'Berlin', 
  */
 describe('commerce VAT rates', () => {
   let test: TestInstance
-  let payments = 0
-  const provider: PaymentProvider = {
-    name: 'mollie',
-    mode: 'test',
-    createPayment: async () => ({ providerPaymentId: `tr_${++payments}vat`, checkoutUrl: `https://mollie.test/${payments}` }),
-    getPayment: async () => ({ status: 'open', amountCents: 0, currency: 'EUR' }),
-    cancel: async () => ({ status: 'canceled' as const }),
-    refund: async () => ({ providerRefundId: 're_1' }),
-    webhookId: { field: 'id', pattern: /tr_[A-Za-z0-9]+/ }
-  }
+  let mollie: FakeMollie
 
   beforeAll(async () => {
-    test = await testInstance([commerce], {
+    test = await testInstance([commerce, payments], {
       pluginsDir,
       // One-Stop-Shop on and business customers: the delivery country's rates apply, and reverse charge.
-      settings: { commerce: { shippingCents: 0, oss: true, businessCustomers: true } },
-      context: () => ({ payments: provider })
+      settings: { commerce: { shippingCents: 0, oss: true, businessCustomers: true } }
     })
+    await grantCapability(test.db, 'payments', 'network', { hosts: ['api.mollie.com'] })
     // A mug at the standard rate (21% in the Netherlands, 19% in Germany by default).
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1190, trackStock: false }] } })
     await publishEntry(ctx(), 'commerce-products', mug.id, {})
@@ -44,13 +37,17 @@ describe('commerce VAT rates', () => {
     return test.close()
   })
   beforeEach(async () => {
+    mollie = fakeMollie()
+    await storeMollieKey(test)
     await test.db.delete(tables.vatRates)
     await test.db.delete(tables.taxSettings)
     await test.db.delete(tables.holds)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
-    await test.db.delete(tables.payments)
+    await test.db.delete(paymentsPayments)
   })
+
+  afterEach(() => mollie.restore())
 
   const ctx = (role: 'admin' | 'editor' | null = 'admin') => test.ctx(role)
   let orders = 0

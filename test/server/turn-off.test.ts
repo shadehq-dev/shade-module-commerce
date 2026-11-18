@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import payments from '@shadestack/plugin-payments'
 import commerce from '../../plugin.ts'
 // Item pages and redirects are the website plugin's (decision 0013): loaded beside this one.
 import website from '@shadestack/plugin-website'
@@ -21,8 +22,7 @@ import {
   type TestInstance,
   turnOffPlugin as turnOffNow,
   uninstallPlugin,
-  updateEmailSettings,
-  updatePaymentSettings
+  updateEmailSettings
 } from '@shadestack/plugin-sdk/testing'
 import type { ServiceContext } from '@shadestack/plugin-sdk/server'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
@@ -49,13 +49,12 @@ describe('switching off and uninstalling a plugin with item pages', () => {
   let test: TestInstance
 
   beforeAll(async () => {
-    test = await testInstance([website, commerce], {
+    test = await testInstance([website, commerce, payments], {
       pluginsDir,
       site: { languages: { default: 'nl', others: [{ code: 'en', visible: true }] } }
     })
     await refreshPluginSwitch(test.db)
     await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
-    await updatePaymentSettings(admin(), { provider: 'mollie', mollieApiKey: `test_${'a'.repeat(30)}` })
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     const mug = await createEntry(admin(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', priceCents: 1250 }] } })
     await publishEntry(admin(), 'commerce-products', mug.id, {})

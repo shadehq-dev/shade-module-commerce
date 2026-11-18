@@ -3,9 +3,9 @@ import { setUpEmail } from '@shadestack/e2e/helpers'
 import { expectAccessible } from '@shadestack/e2e/a11y'
 
 test('switches the shop on and keeps stock', async ({ page }) => {
-  // The shop needs payments and email; a made-up Mollie test key (nothing calls Mollie here).
+  // The shop needs email, and the payments plugin it requires with a made-up Mollie test key (nothing calls Mollie here).
   await setUpEmail(page.request)
-  expect((await page.request.put('/api/payments/settings', { data: { provider: 'mollie', mollieApiKey: `test_${'x'.repeat(30)}` } })).ok()).toBe(true)
+  await setUpPayments(page)
   expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
   // A product with tracked stock, published.
@@ -78,7 +78,7 @@ test('switching the shop off can send its product pages elsewhere', async ({ pag
   // Product pages and redirects are the website plugin's (decision 0013).
   expect((await page.request.put('/api/plugins/catalog/website/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await setUpEmail(page.request)
-  expect((await page.request.put('/api/payments/settings', { data: { provider: 'mollie', mollieApiKey: `test_${'x'.repeat(30)}` } })).ok()).toBe(true)
+  await setUpPayments(page)
   expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
   // A published product and the products' template, so the product has a page.
@@ -145,10 +145,16 @@ const order = (status: 'pending' | 'paid' | 'fulfilled', oversold: boolean, trac
   paidAt: status === 'pending' ? null : '2026-11-01T10:05:00.000Z'
 })
 
-/** The shop needs payments and email before it can be switched on (a made-up Mollie test key: nothing calls Mollie). */
+/** The payments plugin, which the shop requires, with a made-up Mollie test key in its settings (nothing calls Mollie), switched on. */
+async function setUpPayments(page: Page) {
+  expect((await page.request.put('/api/plugins/catalog/payments/settings', { data: { values: { mollieApiKey: `test_${'x'.repeat(30)}` } } })).ok()).toBe(true)
+  expect((await page.request.put('/api/plugins/catalog/payments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+}
+
+/** The shop needs email and the payments plugin before it can be switched on. */
 async function switchShopOn(page: Page) {
   await setUpEmail(page.request)
-  expect((await page.request.put('/api/payments/settings', { data: { provider: 'mollie', mollieApiKey: `test_${'x'.repeat(30)}` } })).ok()).toBe(true)
+  await setUpPayments(page)
   expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
 }
 

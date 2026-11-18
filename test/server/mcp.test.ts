@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createEntry, publishEntry, tables, testInstance, validatePlugin, type TestInstance } from '@shadestack/plugin-sdk/testing'
 import { findOrAddContact, hold } from '@shadestack/plugin-sdk/server'
+import payments from '@shadestack/plugin-payments'
 import commerce from '../../plugin.ts'
 import { commerceOrderLines, commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 import { commerceTools } from '../../server/mcp.ts'
@@ -12,7 +13,7 @@ describe('the MCP tools', () => {
   const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
   beforeAll(async () => {
-    test = await testInstance([commerce], { pluginsDir: fileURLToPath(new URL('../../..', import.meta.url)) })
+    test = await testInstance([commerce, payments], { pluginsDir: fileURLToPath(new URL('../../..', import.meta.url)) })
     const admin = test.ctx('admin')
     const mug = await createEntry(admin, 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
     await publishEntry(admin, 'commerce-products', mug.id, {})

@@ -28,6 +28,7 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
+    "@shadestack/plugin-payments": "^0.1.0",
     "@shadestack/plugin-website": "^0.1.0"
   },
   "peerDependenciesMeta": {
@@ -38,6 +39,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.0",
     "@shadestack/e2e": "workspace:*",
+    "@shadestack/plugin-payments": "workspace:*",
     "@shadestack/plugin-website": "workspace:*",
     "@types/node": "^26.6.6",
     "drizzle-kit": "^0.31.11",

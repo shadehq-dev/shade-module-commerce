@@ -1,8 +1,9 @@
+import { eq } from 'drizzle-orm'
 import { findOrAddContact, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   createEntry,
   publishEntry,
-  updatePaymentSettings,
+  tables,
   setPluginSettings,
   grantCapability
 } from '@shadestack/plugin-sdk/testing'
@@ -16,14 +17,16 @@ const text = (value: string) => ({ type: 'doc', content: [{ type: 'paragraph', c
 /**
  * The site tests' content (SHADE's site-server.ts runs it once the API has loaded this package, so its tables exist;
  * the plugin is on): its settings (the terms asked, the order page where the payment provider sends customers back),
- * payments with a test key (SHADE's tests run a local stand-in for Mollie), two products with stock, and the products'
+ * the payments plugin's test key, two products with stock, and the products'
  * page template at /winkel/<slug> with the Add to cart starter bound to the product. The website plugin's site seed,
  * run first, added this plugin's starters and put each on a page of its own (/commerce-product-grid, /commerce-cart,
  * /commerce-order-status, /commerce-my-orders, and My orders on /account too). Ann, SHADE's site visitor, has a shipped
  * order, and the optional users capability is on, as an admin switches it on the Plugins page.
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
-  await updatePaymentSettings(ctx, { provider: 'mollie', mollieApiKey: `test_${'e2e'.repeat(10)}` })
+  // The payments plugin's key (its secret setting, sealed with the API's vault as the Plugins page seals it) and its network.
+  await ctx.db.update(tables.plugins).set({ secrets: { mollieApiKey: ctx.vault!.seal(`test_${'e2e'.repeat(10)}`) } } as never).where(eq(tables.plugins.name, 'payments'))
+  await grantCapability(ctx.db, 'payments', 'network', { hosts: ['api.mollie.com'] })
   await setPluginSettings(ctx.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, confirmationPath: 'commerce-order-status', notify: [], requireTerms: true, shippingWeights: [{ fromGrams: 5000, cents: 300 }] })
   const mug = await createEntry(ctx, 'commerce-products', { data: { title: 'Mok', slug: 'mok', description: text('Een stevige mok.'), variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
   await publishEntry(ctx, 'commerce-products', mug.id, {})

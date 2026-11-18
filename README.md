@@ -3,14 +3,15 @@
 # Commerce
 
 A SHADE plugin (`commerce`): products and categories as content, a product grid, cart and order status on the
-website, checkout with stock reservations and payment through SHADE's payments service (Mollie's hosted checkout),
+website, checkout with stock reservations and payment through the payments plugin (Mollie's hosted checkout), which it requires,
 orders and stock in the admin, order confirmations by email. It uses SHADE only through `@shadestack/plugin-sdk`, and
 works with SHADE `^0.1.0`.
 
 ## Working on it
 In the SHADE workspace (`shade-workspace`, with this repository at `plugins/commerce`), `pnpm dev` loads it from its
 folder as if it were installed: its routes, tables, collections, admin page, texts and blocks (in `astro dev` too).
-Install the package and switch it on under *Plugins* in the admin; payments and email must be set up first.
+Install the package and switch it on under *Plugins* in the admin; the payments plugin (with its Mollie key) and email
+must be set up first.
 
 ```
 pnpm test         # its tests, its texts in both languages included (Postgres tests need SHADE_TEST_DATABASE_URL)
@@ -58,7 +59,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/plugin.test.ts`
   (`checkPluginTexts`).
 - Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
-  routes, payment handler, admin page with its badge, permissions, guards, publish check, job). See
+  routes, the payments plugin it requires and the payment events it hears (`on`), admin page with its badge, permissions, guards, publish check, job). See
   [plugins](https://docs.shadehq.dev/developers/plugins).
 - Permissions: `shared/actions.ts` (`commerce.orders.read`, `.manage`, `.refund`, `commerce.stock.manage`). Editors get
   all but `commerce.orders.refund` by default. Its team roles (`permissions.roles` in `plugin.ts`, labels under
@@ -68,17 +69,20 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   it only.
 - Shared: `shared/countries.ts` (`EU_COUNTRIES`, the 27 VAT knows; `SHIPPING_COUNTRY_CHOICES`, those and the export
   countries a shop may ship to; `DEFAULT_SHIPPING_COUNTRIES`), `shared/money.ts` (`eur`: cents as a money amount, `Money`, in euro; written with the SDK's `formatMoney`), `shared/format.ts` (`formatVatRate`; the locale a page writes money in is the SDK's `formattingLocale`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
+- Payments: `server/payments.ts`, the payments plugin's calls (`start`, `get`, `getMany`, `cancel`, `refund`; SHADE
+  decision 0053 point 3) with its contract from `@shadestack/plugin-payments/shared`. Tests stand in for Mollie with
+  `@shadestack/plugin-payments/testing` (`fakeMollie`) and run the queued jobs to deliver the payment events.
 - Services: `server/service.ts` — `checkout`, `orderStatus` (public); `myOrders` (a signed-in visitor's own: the
-  orders placed with the account's verified address, as a guest too, the newest 50); `onPaymentStatus`,
-  `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments in one query each, SHADE's
-  `getPaymentsByIds`), `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
+  orders placed with the account's verified address, as a guest too, the newest 50); `paymentEvent` (the payments plugin's `payments.payment.<status>`, heard durably; only the shop's own, the payment
+  read again) with `onPaymentStatus`, `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments
+  in one query each, the payments plugin's `getMany` call), `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
   `getStockLevels` (public), `listStock` (at most 2,000 tracked SKUs; more is refused with CONFLICT), `setStock`, and `publishedVariants`, which reads the published product
   versions' variants. `server/email-templates.ts` declares the customer's order confirmation as an email an admin may edit (manifest `emailTemplates`, SHADE decision 0010 point 32: `commerce.order-confirmation`, English and Dutch; `notifyPaid` writes it with `composePluginEmail`, the order's lines, totals and invoice note filled in as text). `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
   `queue` capability's `emails` queue: 6 retries a minute apart, doubling); `server/order-emails.ts` queues one
   (`queueOrderEmail`, ids only) in the order change's transaction: paid (customer, with the invoice; shop), refunded
   (with the credit invoice) and shipped (with the carrier and tracking number; `shared/tracking.ts` holds the known
   carriers and their https tracking pages). `onPaymentStatus` also records a refund the payment holds and the order does
-  not (made in Mollie's dashboard; core passes the payment on again when its refunded amount grows), through the same
+  not (made in Mollie's dashboard: the payments plugin states `payments.payment.refunded`), through the same
   `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings. The cart and checkout charge the business's VAT rates in
   force (SHADE's `vatRatesAt`, decision 0055 point 7.6); `server/eu-vat.ts` and `server/vat.ts` are the shop's own on
   SHADE's tax part: its home country, its settings and `chargeOrder`. A business's VAT number is checked with SHADE's
@@ -178,8 +182,8 @@ API routes (`server/routes.ts`):
 | `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count (`{ onHand, expectedOnHand }`: CONFLICT when the count it replaces changed meanwhile) |
 
 **Order events** (decisions 0010 point 20 and 0051): the manifest part `emits` in `plugin.ts` declares `order.created`,
-`order.paid`, `order.cancelled` and `order.refunded`, each with its data (`OrderEventData`, `shared/events.ts`) as its
-external view and marked personal; `sendOrderEvent` in `server/service.ts` emits one in the transaction of the change
+`order.paid`, `order.cancelled` and `order.refunded`, each with its data (`OrderEventData`, `shared/events.ts`; its amounts as SHADE's `Money`, `{ amount, currency }`)
+as its external view and marked personal; `sendOrderEvent` in `server/service.ts` emits one in the transaction of the change
 (checkout, a payment's status, the reservation's expiry, a cancel, a refund) through the SDK's `emit`. The optional
 `webhooks` capability sends them to the addresses an admin picked, and nothing while it is skipped. See Webhooks.
 

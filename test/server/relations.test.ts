@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import payments from '@shadestack/plugin-payments'
 import commerce from '../../plugin.ts'
 import { createEntry, getEntry, listEntries, listPublicEntries, publishEntry } from '@shadestack/plugin-sdk/testing'
 import type { ServiceContext } from '@shadestack/plugin-sdk/server'
@@ -21,7 +22,7 @@ describe('relations loaded with depth', () => {
   const productsToken = () => test.ctx('admin', { extra: { actor: { ...admin().actor!, token: { kind: 'data', actions: ['collections.commerce-products.read'] } } satisfies NonNullable<ServiceContext['actor']> } })
 
   beforeAll(async () => {
-    test = await testInstance([commerce], { pluginsDir })
+    test = await testInstance([commerce, payments], { pluginsDir })
     const category = await createEntry(admin(), 'commerce-categories', { data: { title: 'Mokken', slug: 'mokken', description: 'Alleen voor intern gebruik' } })
     categoryId = category.id
     await publishEntry(admin(), 'commerce-categories', categoryId, {})

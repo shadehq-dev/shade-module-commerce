@@ -4,16 +4,12 @@ import * as z from 'zod'
 import {
   assertCan,
   acceptTerms,
-  cancelPayment,
   checkVatNumber,
   confirmHold,
   conflict,
   contactEmail,
-  createCheckout,
   emit,
   findOrAddContact,
-  getPaymentById,
-  getPaymentsByIds,
   groupHolds,
   heldCount,
   hold,
@@ -28,7 +24,6 @@ import {
   parseInput,
   readSiteSettings,
   recordAudit,
-  refundPayment,
   releaseHold,
   sendRealtimeUpdate,
   siteUrl,
@@ -42,10 +37,10 @@ import {
   withDb,
   type DbOrTx,
   type Paginated,
-  type Payment,
   type PluginUser,
   type PublishCheck,
-  type ServiceContext
+  type ServiceContext,
+  type ShadeEvent
 } from '@shadestack/plugin-sdk/server'
 import { acceptedText, addMoney } from '@shadestack/plugin-sdk/shared'
 import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
@@ -56,6 +51,7 @@ import { assertTransition, canMove, ORDER_LIFECYCLE } from './order-transitions.
 import { shippingFor } from '../shared/shipping.ts'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
+import { cancelPayment, euros, getPayment, getPayments, refundPayment, startPayment, type Payment } from './payments.ts'
 import { totalVat } from './vat.ts'
 import { queueOrderEmail } from './order-emails.ts'
 import { pageLocale, shopSettings, termsTextsOf } from './settings.ts'
@@ -127,17 +123,16 @@ async function orderEvent(tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: R
     shippingAddress: row.shippingAddress,
     company: row.company,
     vatNumber: row.vatNumber,
-    currency: 'EUR',
-    subtotalCents: row.subtotalCents,
-    shippingCents: row.shippingCents,
-    totalCents: row.totalCents,
-    vatCents: row.vatCents,
-    vat: row.vat,
+    subtotal: eur(row.subtotalCents),
+    shipping: eur(row.shippingCents),
+    total: eur(row.totalCents),
+    vatTotal: eur(row.vatCents),
+    vat: row.vat.map(line => ({ rate: line.rate, gross: eur(line.grossCents), vat: eur(line.vatCents) })),
     reverseCharge: row.reverseCharge,
-    refundedCents: row.refundedCents,
+    refunded: eur(row.refundedCents),
     carrier: row.carrier,
     trackingNumber: row.trackingNumber,
-    lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
+    lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unit: eur(line.unitCents), quantity: line.quantity, total: eur(line.totalCents), vatRate: line.vatRate })),
     ...extra
   } }
 }
@@ -162,7 +157,7 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
   const [lineRows, invoices, payments, emails] = await Promise.all([
     ctx.db.select().from(commerceOrderLines).where(inArray(commerceOrderLines.orderId, ids)).orderBy(asc(commerceOrderLines.position)),
     invoicesOf(ctx.db, ids),
-    paymentIds.length ? getPaymentsByIds(ctx, paymentIds) : Promise.resolve([]),
+    paymentIds.length ? getPayments(ctx, paymentIds) : Promise.resolve([]),
     emailsOf(ctx.db, ids)
   ])
   const providerIds = new Map(payments.map(payment => [payment.id, payment.providerPaymentId]))
@@ -212,14 +207,14 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
  * - In one transaction: stock of tracked SKUs is locked in SKU order (no deadlocks), checked (CONFLICT lists
  *   what is short; nothing is reserved) and held until `reservationMinutes` (SHADE's holds, in the order's group);
  *   the next order number is taken.
- * - Then the payments service starts Mollie's checkout. If that fails, the order is marked failed and the
+ * - Then the payments plugin starts Mollie's checkout. If that fails, the order is marked failed and the
  *   stock released.
  */
 export async function checkout(ctx: ServiceContext, input: z.input<typeof CheckoutInput>, meta: { idempotencyKey: string, ip?: string | null }, now = new Date()): Promise<CheckoutResult> {
   const parsed = parseInput(CheckoutInput, input)
   const [existing] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, meta.idempotencyKey))
   if (existing?.paymentId) {
-    const payment = await getPaymentById(ctx, existing.paymentId)
+    const payment = await getPayment(ctx, existing.paymentId)
     if (payment.checkoutUrl) return { orderId: existing.id, orderNumber: existing.number, checkoutUrl: payment.checkoutUrl }
   }
   if (existing) throw conflict('This checkout did not go through. Please start again.')
@@ -340,9 +335,9 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
 
   try {
     const site = await readSiteSettings(ctx.db)
-    const { paymentId, checkoutUrl } = await createCheckout(ctx, {
+    const { paymentId, checkoutUrl } = await startPayment(ctx, {
       reference: order.id,
-      amountCents: order.totalCents,
+      amount: euros(order.totalCents),
       description: `${site.siteName} ${order.number}`.slice(0, 255),
       // Back to the order page in the language the customer ordered in (`/en/…` for another language than the default).
       redirectUrl: `${await siteUrl(ctx, settings.confirmationPath, parsed.locale)}?order=${order.id}`,
@@ -422,7 +417,8 @@ export async function myOrders(ctx: ServiceContext, user: PluginUser | undefined
 // ─── payments ────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The payments service tells the shop about its orders' payments (manifest `payments.onStatus`). Idempotent:
+ * The payments plugin tells the shop about its orders' payments (its events `payments.payment.<status>`, heard in
+ * `on`; `paymentEvent`). Idempotent:
  * an order changes only from the states each status may follow.
  * - `paid`: the order is paid and its reserved stock taken: each stock hold confirmed as taken, as the units leave
  *   what is on hand, and its unpaid-order hold released. A hold that had already lapsed takes the stock anyway when
@@ -430,8 +426,8 @@ export async function myOrders(ctx: ServiceContext, user: PluginUser | undefined
  *   business cancelled while its payment was still open: the money is taken, so the order is paid again and the
  *   shop's email says it was paid after it was cancelled (ship it or refund it).
  * - `failed`, `canceled`, `expired`: a pending order fails or expires and its stock is released.
- * - A refund the payment holds that the order does not (made in Mollie's dashboard: the payments service passes the
- *   payment on when its refunded amount grows) is recorded on the order, with its credit invoice and email. Only the
+ * - A refund the payment holds that the order does not (made in Mollie's dashboard: the payments plugin states
+ *   `payments.payment.refunded` when its refunded amount grows) is recorded on the order, with its credit invoice and email. Only the
  *   difference counts, so a repeated webhook, or the refund later asked through SHADE, never counts twice.
  * The emails are jobs queued in the same transaction (`server/order-emails.ts`).
  */
@@ -482,13 +478,23 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
     }
     // A refund the payment holds and the order does not: made outside SHADE (Mollie's dashboard).
     const current = await orderRow(tx, order.id)
-    const outside = Math.min(payment.refundedCents, current.totalCents) - current.refundedCents
+    const outside = Math.min(payment.refunded.amount, current.totalCents) - current.refundedCents
     if (outside > 0 && canMove(current.status, 'refunded')) {
       await recordRefund(ctx, tx, current, outside, seller, { action: 'commerce.payment', summary: `Recorded a refund of ${outside} cents of order ${current.number} made at the payment provider` })
       changed = true
     }
   })
   if (changed) await orderChanged(ctx, key)
+}
+
+/**
+ * Hears the payments plugin's events (`on` in plugin.ts, delivered durably: retried when this throws, kept while the shop
+ * is off). Only the shop's own payments; the payment is read again, so its latest state counts whatever order the
+ * events arrive in.
+ */
+export async function paymentEvent(ctx: ServiceContext, event: ShadeEvent<Payment>): Promise<void> {
+  if (event.data.source !== 'commerce') return
+  await onPaymentStatus(ctx, await getPayment(ctx, event.data.id))
 }
 
 /**
@@ -504,7 +510,7 @@ async function recordRefund(ctx: ServiceContext, tx: DbOrTx, order: OrderRow, am
     updatedBy: teamMemberIdOf(ctx)
   }).where(eq(commerceOrders.id, order.id)).returning()
   await recordAudit(tx, ctx, { action: audit.action, targetType: 'commerce-order', targetId: order.id, summary: audit.summary, ...(audit.reason ? { meta: { reason: audit.reason } } : {}) })
-  await sendOrderEvent(ctx, tx, 'order.refunded', row!, { amountCents })
+  await sendOrderEvent(ctx, tx, 'order.refunded', row!, { amount: eur(amountCents) })
   const credit = await issueCredit(ctx, tx, row!, amountCents, seller)
   await queueOrderEmail(ctx, tx, { kind: 'refunded', orderId: row!.id, creditId: credit.row.id })
   return row!
@@ -690,10 +696,10 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
     if (asked > left) throw conflict(`At most ${left} cents can still be refunded`)
     // The payment can hold refunds the order lost (a failure after the refund at Mollie rolled the order back). They
     // count toward what is asked, so a retry records them instead of being refused for refunding twice.
-    const recorded = Math.max(0, (await getPaymentById(ctx, order.paymentId)).refundedCents - order.refundedCents)
+    const recorded = Math.max(0, (await getPayment(ctx, order.paymentId)).refunded.amount - order.refundedCents)
     const toRefund = Math.max(0, asked - recorded)
     const amountCents = recorded + toRefund
-    if (toRefund > 0) await refundPayment(ctx, order.paymentId, { amountCents: toRefund, ...(parsed.reason ? { reason: parsed.reason } : {}) })
+    if (toRefund > 0) await refundPayment(ctx, { id: order.paymentId, amount: euros(toRefund), ...(parsed.reason ? { reason: parsed.reason } : {}) })
     return recordRefund(ctx, tx, order, amountCents, seller, { action: 'commerce.orders.manage', summary: `Refunded ${amountCents} cents of order ${order.number}`, ...(parsed.reason ? { reason: parsed.reason } : {}) })
   })
   await orderChanged(ctx, row.id)

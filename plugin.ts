@@ -20,7 +20,7 @@ import { ossSales } from './server/oss.ts'
 import { routes } from './server/routes.ts'
 import { STARTERS } from './server/starters.ts'
 import { orderEmailJob } from './server/notify.ts'
-import { onPaymentStatus, releaseExpiredReservations, uniqueSkus } from './server/service.ts'
+import { paymentEvent, releaseExpiredReservations, uniqueSkus } from './server/service.ts'
 
 export * from './shared/actions.ts'
 export * from './shared/collections.ts'
@@ -28,25 +28,29 @@ export * from './shared/schema.ts'
 
 /**
  * The shop (decision 0010): products and categories as content, checkout with stock reservations, payment
- * through the payments service (Mollie's hosted checkout), orders and stock in the admin.
+ * through the payments plugin (Mollie's hosted checkout), orders and stock in the admin.
  */
 export default definePlugin({
   name: 'commerce',
   version: '0.2.0',
   shade: '^0.1.0',
   description: 'Products, orders, stock and hosted checkout.',
+  // It takes payments through the payments plugin (SHADE decision 0053 point 3): its calls start, read, cancel and refund
+  // the shop's payments, and its events say when one changed.
+  requires: { payments: '^0.1.0' },
   // What the plugin's own actor reads (decision 0008): its products and categories, for the products data source.
   uses: ['collections.commerce-products.read', 'collections.commerce-categories.read'],
 
   // What it may do (SHADE decision 0008): its public routes, releasing expired reservations on a schedule, payment
-  // through the payments provider, order confirmations by email and the orders' personal data. Payments and email are
-  // set up before it can be switched on.
+  // events from the payments plugin, order confirmations by email and the orders' personal data. Payments and email are
+  // set up before it can be switched on (the payments plugin's own key first, which it requires).
   // Customers order without an account, so it works with users' accounts off; a visitor's own orders (`/my/orders`)
   // and saved delivery details (`/my/profile`) answer only while the optional users capability is on.
   capabilities: {
     http: {},
     schedule: {},
-    payments: {},
+    // The payments plugin's events (`on`, below): its payments' changes, heard durably.
+    subscribe: {},
     email: {},
     personalData: {},
     users: { need: 'optional' },
@@ -102,7 +106,14 @@ export default definePlugin({
   // The shop's starter components for the website editor (SHADE decision 0009): Product grid, Add to cart, Cart and
   // Order status, only while the website plugin is installed and on; another frontend calls the same routes.
   contributes: { website: { starters: STARTERS } },
-  payments: { onStatus: (ctx, payment) => onPaymentStatus(ctx, payment) },
+  // Its payments' changes (SHADE decision 0053 point 2), heard durably: retried when the shop fails, kept while it is off.
+  on: {
+    'payments.payment.paid': paymentEvent,
+    'payments.payment.failed': paymentEvent,
+    'payments.payment.canceled': paymentEvent,
+    'payments.payment.expired': paymentEvent,
+    'payments.payment.refunded': paymentEvent
+  },
   jobs: [orderEmailJob],
 
   admin: {
