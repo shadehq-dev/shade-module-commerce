@@ -228,9 +228,11 @@ describe('commerce', () => {
 
   it('keeps a signed-in customer\'s delivery details on their account: their own only, found, exported and erased with it (SHADE decision 0011 point 6)', async () => {
     const [ann, bob] = await test.db.insert(tables.users).values([
-      { email: 'ann@example.org', name: 'Ann', emailVerified: true },
-      { email: 'bob@example.org', name: 'Bob', emailVerified: true }
+      { email: 'ann@example.org', name: 'Ann' },
+      { email: 'bob@example.org', name: 'Bob' }
     ]).returning()
+    // Confirmed: Better Auth's copy of each account keeps that (SHADE decision 0006).
+    await test.db.insert(tables.userLogins).values([ann!, bob!].map(({ id, email, name }) => ({ id, email, name, emailVerified: true })))
     const asAnn = { id: ann!.id, email: ann!.email, roles: [] }
     const asBob = { id: bob!.id, email: bob!.email, roles: [] }
     expect(await myProfile(ctx(null), asAnn)).toEqual({ profile: null })
