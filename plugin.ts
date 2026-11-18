@@ -7,7 +7,6 @@ import { SETTINGS_FIELDS } from './shared/settings.ts'
 import {
   commerceOrderLines,
   commerceOrders,
-  commerceReservations,
   commerceStock,
   commerceCarts,
   commerceInvoices,
@@ -86,7 +85,7 @@ export default definePlugin({
   users: { profile: { table: 'commerce_profiles', column: 'user_id' } },
 
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceCarts, commerceInvoices, commerceProfiles },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceCarts, commerceInvoices, commerceProfiles },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
@@ -239,8 +238,6 @@ export default definePlugin({
           refundedCents: row.refundedCents,
           vat: row.vat,
           terms: row.terms,
-          // The keyed hash of the address the checkout came from (pseudonymous: kept against abuse, never shown as the address).
-          ipHash: row.ipHash,
           createdAt: row.createdAt.toISOString(),
           paidAt: row.paidAt?.toISOString() ?? null
         }))

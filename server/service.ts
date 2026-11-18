@@ -1,10 +1,12 @@
-import { and, asc, count, desc, eq, gt, ilike, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { and, asc, count, desc, eq, ilike, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
 import * as z from 'zod'
 import {
   assertCan,
   acceptTerms,
   cancelPayment,
   checkVatNumber,
+  confirmHold,
   conflict,
   contactEmail,
   createCheckout,
@@ -12,9 +14,12 @@ import {
   findOrAddContact,
   getPaymentById,
   getPaymentsByIds,
+  groupHolds,
+  heldCount,
+  hold,
   inTransaction,
+  isShadeError,
   likePattern,
-  lockKey,
   nextNumber,
   normalizeUuid,
   notFound,
@@ -24,6 +29,7 @@ import {
   readSiteSettings,
   recordAudit,
   refundPayment,
+  releaseHold,
   sendRealtimeUpdate,
   siteUrl,
   teamMemberIdOf,
@@ -44,7 +50,7 @@ import {
 import { acceptedText, addMoney } from '@shadestack/plugin-sdk/shared'
 import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { trackingOf, type Tracking } from '../shared/tracking.ts'
-import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
+import { commerceOrderLines, commerceOrders, commerceStock } from './commerce.sql.ts'
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
 import { assertTransition, canMove, ORDER_LIFECYCLE } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
@@ -53,7 +59,7 @@ import { eur } from '../shared/money.ts'
 import { totalVat } from './vat.ts'
 import { queueOrderEmail } from './order-emails.ts'
 import { pageLocale, shopSettings, termsTextsOf } from './settings.ts'
-import { publishedVariants, releaseReservations } from './stock.ts'
+import { orderGroup, publishedVariants, releaseReservations, reservedOf, skuResource } from './stock.ts'
 import { chargeOrder, goodsGross, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
 import { isEuCountry } from '../shared/countries.ts'
 
@@ -201,10 +207,11 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
  * - Lines are matched to published variants (VALIDATION names unknown lines); prices come from the products.
  * - With the shop's *Require terms* on, an order without accepted terms, or with a text that is not the shop's *Terms
  *   text* in one of its languages, is refused (VALIDATION on `terms`).
- * - At most three unpaid orders at a time per email address and per IP (CONFLICT, `assertFewUnpaid`; security review
- *   S2). Only a keyed hash of the IP is kept.
+ * - At most three unpaid orders at a time per email address and per IP (CONFLICT, `holdUnpaid`; security review S2):
+ *   a hold on `orders` per unpaid order, held by the contact and the IP's visitor key (never the IP itself).
  * - In one transaction: stock of tracked SKUs is locked in SKU order (no deadlocks), checked (CONFLICT lists
- *   what is short; nothing is reserved), reserved until `reservationMinutes`; the next order number is taken.
+ *   what is short; nothing is reserved) and held until `reservationMinutes` (SHADE's holds, in the order's group);
+ *   the next order number is taken.
  * - Then the payments service starts Mollie's checkout. If that fails, the order is marked failed and the
  *   stock released.
  */
@@ -264,17 +271,21 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
 
   const order = await inTransaction(ctx, async (inTx) => {
     const tx = inTx.db
+    const orderId = randomUUID()
+    const group = orderGroup(orderId)
     // Who orders: core's contact of the address (SHADE decision 0053 point 6), added if new, in the order's language.
     const contactId = await findOrAddContact(inTx, { email: parsed.email, language: parsed.locale ?? null })
-    await assertFewUnpaid(inTx, parsed.email, contactId, ipHash, now)
+    await holdUnpaid(inTx, { contactId, ipHash, group, expiresAt }, now)
     const tracked = lines.filter(line => line.variant.trackStock).sort((a, b) => a.variant.sku.localeCompare(b.variant.sku))
+    const onHand = new Map<string, number>()
     if (tracked.length) {
       // Lock every tracked SKU's stock row in a stable order, creating missing rows (no stock yet) first.
       await tx.insert(commerceStock).values(tracked.map(line => ({ sku: line.variant.sku }))).onConflictDoNothing()
       const stock = await tx.select().from(commerceStock).where(inArray(commerceStock.sku, tracked.map(line => line.variant.sku))).orderBy(asc(commerceStock.sku)).for('update')
+      for (const row of stock) onHand.set(row.sku, row.onHand)
+      const reserved = await reservedOf(inTx, tracked.map(line => line.variant.sku), now)
       const short = tracked.flatMap((line) => {
-        const row = stock.find(entry => entry.sku === line.variant.sku)!
-        const available = row.onHand - row.reserved
+        const available = onHand.get(line.variant.sku)! - (reserved.get(line.variant.sku) ?? 0)
         return available < line.quantity ? [{ path: `lines.${line.variant.sku}`, message: available > 0 ? `Only ${available} of "${line.variant.title}" left` : `"${line.variant.title}" is sold out` }] : []
       })
       if (short.length) throw Object.assign(conflict('Some items are no longer available in that quantity'), { issues: short })
@@ -282,6 +293,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     // The order's number from SHADE's numbering (decision 0055 point 7.7): this year's series, taken in this transaction.
     const { number } = await nextNumber(inTx, 'orders', { at: now, digits: 6 })
     const [created] = await tx.insert(commerceOrders).values({
+      id: orderId,
       number,
       contactId,
       name: parsed.name,
@@ -300,7 +312,6 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       // The terms the customer ticked, and when (known issue 2.8).
       terms: terms ? { text: terms, at: now.toISOString() } : null,
       idempotencyKey: meta.idempotencyKey,
-      ipHash,
       expiresAt
     }).returning()
     // The proof of the accepted terms (SHADE's terms acceptance): the text, its version, the contact and when; goods,
@@ -317,9 +328,10 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       totalCents: charged.lines[position]!.totalCents,
       vatRate: charged.lines[position]!.vatRate
     })))
+    // The stock, held for the order until its reservation lapses (SHADE's holds, decision 0055 point 7.5): checked
+    // again under the holds' own lock, against what is on hand.
     for (const line of tracked) {
-      await tx.update(commerceStock).set({ reserved: sql`${commerceStock.reserved} + ${line.quantity}` }).where(eq(commerceStock.sku, line.variant.sku))
-      await tx.insert(commerceReservations).values({ orderId: created!.id, sku: line.variant.sku, quantity: line.quantity, expiresAt })
+      await hold(inTx, { resource: skuResource(line.variant.sku), quantity: line.quantity, capacity: onHand.get(line.variant.sku)!, expiresAt, group }, now)
     }
     await recordAudit(tx, ctx, { action: 'commerce.checkout', targetType: 'commerce-order', targetId: created!.id, summary: `Order ${created!.number} placed`, meta: { totalCents: created!.totalCents } })
     await sendOrderEvent(ctx, tx, 'order.created', created!)
@@ -343,9 +355,9 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     await inTransaction(ctx, async (inTx) => {
       const tx = inTx.db
       // Only while the order is still waiting: a payment reported meanwhile is not undone.
-      const failed = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), 'failed', { set: { ipHash: null }, event: row => orderEvent(tx, 'order.cancelled', row) })
+      const failed = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), 'failed', { event: row => orderEvent(tx, 'order.cancelled', row) })
       if (!failed) return
-      await releaseReservations(tx, order.id, now)
+      await releaseReservations(inTx, order.id, now)
     })
     await orderChanged(ctx, order.id)
     throw error
@@ -358,20 +370,24 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
  */
 export const MAX_UNPAID_ORDERS = 3
 
+/** The hold resource of the unpaid orders: one hold per order until it is paid or ends. */
+const UNPAID_ORDERS = 'orders'
+
 /**
- * Refuses a checkout from an email address (its contact, `contactId`) or an IP (`ipHash`, the keyed hash) that has
- * `MAX_UNPAID_ORDERS` unpaid orders open (CONFLICT). Inside the checkout's transaction, after taking a lock per address
- * (trimmed, in small letters) and per IP, so two checkouts at once take turns and the second sees the first.
+ * Holds the order's place among the unpaid orders (SHADE's holds, a quota per holder): held by the address's contact
+ * (`contactId`) and by the IP's visitor key (`ipHash`), so a fourth while three are open, from either, is refused
+ * (CONFLICT `commerce.errors.tooManyUnpaid`). The holds take a lock per holder, so two checkouts at once take turns and
+ * the second sees the first. Released with the order's other holds, or when it is paid.
  */
-async function assertFewUnpaid(ctx: ServiceContext, email: string, contactId: string, ipHash: string | null, now: Date): Promise<void> {
-  const normalized = email.trim().toLowerCase()
-  const keys = [`unpaid:email:${normalized}`, ...(ipHash ? [`unpaid:ip:${ipHash}`] : [])].sort()
-  for (const key of keys) await lockKey(ctx, key)
-  const unpaid = (where: SQL) => ctx.db.select({ count: count() }).from(commerceOrders)
-    .where(and(eq(commerceOrders.status, 'pending'), gt(commerceOrders.expiresAt, now), where)).then(rows => rows[0]?.count ?? 0)
-  if (await unpaid(eq(commerceOrders.contactId, contactId)) >= MAX_UNPAID_ORDERS
-    || (ipHash && await unpaid(eq(commerceOrders.ipHash, ipHash)) >= MAX_UNPAID_ORDERS)) {
-    throw conflict({ key: 'commerce.errors.tooManyUnpaid', params: { max: MAX_UNPAID_ORDERS } }, `You have ${MAX_UNPAID_ORDERS} orders waiting for payment. Pay one of them, or wait until they lapse, before ordering again.`)
+async function holdUnpaid(ctx: ServiceContext, order: { contactId: string, ipHash: string | null, group: string, expiresAt: Date }, now: Date): Promise<void> {
+  const holders = [`contact:${order.contactId}`, ...(order.ipHash ? [`ip:${order.ipHash}`] : [])]
+  try {
+    await hold(ctx, { resource: UNPAID_ORDERS, holders, quota: MAX_UNPAID_ORDERS, expiresAt: order.expiresAt, group: order.group }, now)
+  } catch (error) {
+    if (isShadeError(error) && error.key === 'holds.errors.quota') {
+      throw conflict({ key: 'commerce.errors.tooManyUnpaid', params: { max: MAX_UNPAID_ORDERS } }, `You have ${MAX_UNPAID_ORDERS} orders waiting for payment. Pay one of them, or wait until they lapse, before ordering again.`)
+    }
+    throw error
   }
 }
 
@@ -408,9 +424,9 @@ export async function myOrders(ctx: ServiceContext, user: PluginUser | undefined
 /**
  * The payments service tells the shop about its orders' payments (manifest `payments.onStatus`). Idempotent:
  * an order changes only from the states each status may follow.
- * - `paid`: the order is paid and its reserved stock taken. A reservation that had already lapsed takes the
- *   stock anyway when there is some; otherwise the order is marked oversold for someone to decide (never
- *   refunded silently). Then the confirmation email and the shop's notification. This includes an order the
+ * - `paid`: the order is paid and its reserved stock taken: each stock hold confirmed as taken, as the units leave
+ *   what is on hand, and its unpaid-order hold released. A hold that had already lapsed takes the stock anyway when
+ *   there is some; otherwise the order is marked oversold for someone to decide (never refunded silently). Then the confirmation email and the shop's notification. This includes an order the
  *   business cancelled while its payment was still open: the money is taken, so the order is paid again and the
  *   shop's email says it was paid after it was cancelled (ship it or refund it).
  * - `failed`, `canceled`, `expired`: a pending order fails or expires and its stock is released.
@@ -432,20 +448,23 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
     if (payment.status === 'paid' && canMove(order.status, 'paid')) {
       paidAfterCancel = order.status === 'cancelled'
       let oversold = false
-      const reservations = await tx.select().from(commerceReservations).where(eq(commerceReservations.orderId, order.id)).orderBy(asc(commerceReservations.sku))
-      for (const reservation of reservations) {
-        if (reservation.consumedAt) continue
-        const [stock] = await tx.select().from(commerceStock).where(eq(commerceStock.sku, reservation.sku)).for('update')
-        if (!reservation.releasedAt) {
-          await tx.update(commerceStock).set({ onHand: sql`${commerceStock.onHand} - ${reservation.quantity}`, reserved: sql`${commerceStock.reserved} - ${reservation.quantity}` }).where(eq(commerceStock.sku, reservation.sku))
-        } else if (stock && stock.onHand - stock.reserved >= reservation.quantity) {
-          await tx.update(commerceStock).set({ onHand: sql`${commerceStock.onHand} - ${reservation.quantity}` }).where(eq(commerceStock.sku, reservation.sku))
+      for (const held of await groupHolds(inTx, orderGroup(order.id))) {
+        if (held.resource === UNPAID_ORDERS) {
+          await releaseHold(inTx, held.id, now)
+          continue
+        }
+        if (held.status === 'taken') continue
+        const sku = held.resource.slice('sku:'.length)
+        const [stock] = await tx.select().from(commerceStock).where(eq(commerceStock.sku, sku)).for('update')
+        if (await confirmHold(inTx, held.id, { taken: true }, now)) {
+          await tx.update(commerceStock).set({ onHand: sql`${commerceStock.onHand} - ${held.quantity}` }).where(eq(commerceStock.sku, sku))
+        } else if (stock && stock.onHand - await heldCount(inTx, held.resource, { at: now }) >= held.quantity) {
+          await tx.update(commerceStock).set({ onHand: sql`${commerceStock.onHand} - ${held.quantity}` }).where(eq(commerceStock.sku, sku))
         } else {
           oversold = true
         }
-        await tx.update(commerceReservations).set({ consumedAt: now }).where(eq(commerceReservations.id, reservation.id))
       }
-      const updated = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), 'paid', { set: { paidAt: now, oversold, ipHash: null }, event: row => orderEvent(tx, 'order.paid', row, { paidAfterCancel, oversold }) })
+      const updated = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), 'paid', { set: { paidAt: now, oversold }, event: row => orderEvent(tx, 'order.paid', row, { paidAfterCancel, oversold }) })
       changed = true
       // Its invoice, numbered now: an order never paid gets none, so the series has no gaps.
       const invoice = updated ? await issueInvoice(ctx, tx, updated, seller, now) : null
@@ -456,9 +475,9 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
         await queueOrderEmail(ctx, tx, { kind: 'paid-shop', orderId: updated.id, paidAfterCancel })
       }
     } else if (['failed', 'canceled', 'expired'].includes(payment.status) && canMove(order.status, payment.status === 'expired' ? 'expired' : 'failed')) {
-      await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), payment.status === 'expired' ? 'expired' : 'failed', { set: { ipHash: null }, event: row => orderEvent(tx, 'order.cancelled', row) })
+      await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), payment.status === 'expired' ? 'expired' : 'failed', { event: row => orderEvent(tx, 'order.cancelled', row) })
       changed = true
-      await releaseReservations(tx, order.id, now)
+      await releaseReservations(inTx, order.id, now)
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Payment of order ${order.number} ${payment.status}` })
     }
     // A refund the payment holds and the order does not: made outside SHADE (Mollie's dashboard).
@@ -507,9 +526,8 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
       const tx = inTx.db
       const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, id)).for('update')
       if (!order || !canMove(order.status, 'expired')) return false
-      await releaseReservations(tx, id, now)
+      await releaseReservations(inTx, id, now)
       await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, id), 'expired', {
-        set: { ipHash: null },
         audit: { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: `Order ${order.number} expired unpaid; its stock was released` },
         event: row => orderEvent(tx, 'order.cancelled', row)
       })
@@ -617,9 +635,9 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, (await orderRow(tx, id)).id)).for('update')
     if (status === 'cancelled' && order!.status === 'paid') throw conflict('A paid order is cancelled by refunding it')
     assertTransition(order!.status, status)
-    if (status === 'cancelled') await releaseReservations(tx, order!.id, now)
+    if (status === 'cancelled') await releaseReservations(inTx, order!.id, now)
     const row = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order!.id), status, {
-      set: { ...(carrier ? { carrier, trackingNumber } : {}), updatedBy: teamMemberIdOf(ctx), ipHash: null },
+      set: { ...(carrier ? { carrier, trackingNumber } : {}), updatedBy: teamMemberIdOf(ctx) },
       audit: { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${carrier ? ` with ${carrier} ${trackingNumber}` : ''}${note ? `: ${note}` : ''}` },
       ...(status === 'cancelled' ? { event: (moved: OrderRow) => orderEvent(tx, 'order.cancelled', moved) } : {})
     })

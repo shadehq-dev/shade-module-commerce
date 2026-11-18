@@ -23,7 +23,7 @@ describe('sample orders', () => {
     await publishEntry(ctx, 'commerce-products', band.id, {})
     const lamp = await createEntry(ctx, 'commerce-products', { data: { title: 'Lamp', slug: 'lamp', variants: [{ sku: 'LAMP', label: '', priceCents: 1495 }] } })
     await publishEntry(ctx, 'commerce-products', lamp.id, {})
-    await test.db.insert(commerceStock).values({ sku: 'BAND', onHand: 20, reserved: 0 }).onConflictDoUpdate({ target: commerceStock.sku, set: { onHand: 20, reserved: 0 } })
+    await test.db.insert(commerceStock).values({ sku: 'BAND', onHand: 20 }).onConflictDoUpdate({ target: commerceStock.sku, set: { onHand: 20 } })
   }, 60_000)
   afterAll(() => test.close())
 

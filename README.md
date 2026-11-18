@@ -94,14 +94,18 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `published_version_id` SHADE plans for published reads) and `0004_contacts.sql` (an order's `contact_id`, SHADE's
   contact of the customer's address, instead of the address: SHADE decision 0053 point 6); VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
-  `commerce_order_lines`, `commerce_stock` and `commerce_reservations` (`0008_tax.sql`: `commerce_vat_rates` went to
-  SHADE's `vat_rates`, and orders gained `vat_number_check`). Database checks keep
-  totals consistent (total = subtotal + shipping, refunded ≤ total, line total = unit × quantity, 0 ≤ reserved ≤ on
-  hand). Products and categories are generated collection tables.
-- A reservation is open (`consumed_at` and `released_at` both empty), consumed (paid), released (failed, expired or
-  cancelled), or **released, then paid late**: both set. A payment that comes after the release takes the units again
-  from free stock, or marks the order `oversold`, and keeps `released_at`, so the row shows that the stock went back
-  and was taken again. No check orders the two times: they come from different containers' clocks.
+  `commerce_order_lines` and `commerce_stock` (`0008_tax.sql`: `commerce_vat_rates` went to SHADE's `vat_rates`, and
+  orders gained `vat_number_check`; `0011_holds.sql`: `commerce_reservations`, `commerce_stock.reserved` and
+  `commerce_orders.ip_hash` went to SHADE's holds). Database checks keep totals consistent (total = subtotal + shipping,
+  refunded ≤ total, line total = unit × quantity, on hand ≥ 0). Products and categories are generated collection tables.
+- Stock reservations are SHADE's holds (decision 0055 point 7.5, batch E1b; `server/stock.ts`): one hold per tracked
+  SKU of an order (resource `sku:<SKU>`, `skuResource`) in the order's group (`order:<id>`, `orderGroup`), until the
+  order's `expires_at` (`reservationMinutes`). Reserved = the SKU's holds counting now (`reservedOf`, SHADE's
+  `heldCounts`); available = on hand − reserved. The checkout locks the stock rows, checks, then holds each with the
+  on-hand count as capacity, so the holds check again under their own lock. On payment each stock hold is confirmed
+  as **taken** (kept as proof, no longer counted) as its units leave `on_hand`; a hold that had lapsed or been
+  released takes the units from free stock, or marks the order `oversold`. A failed, expired or cancelled order
+  releases its group.
 - The cart on the server (the shop's starter components): `server/cart.ts` (`changeCart`, which reads and writes the
   cart under its row lock so two adds at once keep both lines, `viewCart`,
   `productForCart`, `checkoutCart`), the table `commerce_carts` (lines by SKU and quantity,
@@ -141,12 +145,13 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `orders` finds by contact, erases orders never paid and over (failed, expired, cancelled) and keeps the rest;
   a signed-in user's own orders are `ownedByContact`. The People screen's panel `orders` (`admin/ContactOrders.vue`,
   `GET /api/plugins/commerce/contacts/:id/orders`, `commerce.orders.read`) lists a contact's newest 20.
-- Unpaid orders (security review S2): `checkout` refuses a fourth pending order whose hold still runs for one email
-  address (trimmed, small letters) or one IP (`MAX_UNPAID_ORDERS`, `assertFewUnpaid`), under the plugin's locks
-  (`lockKey`, `unpaid:email:…` and `unpaid:ip:…`, taken in order before the stock rows) so two checkouts at once
-  take turns. `commerce_orders.ip_hash` keeps the IP's key for this cap alone (SHADE's
-  `visitorKey`, purpose `commerce.unpaid`), never the IP, only while the order is pending: every status write that ends it (paid, failed, expired,
-  cancelled) sets it to null in the same statement. It is in the person's data. The hold (`reservationMinutes`) is 10 minutes by default.
+- Unpaid orders (security review S2): a per-holder quota on SHADE's holds (Dimitri, 18 November 2026). Each order holds
+  one place of the resource `orders` (no capacity) in its group, held by its contact (`contact:<id>`, so one email
+  address in any letters) and the IP's key for this cap alone (`ip:<key>`, SHADE's `visitorKey`, purpose
+  `commerce.unpaid`, never the IP), with a quota of `MAX_UNPAID_ORDERS` (3): a fourth running one from either is
+  CONFLICT `commerce.errors.tooManyUnpaid` (`holdUnpaid`). The holds lock per holder, before the stock rows, so two
+  checkouts at once take turns. The hold is released when the order is paid, and with its group when it fails, expires
+  or is cancelled; an ended hold keeps nobody's key. The hold (`reservationMinutes`) is 10 minutes by default.
 - Admin: `admin/OrdersPage.vue` (built from SHADE's admin patterns `ListDetail`, `StatusBadge`, `KeyValue` and `Timeline`;
   an order's history from `admin/order-history.ts`), `admin/locales/{en,nl}.json`.
 - Audit actions: `commerce.checkout`, `commerce.payment`, `commerce.orders.manage`, `commerce.orders.expire`, `commerce.stock.manage`
@@ -192,7 +197,7 @@ external view and marked personal; `sendOrderEvent` in `server/service.ts` emits
 - `plugins/commerce/test/server/service.test.ts`: "tells other systems about its orders": nothing while the capability is
   off; then placed, paid, refunded and a failed payment's cancel, each with the order's data.
 - `plugins/commerce/test/server/service.test.ts` (Postgres, fake Mollie provider): checkout with server prices,
-  merging lines, reservations and idempotent retry; unknown, unpublished and sold-out items refused; the last item
+  merging lines, stock holds and idempotent retry; unknown, unpublished and sold-out items refused; the last item
   never sold twice under concurrency; stock taken once on payment and both emails queued with it, sent by the job
   (`runQueuedJobs`); a refund made in Mollie's dashboard recorded once, with its credit invoice and email, and only
   the rest refunded later; release on failed payment
@@ -200,8 +205,8 @@ external view and marked personal; `sendOrderEvent` in `server/service.ts` emits
   permissions (AI refused; refunding needs `commerce.orders.refund`, which the editor defaults, the order handler and
   the stock clerk lack and the shop manager holds); the order list's queries the same for one order as for three,
   each item as `getOrder` gives it; stock never below reserved and rough public signals; cart pricing; the data source;
-  required terms and the shipping countries; the shop's terms text per language, a text of its own refused (S9); the IP
-  hash cleared once an order is paid, failed, expired or cancelled; at most three unpaid orders per email address and per IP, also for two
+  required terms and the shipping countries; the shop's terms text per language, a text of its own refused (S9); the IP's
+  key gone from its hold once an order is paid, failed, expired or cancelled; at most three unpaid orders per email address and per IP, also for two
   checkouts at once; the order page in the customer's language; SKUs unique on publish;
   cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count; the compare-at price;
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number

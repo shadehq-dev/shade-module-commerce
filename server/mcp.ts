@@ -3,7 +3,7 @@ import { addDays, assertCan, localParts, readSiteSettings, zonedInstant, defineM
 import * as z from 'zod'
 import { commerceOrderLines, commerceOrders, commerceStock } from './commerce.sql.ts'
 import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql.ts'
-import { publishedVariants } from './stock.ts'
+import { publishedVariants, reservedOf } from './stock.ts'
 
 /*
  * The AI's read-only tools for the shop (SH4): an assistant can answer "what has to go out today?" from the same
@@ -89,9 +89,10 @@ export const commerceTools: PluginMcpTool[] = [
       const variants = await publishedVariants(ctx.db, tracked.flatMap(row => row.sku ? [row.sku] : []))
       const stock = variants.size ? await ctx.db.select().from(commerceStock).where(inArray(commerceStock.sku, [...variants.keys()])) : []
       const bySku = new Map(stock.map(row => [row.sku, row]))
+      const held = await reservedOf(ctx, [...variants.keys()])
       const items = [...variants.values()].map((variant) => {
         const onHand = bySku.get(variant.sku)?.onHand ?? 0
-        const reserved = bySku.get(variant.sku)?.reserved ?? 0
+        const reserved = held.get(variant.sku) ?? 0
         return { sku: variant.sku, title: variant.title, onHand, reserved, available: onHand - reserved }
       }).filter(item => item.available <= LOW_STOCK).sort((a, b) => a.available - b.available || a.title.localeCompare(b.title))
       return { threshold: LOW_STOCK, count: items.length, items }

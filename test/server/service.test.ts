@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
-import { commerceInvoices, commerceOrderLines, commerceOrders, commerceProfiles, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
+import { commerceInvoices, commerceOrderLines, commerceOrders, commerceProfiles, commerceStock } from '../../server/commerce.sql.ts'
 import { deleteMyProfile, myProfile, saveMyProfile } from '../../server/profile.ts'
 import {
   createEntry,
@@ -32,7 +32,7 @@ import {
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
 import { checkout, contactOrders, getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
-import { getStockLevels, listStock, setStock } from '../../server/stock.ts'
+import { getStockLevels, listStock, reservedOf, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
 
@@ -103,12 +103,12 @@ describe('commerce', () => {
     published = []
     provider = fakeProvider()
     await test.db.delete(tables.queueOutbox)
-    await test.db.delete(commerceReservations)
+    await test.db.delete(tables.holds)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
     await test.db.delete(tables.payments)
     await test.db.delete(commerceStock)
-    await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3, reserved: 0 })
+    await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
   // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
@@ -120,7 +120,8 @@ describe('commerce', () => {
 
   const order = (lines: { sku: string, quantity: number }[], key = `key-${Math.random()}`) =>
     checkout(ctx(null), { lines, email: 'ann@example.org', name: 'Ann de Vries', shippingAddress: address, locale: 'nl' }, { idempotencyKey: key })
-  const stock = async () => (await test.db.select().from(commerceStock)).find(row => row.sku === 'MOK')!
+  /** The mug's stock: on hand, and what orders being paid hold of it (SHADE's holds). */
+  const stock = async () => ({ ...(await test.db.select().from(commerceStock)).find(row => row.sku === 'MOK')!, reserved: (await reservedOf(ctx(), ['MOK'])).get('MOK') })
   /** "Mollie" reports a status for the order's payment, and calls the webhook. */
   async function report(orderId: string, status: PaymentStatus, amountCents?: number) {
     const [payment] = await test.db.select().from(tables.payments).where((await import('drizzle-orm')).eq(tables.payments.reference, orderId))
@@ -190,8 +191,11 @@ describe('commerce', () => {
 
   it('tells the pages that show an order\'s status when it changes, once it is saved (realtime updates, decision 0010 point 24)', async () => {
     // Only the realtime topics: queued work (the order emails) is announced on the queue's channel too.
-    const updates = () => published.filter(channel => channel.startsWith('realtime:'))
+    const realtime = () => published.filter(channel => channel.startsWith('realtime:'))
+    const updates = () => realtime().filter(channel => channel.startsWith('realtime:commerce:order:'))
     const { orderId } = await order([{ sku: 'MOK', quantity: 1 }])
+    // The stock's live count changed (SHADE's holds tell its topic); the order's status is not told yet.
+    expect([...new Set(realtime())].sort()).toEqual(['realtime:commerce:holds:orders', 'realtime:commerce:holds:sku:MOK'])
     expect(updates()).toEqual([])
     await report(orderId, 'paid')
     expect(updates()).toEqual([`realtime:commerce:order:${orderId}`])
@@ -321,9 +325,9 @@ describe('commerce', () => {
     await report(lapsed.orderId, 'paid')
     expect(await stock()).toMatchObject({ onHand: 1, reserved: 0 })
     expect((await listOrders(ctx(), { status: 'paid' })).items[0]).toMatchObject({ id: lapsed.orderId, oversold: false })
-    // Released, then paid late: the reservation keeps both times (the state machines audit, C3).
-    const [reservation] = await test.db.select().from(commerceReservations).where(eq(commerceReservations.orderId, lapsed.orderId))
-    expect(reservation).toMatchObject({ consumedAt: expect.any(Date), releasedAt: expect.any(Date) })
+    // Released, then paid late: the hold stays released (it was given back), and the stock was taken from what was free.
+    const holds = await test.db.select().from(tables.holds).where(eq(tables.holds.group, `order:${lapsed.orderId}`))
+    expect(holds.map(row => [row.resource, row.status]).sort()).toEqual([['orders', 'released'], ['sku:MOK', 'released']])
   })
 
   it('ends lapsed reservations in bounded runs, the longest due first (mess review 4e)', async () => {
@@ -685,11 +689,13 @@ describe('commerce', () => {
     await expect(place('ANN@example.org', '203.0.113.3')).rejects.toMatchObject({ code: 'CONFLICT', key: 'commerce.errors.tooManyUnpaid' })
     // A retry of an order placed before still answers with that order.
     expect((await place('ann@example.org', '203.0.113.1', 'cap-first')).orderId).toBe(first.orderId)
-    // Only the IP's key for this cap is kept: not the address, nor a key another purpose would share.
-    const [row] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, first.orderId))
-    expect(row!.ipHash).toBe(visitorKey(ctx(), 'commerce.unpaid', '203.0.113.1'))
-    expect(row!.ipHash).not.toBe(ctx().vault!.hash('203.0.113.1'))
-    expect(row!.ipHash).not.toContain('203.0.113.1')
+    // The order's place among the unpaid orders is a hold (SHADE's holds, a quota per holder), held by the contact and
+    // the IP's key for this cap only: not the address, nor a key another purpose would share.
+    const [held] = await test.db.select().from(tables.holds).where(and(eq(tables.holds.group, `order:${first.orderId}`), eq(tables.holds.resource, 'orders')))
+    const ipKey = visitorKey(ctx(), 'commerce.unpaid', '203.0.113.1')!
+    expect(held!.holders).toEqual([`contact:${await findOrAddContact(ctx(), { email: 'ann@example.org' })}`, `ip:${ipKey}`].sort())
+    expect(ipKey).not.toBe(ctx().vault!.hash('203.0.113.1'))
+    expect(held!.holders.join()).not.toContain('203.0.113.1')
 
     // Per IP, whatever the addresses.
     for (const email of ['bea@example.org', 'cas@example.org', 'dirk@example.org']) await place(email, '198.51.100.7')
@@ -698,7 +704,8 @@ describe('commerce', () => {
     // A paid order, or one whose hold has lapsed, is no longer unpaid and open.
     await report(first.orderId, 'paid')
     await place('ann@example.org', '203.0.113.4')
-    await test.db.update(commerceOrders).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(commerceOrders.contactId, await findOrAddContact(ctx(), { email: 'bea@example.org' })))
+    const bea = await test.db.select({ id: commerceOrders.id }).from(commerceOrders).where(eq(commerceOrders.contactId, await findOrAddContact(ctx(), { email: 'bea@example.org' })))
+    await test.db.update(tables.holds).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(tables.holds.group, `order:${bea[0]!.id}`))
     await place('eva@example.org', '198.51.100.7')
 
     // Two at once with two unpaid already: only one gets through.
@@ -727,9 +734,13 @@ describe('commerce', () => {
     await expect(german).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.postalCode' }] })
   })
 
-  it('forgets the IP hash once an order is no longer unpaid: paid, failed, expired or cancelled (security review S2)', async () => {
+  it('forgets the IP\'s key once an order is no longer unpaid: paid, failed, expired or cancelled (security review S2)', async () => {
     const place = (key: string) => checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: `${key}@example.org`, name: 'Ann', shippingAddress: address, locale: 'nl' }, { idempotencyKey: key, ip: '203.0.113.20' })
-    const ipHashOf = async (id: string) => (await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, id)))[0]!.ipHash
+    // The order's unpaid-order hold: who holds it, and whether it still counts.
+    const ipHashOf = async (id: string) => {
+      const [held] = await test.db.select().from(tables.holds).where(and(eq(tables.holds.group, `order:${id}`), eq(tables.holds.resource, 'orders')))
+      return held!.holders.find(holder => holder.startsWith('ip:')) ?? null
+    }
     const [paid, failed, expired] = [await place('paid'), await place('failed'), await place('expired')]
     expect(await ipHashOf(paid.orderId)).toEqual(expect.any(String))
     await report(paid.orderId, 'paid')

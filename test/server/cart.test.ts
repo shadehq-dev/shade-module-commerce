@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
-import { commerceCarts, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
+import { commerceCarts, commerceOrderLines, commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from '../../server/cart.ts'
 import { CartAnswer, CartCheckoutAnswer, ProductAnswer } from '../../shared/schema.ts'
 import { createEntry, publishEntry, purgeExpired, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
@@ -82,12 +82,12 @@ describe('commerce', () => {
     published = []
     provider = fakeProvider()
     await test.db.delete(tables.queueOutbox)
-    await test.db.delete(commerceReservations)
+    await test.db.delete(tables.holds)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
     await test.db.delete(tables.payments)
     await test.db.delete(commerceStock)
-    await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3, reserved: 0 })
+    await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
   // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).

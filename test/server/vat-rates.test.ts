@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
-import { commerceOrderLines, commerceOrders, commerceReservations } from '../../server/commerce.sql.ts'
+import { commerceOrderLines, commerceOrders } from '../../server/commerce.sql.ts'
 import { changeCart, viewCart } from '../../server/cart.ts'
 import { checkout, listOrders } from '../../server/service.ts'
 import { createEntry, publishEntry, stubVies, tables, testInstance, type PaymentProvider, type TestInstance } from '@shadestack/plugin-sdk/testing'
@@ -46,7 +46,7 @@ describe('commerce VAT rates', () => {
   beforeEach(async () => {
     await test.db.delete(tables.vatRates)
     await test.db.delete(tables.taxSettings)
-    await test.db.delete(commerceReservations)
+    await test.db.delete(tables.holds)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
     await test.db.delete(tables.payments)

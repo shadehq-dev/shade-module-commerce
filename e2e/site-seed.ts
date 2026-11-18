@@ -30,7 +30,7 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   const poster = await createEntry(ctx, 'commerce-products', { data: { title: 'Poster', slug: 'poster', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500 }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, weightGrams: 2000 }] } })
   await publishEntry(ctx, 'commerce-products', poster.id, {})
   // Publishing the mug made its stock row (tracked SKUs get one); set what is on hand.
-  await ctx.db.insert(commerceStock).values({ sku: 'MOK', onHand: 5, reserved: 0 }).onConflictDoUpdate({ target: commerceStock.sku, set: { onHand: 5, reserved: 0 } })
+  await ctx.db.insert(commerceStock).values({ sku: 'MOK', onHand: 5 }).onConflictDoUpdate({ target: commerceStock.sku, set: { onHand: 5 } })
 
   // A visitor's own orders answer only while the users capability is on.
   await grantCapability(ctx.db, 'commerce', 'users')

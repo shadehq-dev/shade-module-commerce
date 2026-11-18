@@ -52,23 +52,18 @@ export const commerceOrders = pgTable('commerce_orders', {
   /** What it was shipped with (SH3), set by the team or a carrier plugin: a carrier's name and its tracking number, both or neither. */
   carrier: text('carrier'),
   trackingNumber: text('tracking_number'),
-  /**
-   * Keyed hash of the IP the checkout came from (never the IP itself): at most three unpaid orders per IP (security review
-   * S2). Only while the order is pending: every status write that ends it sets it to null.
-   */
-  ipHash: text('ip_hash'),
   /** The checkout's Idempotency-Key, so a retried checkout finds its order. */
   idempotencyKey: text('idempotency_key').unique(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   paidAt: timestamp('paid_at', { withTimezone: true }),
-  /** When the stock reservation lapses if unpaid. */
+  /** When the order's holds (its stock and its place among the unpaid orders) lapse if unpaid. */
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   updatedBy: teamMemberReference('updated_by')
 }, t => [
   index('commerce_orders_status_idx').on(t.status),
   index('commerce_orders_created_at_idx').on(t.createdAt),
-  // Orders are found by contact: the unpaid cap, a signed-in visitor's own orders, privacy and the People screen.
+  // Orders are found by contact: a signed-in visitor's own orders, privacy and the People screen.
   index('commerce_orders_contact_id_idx').on(t.contactId),
   check('commerce_orders_amounts_check', sql`${t.totalCents} = ${t.subtotalCents} + ${t.shippingCents} and ${t.refundedCents} <= ${t.totalCents}`),
   // A paid order says when it was paid, whichever status it came from (the state machines audit, S2).
@@ -94,31 +89,16 @@ export const commerceOrderLines = pgTable('commerce_order_lines', {
   check('commerce_order_lines_check', sql`${t.quantity} > 0 and ${t.totalCents} = ${t.unitCents} * ${t.quantity}`)
 ])
 
-/** Stock per SKU. `reserved` = units held by pending orders. Available = on_hand − reserved. */
+/**
+ * Stock per SKU: how many are on hand. What pending orders reserved is held in SHADE's holds (`server/stock.ts`);
+ * available = on hand − held.
+ */
 export const commerceStock = pgTable('commerce_stock', {
   sku: text('sku').primaryKey(),
   onHand: integer('on_hand').notNull().default(0),
-  reserved: integer('reserved').notNull().default(0),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date())
 }, t => [
-  check('commerce_stock_check', sql`${t.onHand} >= 0 and ${t.reserved} >= 0 and ${t.reserved} <= ${t.onHand}`)
-])
-
-/** Units held for a pending order; released on payment failure or expiry, consumed on payment. */
-export const commerceReservations = pgTable('commerce_reservations', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  orderId: uuid('order_id').notNull().references(() => commerceOrders.id, { onDelete: 'cascade' }),
-  sku: text('sku').notNull(),
-  quantity: integer('quantity').notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  /**
-   * Set when consumed (paid) or released (failed/expired); open reservations have both null. Both set means released,
-   * then paid late: the units were taken again from free stock, or the order was marked oversold (`onPaymentStatus`).
-   */
-  consumedAt: timestamp('consumed_at', { withTimezone: true }),
-  releasedAt: timestamp('released_at', { withTimezone: true })
-}, t => [
-  index('commerce_reservations_open_idx').on(t.expiresAt).where(sql`${t.consumedAt} is null and ${t.releasedAt} is null`)
+  check('commerce_stock_check', sql`${t.onHand} >= 0`)
 ])
 
 /**

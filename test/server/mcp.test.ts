@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { createEntry, publishEntry, testInstance, validatePlugin, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import { findOrAddContact } from '@shadestack/plugin-sdk/server'
+import { createEntry, publishEntry, tables, testInstance, validatePlugin, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { findOrAddContact, hold } from '@shadestack/plugin-sdk/server'
 import commerce from '../../plugin.ts'
-import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
+import { commerceOrderLines, commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 import { commerceTools } from '../../server/mcp.ts'
 
 // The AI's read-only tools (SH4): what they are declared as, who they refuse, and what they answer.
@@ -23,7 +23,7 @@ describe('the MCP tools', () => {
   }, 60_000)
   afterAll(() => test.close())
   beforeEach(async () => {
-    await test.db.delete(commerceReservations)
+    await test.db.delete(tables.holds)
     await test.db.delete(commerceOrderLines)
     await test.db.delete(commerceOrders)
     await test.db.delete(commerceStock)
@@ -48,7 +48,9 @@ describe('the MCP tools', () => {
       { orderId: shipped!.id, position: 0, sku: 'MOK', title: 'Mok', unitCents: 1250, quantity: 1, totalCents: 1250 },
       { orderId: pending!.id, position: 0, sku: 'MOK', title: 'Mok', unitCents: 1250, quantity: 1, totalCents: 1250 }
     ])
-    await test.db.insert(commerceStock).values([{ sku: 'MOK', onHand: 2, reserved: 1 }, { sku: 'KOM', onHand: 40, reserved: 0 }])
+    await test.db.insert(commerceStock).values([{ sku: 'MOK', onHand: 2 }, { sku: 'KOM', onHand: 40 }])
+    // The pending order's mug, held for it (SHADE's holds).
+    await hold(test.ctx('admin'), { resource: 'sku:MOK', expiresAt: later, group: `order:${pending!.id}` })
   }
 
   it('are safe for the AI, read-only and gated by commerce.read, which the plugin grants to ai (the loader checks it)', () => {
