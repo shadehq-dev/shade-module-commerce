@@ -34,6 +34,16 @@
       "refundDescription": "{amount} goes back to the customer through Mollie. This cannot be undone.",
       "refundDone": "Refund sent",
       "actionFailed": "That did not work",
+      "history": {
+        "title": "History",
+        "placed": "Order placed",
+        "paid": "Payment received",
+        "fulfilled": "Marked shipped",
+        "cancelled": "Cancelled",
+        "expired": "Expired: not paid in time",
+        "failed": "Payment failed",
+        "download": "Download"
+      },
       "columns": {
         "number": "Order",
         "customer": "Customer",
@@ -48,7 +58,6 @@
       "reverseCharge": "VAT reverse-charged: {company}, VAT number {vatNumber}",
       "vatCountry": "VAT of {country} (One-Stop-Shop)",
       "export": "Export outside the EU to {country}: 0% VAT",
-      "invoices": "Invoices",
       "invoice": "Invoice {number}",
       "creditInvoice": "Credit invoice {number}",
       "tracking": "Tracking",

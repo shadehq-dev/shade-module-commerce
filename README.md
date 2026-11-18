@@ -134,7 +134,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   take turns. `commerce_orders.ip_hash` keeps the keyed hash of the IP (the vault's
   `hash`), never the IP, only while the order is pending: every status write that ends it (paid, failed, expired,
   cancelled) sets it to null in the same statement. It is in the person's data. The hold (`reservationMinutes`) is 10 minutes by default.
-- Admin: `admin/OrdersPage.vue`, `admin/locales/{en,nl}.json`.
+- Admin: `admin/OrdersPage.vue` (built from SHADE's admin patterns `ListDetail`, `StatusBadge`, `KeyValue` and `Timeline`;
+  an order's history from `admin/order-history.ts`), `admin/locales/{en,nl}.json`.
 - Audit actions: `commerce.checkout`, `commerce.payment`, `commerce.orders.manage`, `commerce.orders.expire`, `commerce.stock.manage`
   ([audit](https://docs.shadehq.dev/guide/users-and-security/audit)).
 

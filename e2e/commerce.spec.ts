@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setUpEmail } from '@shadestack/e2e/helpers'
+import { expectAccessible } from '@shadestack/e2e/a11y'
 
 test('switches the shop on and keeps stock', async ({ page }) => {
   // The shop needs payments and email; a made-up Mollie test key (nothing calls Mollie here).
@@ -217,6 +218,54 @@ test('an order is shipped with its carrier and tracking number, linked to the ca
   await page.getByTestId('commerce-shipment').getByLabel('Tracking number').fill('3SABCD7654321')
   await page.getByRole('button', { name: 'Save tracking' }).click()
   await expect.poll(() => sent.at(-1)).toEqual({ url: '/tracking', method: 'PUT', body: { carrier: 'PostNL', trackingNumber: '3SABCD7654321' } })
+})
+
+test('an order opens beside the list with its state in words and its history, and a phone opens it as a sheet', async ({ page }) => {
+  await switchShopOn(page)
+  const shown = {
+    ...order('fulfilled', false, { carrier: 'PostNL', trackingNumber: '3SABCD1234567' }),
+    status: 'refunded',
+    refundedCents: 500,
+    invoices: [
+      { id: '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d', number: '2026-0001', kind: 'invoice', totalCents: 1995, createdAt: '2026-11-01T10:05:01.000Z' },
+      { id: '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e', number: '2026-0002', kind: 'credit', totalCents: -500, createdAt: '2026-11-03T09:00:00.000Z' }
+    ]
+  }
+  await page.route('**/api/plugins/commerce/orders?*', route => route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } }))
+  await page.goto('/plugins/commerce/orders')
+  // The state is a word beside its dot, in the list and in the order.
+  await expect(page.getByRole('row', { name: /2026-000001/ })).toContainText('Refunded')
+  const number = page.getByRole('button', { name: '2026-000001' })
+  await number.click()
+
+  // Beside the list on a wide screen, with the focus; facts it has, and what happened oldest first.
+  const detail = page.getByRole('complementary', { name: 'Order 2026-000001' })
+  await expect(detail).toBeFocused()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByTestId('commerce-order-facts').locator('dt')).toHaveText(['Status', 'Placed', 'Paid', 'Tracking'])
+  const history = page.getByTestId('commerce-history')
+  await expect(history.locator('li p.font-medium')).toHaveText(['Order placed', 'Payment received', 'Invoice 2026-0001', 'Credit invoice 2026-0002'])
+  await expect(history.locator('time').first()).toHaveAttribute('datetime', '2026-11-01T10:00:00.000Z')
+  await expect(history.getByRole('link', { name: 'Download' }).last()).toHaveAttribute('href', `/api/plugins/commerce/orders/${shown.id}/invoices/7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e`)
+  await expectAccessible(page)
+  // Escape closes it, and the focus is back on the order's number.
+  await page.keyboard.press('Escape')
+  await expect(detail).toHaveCount(0)
+  await expect(number).toBeFocused()
+
+  // A shipped order ends its history with the shipment.
+  shown.status = 'fulfilled'
+  shown.invoices = []
+  await page.reload()
+  await page.getByRole('button', { name: '2026-000001' }).click()
+  await expect(page.getByTestId('commerce-history').locator('li').last()).toContainText('Marked shippedPostNL · 3SABCD1234567')
+
+  // A phone: the order is a sheet over the list.
+  await page.setViewportSize({ width: 375, height: 812 })
+  const sheet = page.getByRole('dialog', { name: 'Order 2026-000001' })
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByTestId('commerce-history')).toContainText('Order placed')
+  await expectAccessible(page)
 })
 
 test('the VAT rates section sets a rate of the shop\'s own, from now or from a date, and back to the default', async ({ page }) => {

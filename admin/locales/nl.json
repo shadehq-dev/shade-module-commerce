@@ -34,6 +34,16 @@
       "refundDescription": "{amount} gaat via Mollie terug naar de klant. Dit kan niet ongedaan worden gemaakt.",
       "refundDone": "Terugbetaling verstuurd",
       "actionFailed": "Dat is niet gelukt",
+      "history": {
+        "title": "Geschiedenis",
+        "placed": "Bestelling geplaatst",
+        "paid": "Betaling ontvangen",
+        "fulfilled": "Als verzonden gemarkeerd",
+        "cancelled": "Geannuleerd",
+        "expired": "Verlopen: niet op tijd betaald",
+        "failed": "Betaling mislukt",
+        "download": "Downloaden"
+      },
       "columns": {
         "number": "Bestelling",
         "customer": "Klant",
@@ -48,7 +58,6 @@
       "reverseCharge": "Btw verlegd: {company}, btw-nummer {vatNumber}",
       "vatCountry": "Btw van {country} (One-Stop-Shop)",
       "export": "Export buiten de EU naar {country}: 0% btw",
-      "invoices": "Facturen",
       "invoice": "Factuur {number}",
       "creditInvoice": "Creditfactuur {number}",
       "tracking": "Track-and-trace",

@@ -8,12 +8,15 @@ import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money'
 import type { Order, OrderStatus } from '../shared/schema'
 import { KNOWN_CARRIERS, trackingOf } from '../shared/tracking'
+import { orderHistory } from './order-history'
 
 /**
- * The shop's orders, at /plugins/commerce/orders: a list (status, search), an order's details with its actions
- * (mark shipped with its carrier and tracking number, cancel an unpaid one, refund), and a Stock tab to set how many of each tracked SKU are in stock.
+ * The shop's orders, at /plugins/commerce/orders: a list (status, search), an order's details beside it with its
+ * history and actions (mark shipped with its carrier and tracking number, cancel an unpaid one, refund), and a Stock
+ * tab to set how many of each tracked SKU are in stock. Built from the admin patterns (`ListDetail`, `StatusBadge`,
+ * `KeyValue`, `Timeline`; SHADE decision 0009 point 16).
  */
-const UBadge = resolveComponent('UBadge')
+const StatusBadge = resolveComponent('StatusBadge')
 const UButton = resolveComponent('UButton')
 const RelativeTime = resolveComponent('RelativeTime')
 const { t, locale } = useI18n()
@@ -34,6 +37,13 @@ const { data: stock, error: stockError, refresh: refreshStock } = await useFetch
 
 const selectedId = ref<string | null>(null)
 const selected = computed(() => data.value.items.find(order => order.id === selectedId.value) ?? null)
+/** Whether an order is open beside the list (or as a sheet); closing it forgets which. */
+const open = computed({
+  get: () => !!selected.value,
+  set: (value: boolean) => {
+    if (!value) selectedId.value = null
+  }
+})
 const refundAmount = ref<number | undefined>()
 const refundReason = ref('')
 /** What the order is shipped with (SH3): a known carrier offered by name, any other typed. Filled from the order opened. */
@@ -47,7 +57,8 @@ watch(selectedId, () => {
 const trackingBody = () => carrier.value.trim() || trackingNumber.value.trim() ? { carrier: carrier.value, trackingNumber: trackingNumber.value } : {}
 const busy = ref(false)
 
-const statusColor: Record<OrderStatus, 'neutral' | 'success' | 'error' | 'warning' | 'info'> = {
+/** Each state's tone, for `StatusBadge`: one map for the list and the order. */
+const statusTones: Record<OrderStatus, 'neutral' | 'success' | 'error' | 'warning' | 'info'> = {
   pending: 'warning',
   paid: 'success',
   failed: 'error',
@@ -77,7 +88,7 @@ const columns = computed(() => [
     ]
   },
   { accessorKey: 'name', header: t('commerce.orders.columns.customer'), meta: wideOnly },
-  { accessorKey: 'status', header: t('commerce.orders.columns.status'), cell: ({ row }: Cell) => h(UBadge, { variant: 'subtle', color: statusColor[row.original.status] }, () => t(`commerce.status.${row.original.status}`)) },
+  { accessorKey: 'status', header: t('commerce.orders.columns.status'), cell: ({ row }: Cell) => h(StatusBadge, { status: row.original.status, tones: statusTones, label: t(`commerce.status.${row.original.status}`) }) },
   {
     accessorKey: 'totalCents',
     header: t('commerce.orders.columns.total'),
@@ -85,6 +96,32 @@ const columns = computed(() => [
   },
   { accessorKey: 'createdAt', header: t('commerce.orders.columns.placed'), cell: ({ row }: Cell) => h(RelativeTime, { value: row.original.createdAt }), meta: wideOnly }
 ])
+
+/** The open order's facts; a fact it doesn't have (not paid yet, no tracking) is left out. Status and tracking are drawn by slots. */
+const facts = computed(() => selected.value
+  ? [
+      { key: 'status', label: t('commerce.orders.columns.status') },
+      { key: 'placed', label: t('commerce.orders.columns.placed'), value: dateTime(selected.value.createdAt) },
+      { key: 'paid', label: t('commerce.orders.paidAt'), value: selected.value.paidAt ? dateTime(selected.value.paidAt) : null },
+      ...(trackingOf(selected.value) ? [{ key: 'tracking', label: t('commerce.orders.tracking') }] : []),
+      { key: 'payment', label: t('commerce.orders.payment'), value: selected.value.providerPaymentId, mono: true }
+    ]
+  : [])
+
+/** What happened to the open order, oldest first, in words. */
+const history = computed(() => selected.value
+  ? orderHistory(selected.value).map((event) => {
+      switch (event.kind) {
+        case 'placed': return { key: event.key, at: event.at, title: t('commerce.orders.history.placed'), by: selected.value!.name }
+        case 'paid': return { key: event.key, at: event.at, title: t('commerce.orders.history.paid'), tone: 'success' as const }
+        case 'invoice':
+        case 'credit': return { key: event.key, at: event.at, title: t(event.kind === 'credit' ? 'commerce.orders.creditInvoice' : 'commerce.orders.invoice', { number: event.number }), detail: formatted(event.totalCents), download: `/api/plugins/commerce/orders/${selected.value!.id}/invoices/${event.id}` }
+        case 'fulfilled': return { key: event.key, title: t('commerce.orders.history.fulfilled'), tone: 'info' as const, detail: trackingOf(selected.value!) ? `${trackingOf(selected.value!)!.carrier} · ${trackingOf(selected.value!)!.number}` : undefined }
+        case 'failed': return { key: event.key, title: t('commerce.orders.history.failed'), tone: 'error' as const }
+        default: return { key: event.key, title: t(`commerce.orders.history.${event.kind}`) }
+      }
+    })
+  : [])
 
 async function act(run: () => Promise<unknown>, done: string) {
   busy.value = true
@@ -196,7 +233,11 @@ async function reloadStock() {
       </UDashboardToolbar>
     </template>
     <template #body>
-      <template v-if="tab === 'orders'">
+      <ListDetail
+        v-if="tab === 'orders'"
+        v-model:open="open"
+        :title="selected ? t('commerce.orders.orderTitle', { number: selected.number }) : ''"
+      >
         <ListFilters v-model:search="search" :search-placeholder="t('commerce.orders.search')" :active="activeFilters" class="mb-2">
           <UFormField :label="t('commerce.orders.columns.status')">
             <USelect v-model="status" :items="statusItems" value-key="value" class="w-full" />
@@ -215,48 +256,7 @@ async function reloadStock() {
           </template>
         </UTable>
         <ListPager v-model:page="page" :total="data.total" :per-page="data.perPage" />
-      </template>
-      <section v-else class="flex max-w-3xl flex-col gap-2" data-testid="commerce-stock">
-        <p class="text-sm text-muted">
-          {{ t('commerce.stock.intro') }}
-        </p>
-        <UAlert
-          v-if="stockConflict"
-          color="warning"
-          variant="subtle"
-          icon="i-lucide-triangle-alert"
-          :title="t('commerce.stock.conflict.title', { sku: stockConflict })"
-          :description="t('commerce.stock.conflict.description')"
-          :actions="[{ label: t('commerce.stock.conflict.reload'), color: 'warning', variant: 'solid', onClick: reloadStock }]"
-          data-testid="commerce-stock-conflict"
-        />
-        <ListError v-if="stockError" :error="stockError" @retry="refreshStock()" />
-        <ListEmpty v-else-if="!stock.length" icon="i-lucide-package" :description="t('commerce.stock.empty')" />
-        <!-- On a phone the product takes its own line, with the count and its save below it. -->
-        <div v-for="row in stockError ? [] : stock" :key="row.sku" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-default py-2 text-sm">
-          <span class="min-w-0 flex-1 basis-full sm:basis-0">{{ row.title }} <span class="font-mono text-muted">{{ row.sku }}</span></span>
-          <span class="me-auto text-muted sm:me-0">{{ t('commerce.stock.reserved', { count: row.reserved }) }}</span>
-          <UInputNumber
-            :model-value="edits[row.sku] ?? row.onHand"
-            :min="0"
-            :disabled="!can('commerce.stock.manage') || busy"
-            :aria-label="t('commerce.stock.onHand', { sku: row.sku })"
-            class="w-32"
-            @update:model-value="editStock(row, Number($event))"
-          />
-          <UButton
-            v-if="edits[row.sku] !== undefined && edits[row.sku] !== row.onHand"
-            :label="t('commerce.stock.save')"
-            size="sm"
-            :loading="busy"
-            :aria-label="t('commerce.stock.saveFor', { sku: row.sku })"
-            @click="saveStock(row.sku, edits[row.sku]!)"
-          />
-        </div>
-      </section>
-
-      <USlideover :open="!!selected" :title="selected ? t('commerce.orders.orderTitle', { number: selected.number }) : ''" @update:open="(open: boolean) => !open && (selectedId = null)">
-        <template #body>
+        <template #detail>
           <div v-if="selected" class="flex flex-col gap-4 text-sm" data-testid="commerce-order">
             <UAlert
               v-if="selected.oversold"
@@ -264,42 +264,18 @@ async function reloadStock() {
               variant="subtle"
               :title="t('commerce.orders.oversold')"
             />
-            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1" data-testid="commerce-order-facts">
-              <dt class="text-muted">
-                {{ t('commerce.orders.columns.status') }}
-              </dt>
-              <dd>
-                <UBadge variant="subtle" :color="statusColor[selected.status]" :label="t(`commerce.status.${selected.status}`)" />
-              </dd>
-              <dt class="text-muted">
-                {{ t('commerce.orders.columns.placed') }}
-              </dt>
-              <dd>{{ dateTime(selected.createdAt) }}</dd>
-              <template v-if="selected.paidAt">
-                <dt class="text-muted">
-                  {{ t('commerce.orders.paidAt') }}
-                </dt>
-                <dd>{{ dateTime(selected.paidAt) }}</dd>
+            <KeyValue :items="facts" data-testid="commerce-order-facts">
+              <template #status>
+                <StatusBadge :status="selected.status" :tones="statusTones" :label="t(`commerce.status.${selected.status}`)" />
               </template>
-              <template v-if="trackingOf(selected)">
-                <dt class="text-muted">
-                  {{ t('commerce.orders.tracking') }}
-                </dt>
-                <dd data-testid="commerce-tracking">
+              <template #tracking>
+                <span data-testid="commerce-tracking">
                   {{ trackingOf(selected)!.carrier }} ·
                   <a v-if="trackingOf(selected)!.url" :href="trackingOf(selected)!.url!" class="font-mono text-primary" target="_blank" rel="noopener noreferrer">{{ trackingOf(selected)!.number }}</a>
                   <span v-else class="font-mono">{{ trackingOf(selected)!.number }}</span>
-                </dd>
+                </span>
               </template>
-              <template v-if="selected.providerPaymentId">
-                <dt class="text-muted">
-                  {{ t('commerce.orders.payment') }}
-                </dt>
-                <dd class="font-mono">
-                  {{ selected.providerPaymentId }}
-                </dd>
-              </template>
-            </dl>
+            </KeyValue>
             <div>
               <p class="font-medium text-highlighted">
                 {{ selected.name }}
@@ -347,22 +323,19 @@ async function reloadStock() {
                 <span>{{ t('commerce.orders.refunded') }}</span><span>{{ formatted(selected.refundedCents) }}</span>
               </li>
             </ul>
-            <section v-if="selected.invoices.length" class="flex flex-col gap-1" data-testid="commerce-invoices">
-              <h3 class="text-sm font-medium">
-                {{ t('commerce.orders.invoices') }}
-              </h3>
-              <ul class="flex flex-col gap-1">
-                <li v-for="invoice in selected.invoices" :key="invoice.id" class="flex items-center justify-between gap-2">
-                  <a
-                    :href="`/api/plugins/commerce/orders/${selected.id}/invoices/${invoice.id}`"
-                    class="text-primary"
-                    download
-                  >
-                    {{ t(invoice.kind === 'credit' ? 'commerce.orders.creditInvoice' : 'commerce.orders.invoice', { number: invoice.number }) }}
-                  </a>
-                  <span class="text-muted">{{ formatted(invoice.totalCents) }} · {{ dateTime(invoice.createdAt) }}</span>
-                </li>
-              </ul>
+            <!-- What happened, oldest first; an invoice or credit invoice downloads from its entry. -->
+            <section class="flex flex-col gap-2" data-testid="commerce-history">
+              <SectionLabel as="h3">
+                {{ t('commerce.orders.history.title') }}
+              </SectionLabel>
+              <Timeline :items="history">
+                <template #detail="{ item }">
+                  <p v-if="item.detail" class="flex flex-wrap gap-x-2 text-muted">
+                    <span>{{ item.detail }}</span>
+                    <a v-if="'download' in item" :href="String(item.download)" class="text-primary" download>{{ t('commerce.orders.history.download') }}</a>
+                  </p>
+                </template>
+              </Timeline>
             </section>
             <!-- What it is shipped with (SH3): given when marking it shipped, or set and corrected after. -->
             <div v-if="['paid', 'fulfilled'].includes(selected.status) && can('commerce.orders.manage')" class="flex flex-wrap items-end gap-2" data-testid="commerce-shipment">
@@ -428,7 +401,46 @@ async function reloadStock() {
             </div>
           </div>
         </template>
-      </USlideover>
+      </ListDetail>
+      <section v-else class="flex max-w-3xl flex-col gap-2" data-testid="commerce-stock">
+        <p class="text-sm text-muted">
+          {{ t('commerce.stock.intro') }}
+        </p>
+        <UAlert
+          v-if="stockConflict"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          :title="t('commerce.stock.conflict.title', { sku: stockConflict })"
+          :description="t('commerce.stock.conflict.description')"
+          :actions="[{ label: t('commerce.stock.conflict.reload'), color: 'warning', variant: 'solid', onClick: reloadStock }]"
+          data-testid="commerce-stock-conflict"
+        />
+        <ListError v-if="stockError" :error="stockError" @retry="refreshStock()" />
+        <ListEmpty v-else-if="!stock.length" icon="i-lucide-package" :description="t('commerce.stock.empty')" />
+        <!-- On a phone the product takes its own line, with the count and its save below it. -->
+        <div v-for="row in stockError ? [] : stock" :key="row.sku" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-default py-2 text-sm">
+          <span class="min-w-0 flex-1 basis-full sm:basis-0">{{ row.title }} <span class="font-mono text-muted">{{ row.sku }}</span></span>
+          <span class="me-auto text-muted sm:me-0">{{ t('commerce.stock.reserved', { count: row.reserved }) }}</span>
+          <UInputNumber
+            :model-value="edits[row.sku] ?? row.onHand"
+            :min="0"
+            :disabled="!can('commerce.stock.manage') || busy"
+            :aria-label="t('commerce.stock.onHand', { sku: row.sku })"
+            class="w-32"
+            @update:model-value="editStock(row, Number($event))"
+          />
+          <UButton
+            v-if="edits[row.sku] !== undefined && edits[row.sku] !== row.onHand"
+            :label="t('commerce.stock.save')"
+            size="sm"
+            :loading="busy"
+            :aria-label="t('commerce.stock.saveFor', { sku: row.sku })"
+            @click="saveStock(row.sku, edits[row.sku]!)"
+          />
+        </div>
+      </section>
+
     </template>
   </UDashboardPanel>
 </template>
