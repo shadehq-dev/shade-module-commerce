@@ -1,6 +1,6 @@
-import { composePluginEmail, readSiteSettings, sendEmail, sendEmailInLanguages, type PluginJob, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { composePluginEmail, languageGroups, messages, readSiteSettings, sendEmail, type Messages, type PluginJob, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { formatVatRate } from '../shared/format.ts'
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { formatMoney, formattingLocale } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
 import { isEuCountry } from '../shared/countries.ts'
 import type { Order } from '../shared/schema.ts'
@@ -8,7 +8,7 @@ import { trackingOf } from '../shared/tracking.ts'
 import { invoiceAttachment, issuedInvoiceOf, type IssuedInvoice } from './invoices.ts'
 import { ORDER_EMAIL_JOB, type OrderEmail } from './order-emails.ts'
 import { orderForEmail } from './service.ts'
-import { shopSettings } from './settings.ts'
+import { pageLocale, shopSettings } from './settings.ts'
 
 /*
  * The emails of an order, in the customer's language and in the shop's: paid, refunded and shipped (decision 0018).
@@ -16,45 +16,40 @@ import { shopSettings } from './settings.ts'
  */
 
 /** Shipping, total and the VAT in it per rate (decision 0018), for the order emails. */
-function totalsText(order: Order, dutch: boolean, locale: string): string[] {
+function totalsText(order: Order, words: Messages, locale: string): string[] {
   return [
-    `${dutch ? 'Verzending' : 'Shipping'}: ${order.shippingCents ? formatMoney(eur(order.shippingCents), locale) : (dutch ? 'gratis' : 'free')}`,
-    `${dutch ? 'Totaal' : 'Total'}: ${formatMoney(eur(order.totalCents), locale)}`,
-    ...order.vat.map(line => `${dutch ? 'waarvan btw' : 'including VAT'} ${formatVatRate(line.rate, locale)}: ${formatMoney(eur(line.vatCents), locale)}`),
+    words.t('notify.totals.shipping', { amount: order.shippingCents ? formatMoney(eur(order.shippingCents), locale) : words.t('cart.free') }),
+    words.t('notify.totals.total', { amount: formatMoney(eur(order.totalCents), locale) }),
+    ...order.vat.map(line => words.t('notify.totals.vat', { rate: formatVatRate(line.rate, locale), amount: formatMoney(eur(line.vatCents), locale) })),
     // Decision 0018: a business abroad pays without VAT; the bookkeeping needs the number and the reason.
-    ...(order.reverseCharge
-      ? [dutch
-          ? `Btw verlegd (artikel 196 Btw-richtlijn): ${order.company ?? ''}, btw-nummer ${order.vatNumber ?? ''}`
-          : `VAT reverse-charged (Article 196 VAT Directive): ${order.company ?? ''}, VAT number ${order.vatNumber ?? ''}`]
-      : []),
+    ...(order.reverseCharge ? [words.t('notify.totals.reverseCharge', { company: order.company ?? '', vatNumber: order.vatNumber ?? '' })] : []),
     // An export outside the EU is at 0% (article 146 VAT Directive).
-    ...(!isEuCountry(order.vatCountry) ? [dutch ? 'Export buiten de EU: 0% btw (artikel 146 Btw-richtlijn)' : 'Export outside the EU: 0% VAT (Article 146 VAT Directive)'] : []),
-    ...(!order.reverseCharge && order.company ? [`${order.company}${order.vatNumber ? `, ${dutch ? 'btw-nummer' : 'VAT number'} ${order.vatNumber}` : ''}`] : [])
+    ...(!isEuCountry(order.vatCountry) ? [words.t('notify.totals.export')] : []),
+    ...(!order.reverseCharge && order.company ? [order.vatNumber ? words.t('notify.totals.companyVat', { company: order.company, vatNumber: order.vatNumber }) : order.company] : [])
   ]
 }
 
 /** The customer's confirmation of a paid order (an email an admin may edit), with its invoice when there is one. Throws when it cannot be sent (the job tries again). */
 export async function notifyPaid(ctx: ServiceContext, order: Order, orderLocale: string | null, invoice: IssuedInvoice | null): Promise<void> {
-  const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
-  const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
-  const locale = dutch ? 'nl-NL' : 'en-GB'
+  const [site, settings, words] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx), messages(ctx, orderLocale)])
+  const locale = formattingLocale(orderLocale ?? site.languages.default)
   const lines = order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(eur(line.totalCents), locale)}`)
-  const totals = totalsText(order, dutch, locale)
+  const totals = totalsText(order, words, locale)
   // The wording is the admin's to edit (the Messages screen, `commerce.order-confirmation`); the numbers are filled in as text.
-  const { subject, text } = await composePluginEmail(ctx, 'order-confirmation', dutch ? 'nl' : 'en', {
+  const { subject, text } = await composePluginEmail(ctx, 'order-confirmation', orderLocale ?? site.languages.default, {
     name: order.name,
     siteName: site.siteName,
     orderNumber: order.number,
     lines: lines.join('\n'),
     totals: totals.join('\n'),
-    invoice: invoice ? (dutch ? `Je factuur ${invoice.row.number} zit in de bijlage.` : `Your invoice ${invoice.row.number} is attached.`) : ''
+    invoice: invoice ? words.t('notify.invoiceNote', { number: invoice.row.number }) : ''
   })
   await sendEmail(ctx, {
     to: [order.email],
     subject,
     text,
     ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {}),
-    ...(invoice ? { attachments: [invoiceAttachment(invoice, dutch)] } : {})
+    ...(invoice ? { attachments: [invoiceAttachment(invoice, words)] } : {})
   })
 }
 
@@ -64,43 +59,37 @@ export async function notifyPaid(ctx: ServiceContext, order: Order, orderLocale:
  */
 export async function notifyPaidShop(ctx: ServiceContext, order: Order, paidAfterCancel: boolean): Promise<void> {
   const settings = await shopSettings(ctx)
-  await sendEmailInLanguages(ctx, settings.notify, (language) => {
-    const nl = language === 'nl'
-    const shopLocale = nl ? 'nl-NL' : 'en-GB'
+  for (const { language, to } of await languageGroups(ctx.db, settings.notify)) {
+    const [words, shopLocale] = await Promise.all([messages(ctx, language), pageLocale(ctx, language)])
     const shopLines = order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(eur(line.totalCents), shopLocale)}`)
-    const shopTotals = totalsText(order, nl, shopLocale)
-    return {
-      subject: `${nl ? 'Nieuwe bestelling' : 'New order'} ${order.number}: ${formatMoney(eur(order.totalCents), shopLocale)}`,
+    const shopTotals = totalsText(order, words, shopLocale)
+    const who = { name: order.name, email: order.email, number: order.number }
+    await sendEmail(ctx, {
+      to,
+      subject: words.t('notify.shop.subject', { number: order.number, total: formatMoney(eur(order.totalCents), shopLocale) }),
       text: [
-        nl
-          ? `${order.name} <${order.email}> heeft bestelling ${order.number} betaald${order.oversold ? ' — OVERVERKOCHT: controleer de voorraad voor je verzendt' : ''}.`
-          : `${order.name} <${order.email}> paid order ${order.number}${order.oversold ? ' — OVERSOLD: check the stock before shipping' : ''}.`,
-        ...(paidAfterCancel
-          ? ['', nl
-              ? 'BETAALD NA ANNULERING: de klant betaalde op de pagina van Mollie nadat de bestelling was geannuleerd. Verzend hem, of betaal terug onder Bestellingen.'
-              : 'PAID AFTER IT WAS CANCELLED: the customer paid on Mollie\'s page after the order was cancelled. Ship it, or refund it under Orders.']
-          : []),
-        '', ...shopLines, '', ...shopTotals, '', nl ? 'Je vindt hem onder Bestellingen in je SHADE-beheer.' : 'It is under Orders in your SHADE admin.'].join('\n'),
+        words.t(order.oversold ? 'notify.shop.paidOversold' : 'notify.shop.paid', who),
+        ...(paidAfterCancel ? ['', words.t('notify.shop.afterCancel')] : []),
+        '', ...shopLines, '', ...shopTotals, '', words.t('notify.shop.where')].join('\n'),
       replyTo: order.email
-    }
-  })
+    })
+  }
 }
 
 /** The customer's email with the credit invoice of a refund. Throws when it cannot be sent: the refund itself went through. */
 export async function notifyRefunded(ctx: ServiceContext, order: Order, orderLocale: string | null, credit: IssuedInvoice): Promise<void> {
-  const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
-  const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
-  const amount = formatMoney(eur(-credit.row.totalCents), dutch ? 'nl-NL' : 'en-GB')
+  const [site, settings, words] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx), messages(ctx, orderLocale)])
+  const amount = formatMoney(eur(-credit.row.totalCents), formattingLocale(orderLocale ?? site.languages.default))
   await sendEmail(ctx, {
     to: [order.email],
-    subject: dutch ? `Terugbetaling van bestelling ${order.number} bij ${site.siteName}` : `Refund of order ${order.number} at ${site.siteName}`,
+    subject: words.t('notify.refund.subject', { number: order.number, siteName: site.siteName }),
     text: [
-      dutch ? `Beste ${order.name},` : `Dear ${order.name},`, '',
-      dutch ? `We betalen ${amount} terug van bestelling ${order.number}, op de rekening waarmee je betaalde.` : `We are refunding ${amount} of order ${order.number}, to the account you paid with.`, '',
-      dutch ? `De creditfactuur ${credit.row.number} zit in de bijlage.` : `The credit invoice ${credit.row.number} is attached.`
+      words.t('notify.greeting', { name: order.name }), '',
+      words.t('notify.refund.body', { amount, number: order.number }), '',
+      words.t('notify.refund.attached', { number: credit.row.number })
     ].join('\n'),
     ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {}),
-    attachments: [invoiceAttachment(credit, dutch)]
+    attachments: [invoiceAttachment(credit, words)]
   })
 }
 
@@ -109,17 +98,16 @@ export async function notifyRefunded(ctx: ServiceContext, order: Order, orderLoc
  * number and a known carrier's tracking page (SH3). Plain text, so nothing in it is markup. Throws when it cannot be sent.
  */
 export async function notifyShipped(ctx: ServiceContext, order: Order, orderLocale: string | null): Promise<void> {
-  const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
+  const [site, settings, words] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx), messages(ctx, orderLocale)])
   const tracking = trackingOf(order)
-  const dutch = (orderLocale ?? site.languages.default).startsWith('nl')
-  const locale = dutch ? 'nl-NL' : 'en-GB'
+  const locale = formattingLocale(orderLocale ?? site.languages.default)
   await sendEmail(ctx, {
     to: [order.email],
-    subject: dutch ? `Je bestelling ${order.number} is onderweg` : `Your order ${order.number} is on its way`,
+    subject: words.t('notify.shipped.subject', { number: order.number }),
     text: [
-      dutch ? `Beste ${order.name},` : `Dear ${order.name},`,
+      words.t('notify.greeting', { name: order.name }),
       '',
-      dutch ? `We hebben je bestelling ${order.number} verzonden naar:` : `We have shipped your order ${order.number} to:`,
+      words.t('notify.shipped.body', { number: order.number }),
       '',
       order.shippingAddress.line1,
       ...(order.shippingAddress.line2 ? [order.shippingAddress.line2] : []),
@@ -127,14 +115,14 @@ export async function notifyShipped(ctx: ServiceContext, order: Order, orderLoca
       '',
       ...(tracking
         ? [
-            dutch ? `Verzonden met ${tracking.carrier}, trackingnummer ${tracking.number}.` : `Sent with ${tracking.carrier}, tracking number ${tracking.number}.`,
-            ...(tracking.url ? [dutch ? `Volg je pakket: ${tracking.url}` : `Track your parcel: ${tracking.url}`] : []),
+            words.t('notify.shipped.carrier', { carrier: tracking.carrier, number: tracking.number }),
+            ...(tracking.url ? [words.t('notify.shipped.track', { url: tracking.url })] : []),
             ''
           ]
         : []),
       ...order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(eur(line.totalCents), locale)}`),
       '',
-      dutch ? `Groet, ${site.siteName}` : `Kind regards, ${site.siteName}`
+      words.t('notify.regards', { siteName: site.siteName })
     ].join('\n'),
     ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
   })

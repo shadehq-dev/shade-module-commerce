@@ -22,7 +22,7 @@ import {
   setPluginSettings,
   grantCapability
 } from '@shadestack/plugin-sdk/testing'
-import { findOrAddContact, SYSTEM_ACTOR_ID, withDb, type PaymentStatus } from '@shadestack/plugin-sdk/server'
+import { findOrAddContact, SYSTEM_ACTOR_ID, visitorKey, withDb, type PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
   createVault,
   setPluginSwitch,
@@ -685,9 +685,10 @@ describe('commerce', () => {
     await expect(place('ANN@example.org', '203.0.113.3')).rejects.toMatchObject({ code: 'CONFLICT', key: 'commerce.errors.tooManyUnpaid' })
     // A retry of an order placed before still answers with that order.
     expect((await place('ann@example.org', '203.0.113.1', 'cap-first')).orderId).toBe(first.orderId)
-    // Only a keyed hash of the IP is kept.
+    // Only the IP's key for this cap is kept: not the address, nor a key another purpose would share.
     const [row] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, first.orderId))
-    expect(row!.ipHash).toEqual(expect.any(String))
+    expect(row!.ipHash).toBe(visitorKey(ctx(), 'commerce.unpaid', '203.0.113.1'))
+    expect(row!.ipHash).not.toBe(ctx().vault!.hash('203.0.113.1'))
     expect(row!.ipHash).not.toContain('203.0.113.1')
 
     // Per IP, whatever the addresses.
@@ -745,8 +746,10 @@ describe('commerce', () => {
   it('asks for the shop\'s own terms text in the page\'s language, and keeps only a text it set (security review S9)', async () => {
     const terms = (termsTexts?: { language: string, text: string }[]) => setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true, ...(termsTexts ? { termsTexts } : {}) })
     const place = (text: string, key: string) => checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: `${key}@example.org`, name: 'Ann', shippingAddress: address, locale: 'nl', terms: text }, { idempotencyKey: key })
+    const site = (others: { code: string, visible: boolean }[]) => test.db.update(tables.settings).set({ values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others }, defaultSeo: { titleTemplate: '%s' } } as never })
     try {
-      // The defaults, in Dutch and English.
+      // The defaults: the plugin's own text in each of the site's languages.
+      await site([{ code: 'en', visible: true }])
       await terms()
       expect((await viewCart(ctx(null), { locale: 'nl' })).termsText).toBe('Ik ga akkoord met de algemene voorwaarden.')
       expect((await viewCart(ctx(null), { locale: 'en' })).termsText).toBe('I agree to the terms and conditions.')
@@ -761,6 +764,7 @@ describe('commerce', () => {
       const [row] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, placed.orderId))
       expect(row!.terms).toMatchObject({ text: 'I know the terms of Voorbeeld.' })
     } finally {
+      await site([])
       await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
   })

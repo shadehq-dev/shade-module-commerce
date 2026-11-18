@@ -32,6 +32,7 @@ import {
   unauthorized,
   validation,
   vatRatesAt,
+  visitorKey,
   withDb,
   type DbOrTx,
   type Paginated,
@@ -47,12 +48,11 @@ import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
 import { assertTransition, canMove, ORDER_LIFECYCLE } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
-import { languageOf } from '../shared/format.ts'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
 import { totalVat } from './vat.ts'
 import { queueOrderEmail } from './order-emails.ts'
-import { shopSettings } from './settings.ts'
+import { pageLocale, shopSettings, termsTextsOf } from './settings.ts'
 import { publishedVariants, releaseReservations } from './stock.ts'
 import { chargeOrder, goodsGross, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
 import { isEuCountry } from '../shared/countries.ts'
@@ -221,7 +221,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   // The shop asks for the terms to be accepted (decision 11): the cart sends the text the customer ticked, which must
   // be the shop's own in one of its languages (security review S9), and that text is what is kept.
   // One of the shop's own texts (SHADE's `acceptedText`, decision 0055 point 7.11): only that is accepted, and kept as proof.
-  const offered = acceptedText(settings.termsTexts, parsed.terms)
+  const offered = acceptedText(await termsTextsOf(ctx, settings), parsed.terms)
   const terms = settings.requireTerms ? offered : parsed.terms
   if (settings.requireTerms && !terms) throw validation('Invalid input', [{ path: 'terms', message: 'Accept the terms to order' }])
   const quantities = new Map<string, number>()
@@ -259,7 +259,8 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   )
   const { subtotalCents, shippingCents, vat } = charged
   const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)
-  const ipHash = meta.ip && ctx.vault ? ctx.vault.hash(meta.ip) : null
+  // The address's key for this cap alone (SHADE's visitor keys): it matches no other plugin's or purpose's key.
+  const ipHash = visitorKey(ctx, 'commerce.unpaid', meta.ip)
 
   const order = await inTransaction(ctx, async (inTx) => {
     const tx = inTx.db
@@ -395,7 +396,7 @@ const MY_ORDERS = 50
  */
 export async function myOrders(ctx: ServiceContext, user: PluginUser | undefined, raw: unknown): Promise<{ orders: { id: string, number: string, placed: string, status: OrderStatus, total: string }[] }> {
   if (!user?.email) throw unauthorized('Sign in first')
-  const language = languageOf(parseInput(MyOrdersQuery, raw).locale)
+  const language = await pageLocale(ctx, parseInput(MyOrdersQuery, raw).locale)
   const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, status: commerceOrders.status, totalCents: commerceOrders.totalCents, createdAt: commerceOrders.createdAt })
     .from(commerceOrders).where(ownedByContact(commerceOrders.contactId, user))
     .orderBy(desc(commerceOrders.createdAt)).limit(MY_ORDERS)

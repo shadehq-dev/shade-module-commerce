@@ -1,0 +1,202 @@
+{
+  "starters": {
+    "common": {
+      "headline": "Kop",
+      "intro": "Inleiding"
+    },
+    "grid": {
+      "label": "Productenraster",
+      "description": "De producten van de winkel als kaarten met afbeelding, titel en prijs, elk met een link naar de eigen pagina.",
+      "imageAlt": "",
+      "gap": " ",
+      "propProducts": "Welke producten, en hoeveel",
+      "propEmpty": "Tekst als er geen producten zijn",
+      "variantCards": "Kaarten",
+      "variantPlain": "Eenvoudig",
+      "defaultHeadline": "Winkel",
+      "defaultIntro": "",
+      "defaultEmpty": "Er zijn nog geen producten."
+    },
+    "addToCart": {
+      "label": "In winkelwagen",
+      "description": "Op de pagina van een product: de varianten en prijzen, een aantal en een knop die het in de winkelwagen doet. Koppel het product aan de slug van het product.",
+      "notForSale": "Dit product is niet te koop.",
+      "choose": "Kies",
+      "soldOut": " (uitverkocht)",
+      "quantity": "Aantal",
+      "sending": "Bezig met toevoegen…",
+      "gap": " ",
+      "toCart": "Naar de winkelwagen",
+      "refused": "Dit kon niet worden toegevoegd. Is het uitverkocht?",
+      "busy": "Te veel tegelijk. Probeer het over een minuut opnieuw.",
+      "failed": "Toevoegen is niet gelukt. Probeer het later opnieuw.",
+      "propProduct": "Product (de slug)",
+      "propButton": "Tekst op de knop",
+      "propAdded": "Tekst na toevoegen",
+      "propCartPage": "Winkelwagenpagina",
+      "defaultButton": "In winkelwagen",
+      "defaultAdded": "Toegevoegd."
+    },
+    "cart": {
+      "label": "Winkelwagen en afrekenen",
+      "description": "Wat er in de winkelwagen van de bezoeker zit tegen de prijzen van vandaag, met verzending en btw, de bezorggegevens en door naar betalen.",
+      "offline": "De winkelwagen kon niet worden geladen. Probeer het later opnieuw.",
+      "caption": "Je winkelwagen",
+      "headProduct": "Product",
+      "headQuantity": "Aantal",
+      "headAmount": "Bedrag",
+      "headRemove": "Weghalen",
+      "quantityAria": "Aantal",
+      "removeSign": "×",
+      "removeAria": "Weghalen",
+      "subtotal": "Subtotaal",
+      "shipping": "Verzending",
+      "total": "Totaal",
+      "vatOf": "Waarvan btw ",
+      "reverseCharge": "Btw verlegd",
+      "changeRefused": "Dat kon niet worden aangepast. Is het uitverkocht?",
+      "changeFailed": "Dat is niet gelukt. Probeer het later opnieuw.",
+      "details": "Bezorggegevens",
+      "name": "Naam",
+      "email": "E-mail",
+      "line1": "Straat en huisnummer",
+      "line2": "Adresregel 2",
+      "postal": "Postcode",
+      "city": "Plaats",
+      "country": "Land",
+      "business": "Ik bestel voor een bedrijf",
+      "company": "Bedrijfsnaam",
+      "vatNumber": "Btw-nummer",
+      "website": "Website",
+      "sending": "Bezig met je bestelling…",
+      "done": "Door naar betalen…",
+      "refused": "Je bestelling kon niet worden geplaatst. Controleer je gegevens; is er iets uitverkocht? Of heb je bestellingen die nog op betaling wachten? Betaal die eerst.",
+      "busy": "Te veel tegelijk. Probeer het over een minuut opnieuw.",
+      "failed": "Bestellen is niet gelukt. Probeer het later opnieuw.",
+      "propEmpty": "Tekst voor een lege winkelwagen",
+      "propCheckout": "Tekst op de knop",
+      "defaultHeadline": "Je winkelwagen",
+      "defaultIntro": "",
+      "defaultEmpty": "Je winkelwagen is leeg.",
+      "defaultCheckout": "Afrekenen"
+    },
+    "orderStatus": {
+      "label": "Status van de bestelling",
+      "description": "Waar klanten terugkomen na het betalen: of hun bestelling betaald is, te zien zodra de betaling binnenkomt.",
+      "none": "We vinden je bestelling niet in deze browser. De bevestiging staat in je e-mail.",
+      "numberLabel": " Bestelnummer: ",
+      "sentWith": " Verzonden met ",
+      "trackingNumber": ", trackingnummer ",
+      "propPaid": "Als het betaald is",
+      "propPending": "Zolang de betaling bezig is",
+      "propFailed": "Als de betaling niet gelukt is",
+      "defaultHeadline": "Je bestelling",
+      "defaultIntro": "",
+      "defaultPaid": "Bedankt, je bestelling is betaald.",
+      "defaultPending": "Je betaling wordt verwerkt…",
+      "defaultFailed": "De betaling is niet gelukt. Je winkelwagen wordt niet meer bewaard; bestel opnieuw."
+    },
+    "myOrders": {
+      "status": {
+        "pending": "Wacht op betaling",
+        "paid": "Betaald",
+        "fulfilled": "Verzonden",
+        "refunded": "Terugbetaald",
+        "unpaid": "Niet betaald"
+      },
+      "label": "Mijn bestellingen",
+      "description": "Een aangemelde bezoeker ziet de eigen bestellingen met hun status en totaal, voor de accountpagina. Anderen wordt gevraagd zich aan te melden.",
+      "loading": "Laden…",
+      "signInPrompt": "Meld je aan om je bestellingen te zien. ",
+      "signInLink": "Aanmelden",
+      "offline": "Je bestellingen konden niet worden geladen. Probeer het later opnieuw.",
+      "empty": "Je hebt nog geen bestellingen.",
+      "propSignIn": "Aanmeldpagina",
+      "defaultHeadline": "Mijn bestellingen",
+      "defaultIntro": ""
+    }
+  },
+  "cart": {
+    "free": "gratis",
+    "terms": "Ik ga akkoord met de algemene voorwaarden."
+  },
+  "products": {
+    "from": "vanaf {price}"
+  },
+  "invoice": {
+    "shipping": "Verzending",
+    "refundTitle": "Terugbetaling, bestelling {order}",
+    "split": "naar rato",
+    "fileName": "factuur",
+    "creditFileName": "creditfactuur",
+    "titleInvoice": "Factuur",
+    "titleCredit": "Creditfactuur",
+    "chamberOfCommerce": "KvK {number}",
+    "vatNumber": "Btw-nummer {number}",
+    "invoiceNumber": "Factuurnummer",
+    "invoiceDate": "Factuurdatum",
+    "orderNumber": "Bestelnummer",
+    "creditsInvoice": "Credit op factuur",
+    "paidOn": "Betaald op",
+    "to": "Aan",
+    "description": "Omschrijving",
+    "quantity": "Aantal",
+    "price": "Prijs",
+    "vat": "Btw",
+    "amount": "Bedrag",
+    "totalExclVat": "Totaal excl. btw",
+    "vatLine": "Btw {rate} over {amount}",
+    "total": "Totaal",
+    "reverseCharge": "Btw verlegd: de afnemer is de btw verschuldigd (artikel 196 Btw-richtlijn). Btw-nummer afnemer: {vatNumber}.",
+    "export": "Export buiten de EU: 0% btw (artikel 146 Btw-richtlijn), geleverd in {country}.",
+    "refunded": "Het bedrag wordt teruggestort op de rekening waarmee je betaalde.",
+    "paid": "Deze factuur is al betaald. Bedankt voor je bestelling."
+  },
+  "notify": {
+    "totals": {
+      "shipping": "Verzending: {amount}",
+      "total": "Totaal: {amount}",
+      "vat": "waarvan btw {rate}: {amount}",
+      "reverseCharge": "Btw verlegd (artikel 196 Btw-richtlijn): {company}, btw-nummer {vatNumber}",
+      "export": "Export buiten de EU: 0% btw (artikel 146 Btw-richtlijn)",
+      "companyVat": "{company}, btw-nummer {vatNumber}"
+    },
+    "invoiceNote": "Je factuur {number} zit in de bijlage.",
+    "greeting": "Beste {name},",
+    "regards": "Groet, {siteName}",
+    "shop": {
+      "subject": "Nieuwe bestelling {number}: {total}",
+      "paid": "{name} <{email}> heeft bestelling {number} betaald.",
+      "paidOversold": "{name} <{email}> heeft bestelling {number} betaald — OVERVERKOCHT: controleer de voorraad voor je verzendt.",
+      "afterCancel": "BETAALD NA ANNULERING: de klant betaalde op de pagina van Mollie nadat de bestelling was geannuleerd. Verzend hem, of betaal terug onder Bestellingen.",
+      "where": "Je vindt hem onder Bestellingen in je SHADE-beheer."
+    },
+    "refund": {
+      "subject": "Terugbetaling van bestelling {number} bij {siteName}",
+      "body": "We betalen {amount} terug van bestelling {number}, op de rekening waarmee je betaalde.",
+      "attached": "De creditfactuur {number} zit in de bijlage."
+    },
+    "shipped": {
+      "subject": "Je bestelling {number} is onderweg",
+      "body": "We hebben je bestelling {number} verzonden naar:",
+      "carrier": "Verzonden met {carrier}, trackingnummer {number}.",
+      "track": "Volg je pakket: {url}"
+    }
+  },
+  "emails": {
+    "order-confirmation": {
+      "title": "Orderbevestiging",
+      "description": "Naar de klant als de bestelling betaald is, met de factuur als bijlage.",
+      "subject": "Je bestelling {orderNumber} bij {siteName}",
+      "body": "Beste {name},\n\nBedankt voor je bestelling. We hebben je betaling ontvangen.\n\n{lines}\n\n{totals}\n\n{invoice}",
+      "samples": {
+        "name": "Ann de Vries",
+        "siteName": "Voorbeeld",
+        "orderNumber": "2026-0042",
+        "lines": "2 × Linen cushion  € 49,00\n1 × Candle  € 12,50",
+        "totals": "Verzending: gratis\nTotaal: € 61,50\nwaarvan btw 21%: € 10,67",
+        "invoice": "Je factuur 2026-0042 zit in de bijlage."
+      }
+    }
+  }
+}

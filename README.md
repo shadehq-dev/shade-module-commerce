@@ -52,6 +52,9 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Collections' tables: `server/collections.generated.sql.ts` (`pnpm collections`), created by its own migration
   (`0000_commerce.sql`, with its other tables, one baseline since 17 November 2026; a published product or category
   always has its published version, SHADE's `publishedVersionCheck`); its code queries them from there.
+- Visitor texts (the starters' words, the cart's, the invoice's and the emails' wording): `locales/en.json` and `locales/nl.json`, read through
+  the SDK's `messages` and `textsIn` (`starters.…`, `cart.…`, `products.…`, `invoice.…`, `notify.…`); a third language is one more
+  `locales/<language>.json`, no code (`test/flows/third-language.test.ts`; keys checked in `test/shared/locales.test.ts`).
 - Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/plugin.test.ts`
   (`checkPluginTexts`).
 - Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
@@ -64,7 +67,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   *Stock clerk* (`stock.manage`). `refundOrder` checks `commerce.orders.refund`; the Orders page shows the refund with
   it only.
 - Shared: `shared/countries.ts` (`EU_COUNTRIES`, the 27 VAT knows; `SHIPPING_COUNTRY_CHOICES`, those and the export
-  countries a shop may ship to; `DEFAULT_SHIPPING_COUNTRIES`), `shared/money.ts` (`eur`: cents as a money amount, `Money`, in euro; written with the SDK's `formatMoney`), `shared/format.ts` (`formatVatRate`, `languageOf`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
+  countries a shop may ship to; `DEFAULT_SHIPPING_COUNTRIES`), `shared/money.ts` (`eur`: cents as a money amount, `Money`, in euro; written with the SDK's `formatMoney`), `shared/format.ts` (`formatVatRate`; the locale a page writes money in is the SDK's `formattingLocale`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
 - Services: `server/service.ts` — `checkout`, `orderStatus` (public); `myOrders` (a signed-in visitor's own: the
   orders placed with the account's verified address, as a guest too, the newest 50); `onPaymentStatus`,
   `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments in one query each, SHADE's
@@ -141,8 +144,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Unpaid orders (security review S2): `checkout` refuses a fourth pending order whose hold still runs for one email
   address (trimmed, small letters) or one IP (`MAX_UNPAID_ORDERS`, `assertFewUnpaid`), under the plugin's locks
   (`lockKey`, `unpaid:email:…` and `unpaid:ip:…`, taken in order before the stock rows) so two checkouts at once
-  take turns. `commerce_orders.ip_hash` keeps the keyed hash of the IP (the vault's
-  `hash`), never the IP, only while the order is pending: every status write that ends it (paid, failed, expired,
+  take turns. `commerce_orders.ip_hash` keeps the IP's key for this cap alone (SHADE's
+  `visitorKey`, purpose `commerce.unpaid`), never the IP, only while the order is pending: every status write that ends it (paid, failed, expired,
   cancelled) sets it to null in the same statement. It is in the person's data. The hold (`reservationMinutes`) is 10 minutes by default.
 - Admin: `admin/OrdersPage.vue` (built from SHADE's admin patterns `ListDetail`, `StatusBadge`, `KeyValue` and `Timeline`;
   an order's history from `admin/order-history.ts`), `admin/locales/{en,nl}.json`.

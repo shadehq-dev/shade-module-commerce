@@ -1,6 +1,7 @@
-import { actAsPlugin, itemPathsOf, listPublicEntries, type DataSource } from '@shadestack/plugin-sdk/server'
+import { actAsPlugin, itemPathsOf, listPublicEntries, messages, type DataSource } from '@shadestack/plugin-sdk/server'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
+import { pageLocale } from './settings.ts'
 
 /*
  * The products as a data source (decision 0005): what the product grid shows. A product's price lives in its
@@ -68,9 +69,8 @@ export const productsSource: DataSource = {
       if (!byPrice || entries.length >= result.total || !result.items.length) break
     }
     const pathOf = await itemPathsOf(ctx.db, 'commerce-products', locale)
-    // Prices in the page's language (Dutch for Dutch, English otherwise for the word "from"); euros (decision 0018).
-    const dutch = !locale || locale.startsWith('nl')
-    const language = dutch ? 'nl-NL' : locale === 'en' ? 'en-GB' : locale
+    // Prices in the page's language, and its word "from" (the plugin's `products.from`); euros (decision 0018).
+    const [language, words] = await Promise.all([pageLocale(ctx, locale), messages(ctx, locale)])
     const items = entries.map((entry) => {
       const data = entry.data as Product
       const prices = (data.variants ?? []).flatMap(variant => typeof variant.priceCents === 'number' ? [variant.priceCents] : [])
@@ -78,7 +78,7 @@ export const productsSource: DataSource = {
       // The "was" price of the cheapest variant, when it is higher than what it costs now.
       const cheapest = (data.variants ?? []).find(variant => variant.priceCents === lowest)
       const compareAt = lowest !== null && typeof cheapest?.compareAtCents === 'number' && cheapest.compareAtCents > lowest ? formatMoney(eur(cheapest.compareAtCents), language) : ''
-      const from = new Set(prices).size > 1 ? (dutch ? 'vanaf ' : 'from ') : ''
+      const manyPrices = new Set(prices).size > 1
       const single = data.variants?.length === 1 ? data.variants[0]!.sku ?? '' : ''
       return {
         lowest,
@@ -87,7 +87,7 @@ export const productsSource: DataSource = {
           data: {
             title: data.title ?? '',
             image: data.images?.find(image => image.image)?.image ?? null,
-            price: lowest === null ? '' : `${from}${formatMoney(eur(lowest), language)}`,
+            price: lowest === null ? '' : manyPrices ? words.t('products.from', { price: formatMoney(eur(lowest), language) }) : formatMoney(eur(lowest), language),
             compareAt,
             sku: single,
             description: data.description ?? null

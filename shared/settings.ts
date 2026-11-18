@@ -1,12 +1,6 @@
 import type { FieldDescriptor, InferSettings } from '@shadestack/plugin-sdk/shared'
 import { DEFAULT_SHIPPING_COUNTRIES, SHIPPING_COUNTRY_CHOICES } from './countries.ts'
 
-/** The terms text per language until the shop sets its own (*Terms text*), and when it removes them all. */
-export const DEFAULT_TERMS_TEXTS = [
-  { language: 'nl', text: 'Ik ga akkoord met de algemene voorwaarden.' },
-  { language: 'en', text: 'I agree to the terms and conditions.' }
-]
-
 /**
  * The shop's settings (the Plugins page's form), in one constant: the manifest shows them, and the server reads them
  * typed (`ShopSettingValues`), each with its default, through SHADE's `getPluginSettings`. Amounts are money fields
@@ -69,7 +63,8 @@ export const SETTINGS_FIELDS = [
       { kind: 'text', name: 'language', label: 'commerce.settings.termsLanguage', required: true, maxLength: 10 },
       { kind: 'text', name: 'text', label: 'commerce.settings.termsText', required: true, maxLength: 300 }
     ],
-    defaultValue: DEFAULT_TERMS_TEXTS
+    // No default: until the shop sets its own, the plugin's `cart.terms` text goes in each of the site's languages.
+    defaultValue: []
   },
   // Who sells, on the invoices (a Dutch invoice names the seller's address, KvK and VAT numbers): the name and address
   // are the business's main location in Settings, Locations (SHADE decision 0055 point 7.3); the numbers are these.

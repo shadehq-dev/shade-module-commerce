@@ -1,4 +1,4 @@
-import { assertCan, attachmentContent, fiscalRecordFile, issueFiscalRecord, mainLocation, normalizeUuid, notFound, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { assertCan, attachmentContent, fiscalRecordFile, issueFiscalRecord, mainLocation, messages, normalizeUuid, notFound, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type Messages, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf.ts'
@@ -6,7 +6,7 @@ import { scaleMoney } from '@shadestack/plugin-sdk/shared'
 import { totalVat, type VatLine } from './vat.ts'
 import { isEuCountry } from '../shared/countries.ts'
 import { formatVatRate } from '../shared/format.ts'
-import { formatAddress, formatMoney } from '@shadestack/plugin-sdk/shared'
+import { formatAddress, formatMoney, formattingLocale } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
 
 /*
@@ -56,14 +56,15 @@ export async function issueInvoice(ctx: ServiceContext, tx: DbOrTx, order: Order
   const [existing] = await tx.select({ id: commerceInvoices.id }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, order.id), eq(commerceInvoices.kind, 'invoice')))
   if (existing) return null
   const lines = await tx.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, order.id)).orderBy(asc(commerceOrderLines.position))
-  const dutch = await isDutch(tx, order)
+  // On the transaction: the payment's may hold the only connection.
+  const words = await messages(withDb(ctx, tx), order.locale)
   const rows: TableRow[] = [
     // A line's rate is the rate charged (the delivery country's with One-Stop-Shop, 0 for a reverse-charge sale).
     ...lines.map(line => ({ title: line.title, quantity: line.quantity, unitCents: line.unitCents, rate: line.vatRate, totalCents: line.totalCents })),
     // Shipping follows the goods: their one rate, or split in proportion over theirs (shown per rate below).
-    ...(order.shippingCents ? [{ title: dutch ? 'Verzending' : 'Shipping', quantity: 1, unitCents: order.shippingCents, rate: order.reverseCharge ? 0 : order.vat.length === 1 ? order.vat[0]!.rate : null, totalCents: order.shippingCents }] : [])
+    ...(order.shippingCents ? [{ title: words.t('invoice.shipping'), quantity: 1, unitCents: order.shippingCents, rate: order.reverseCharge ? 0 : order.vat.length === 1 ? order.vat[0]!.rate : null, totalCents: order.shippingCents }] : [])
   ]
-  const record = await issueRecord(ctx, tx, order, 'invoice', now, number => renderInvoice(tx, { kind: 'invoice', number, date: now, order, seller, dutch, rows, vat: order.vat, totalCents: order.totalCents }))
+  const record = await issueRecord(ctx, tx, order, 'invoice', now, number => renderInvoice(tx, { kind: 'invoice', number, date: now, order, seller, words, rows, vat: order.vat, totalCents: order.totalCents }))
   return keep(tx, { number: record.number, kind: 'invoice', orderId: order.id, credits: null, totalCents: order.totalCents, vatCents: order.vatCents, fiscalRecordId: record.id, createdAt: now }, record.body)
 }
 
@@ -75,12 +76,13 @@ export async function issueCredit(ctx: ServiceContext, tx: DbOrTx, order: OrderR
   // Only a paid order is refunded, and it got its invoice when it was paid.
   const [original] = await tx.select({ number: commerceInvoices.number }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, order.id), eq(commerceInvoices.kind, 'invoice')))
   if (!original) throw new Error(`Order ${order.number} is refunded but has no invoice`)
-  const dutch = await isDutch(tx, order)
+  const words = await messages(withDb(ctx, tx), order.locale)
+  const locale = await localeOf(tx, order)
   const vat = shareOf(order.vat, amountCents, order.totalCents).map(line => ({ rate: line.rate, grossCents: -line.grossCents, vatCents: -line.vatCents }))
   const vatCents = totalVat(vat)
-  const title = dutch ? `Terugbetaling, bestelling ${order.number}` : `Refund, order ${order.number}`
-  const rows: TableRow[] = vat.map(line => ({ title: vat.length > 1 ? `${title} (${formatRate(line.rate, dutch)})` : title, quantity: 1, unitCents: line.grossCents, rate: order.reverseCharge ? 0 : line.rate, totalCents: line.grossCents }))
-  const record = await issueRecord(ctx, tx, order, 'credit', now, number => renderInvoice(tx, { kind: 'credit', number, date: now, order, seller, dutch, rows, vat, totalCents: -amountCents, credits: original.number }))
+  const title = words.t('invoice.refundTitle', { order: order.number })
+  const rows: TableRow[] = vat.map(line => ({ title: vat.length > 1 ? `${title} (${formatRate(line.rate, words, locale)})` : title, quantity: 1, unitCents: line.grossCents, rate: order.reverseCharge ? 0 : line.rate, totalCents: line.grossCents }))
+  const record = await issueRecord(ctx, tx, order, 'credit', now, number => renderInvoice(tx, { kind: 'credit', number, date: now, order, seller, words, rows, vat, totalCents: -amountCents, credits: original.number }))
   return keep(tx, { number: record.number, kind: 'credit', orderId: order.id, credits: original.number, totalCents: -amountCents, vatCents, fiscalRecordId: record.id, createdAt: now }, record.body)
 }
 
@@ -100,8 +102,8 @@ export function shareOf(vat: readonly VatLine[], amountCents: number, totalCents
 }
 
 /** The order's invoice as an email attachment (`factuur-2026-0001.pdf`). */
-export function invoiceAttachment(issued: IssuedInvoice, dutch: boolean): EmailAttachment {
-  const name = issued.row.kind === 'credit' ? (dutch ? 'creditfactuur' : 'credit-invoice') : (dutch ? 'factuur' : 'invoice')
+export function invoiceAttachment(issued: IssuedInvoice, words: Messages): EmailAttachment {
+  const name = words.t(issued.row.kind === 'credit' ? 'invoice.creditFileName' : 'invoice.fileName')
   return { filename: `${name}-${issued.row.number}.pdf`, contentType: 'application/pdf', content: attachmentContent(issued.pdf) }
 }
 
@@ -141,8 +143,9 @@ export async function invoicesOf(db: DbOrTx, orderIds: readonly string[]): Promi
   return byOrder
 }
 
-async function isDutch(db: DbOrTx, order: OrderRow): Promise<boolean> {
-  return (order.locale ?? (await readSiteSettings(db)).languages.default).startsWith('nl')
+/** The locale an order's invoice writes money, dates and addresses in: its language, else the site's default. */
+async function localeOf(db: DbOrTx, order: OrderRow): Promise<string> {
+  return formattingLocale(order.locale ?? (await readSiteSettings(db)).languages.default)
 }
 
 // ─── the PDF ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -162,7 +165,7 @@ interface InvoiceContent {
   date: Date
   order: OrderRow
   seller: Seller
-  dutch: boolean
+  words: Messages
   rows: TableRow[]
   vat: readonly VatLine[]
   totalCents: number
@@ -177,12 +180,13 @@ const RIGHT = PAGE_WIDTH - 50
 /** Where a page's text may go down to before the next page. */
 const BOTTOM = 780
 
-const formatRate = (rate: number | null, dutch: boolean) => (rate === null ? (dutch ? 'naar rato' : 'split') : formatVatRate(rate, dutch ? 'nl-NL' : 'en-GB'))
+const formatRate = (rate: number | null, words: Messages, locale: string) => (rate === null ? words.t('invoice.split') : formatVatRate(rate, locale))
 
 async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8Array> {
-  const { dutch, order, seller } = content
+  const { words, order, seller } = content
   const site = await readSiteSettings(db)
-  const locale = dutch ? 'nl-NL' : 'en-GB'
+  const locale = formattingLocale(order.locale ?? site.languages.default)
+  const rate = (value: number | null) => formatRate(value, words, locale)
   const formatted = (cents: number) => formatMoney(eur(cents), locale)
   const day = (date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: site.timeZone }).format(date)
   // The business's main location: its name, then its address (its country only when it is not the customer's).
@@ -192,22 +196,22 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
     ? [location.name, ...formatAddress(location.address, { locale, country: location.address.country !== address.country })]
     : [site.siteName]
   const credit = content.kind === 'credit'
-  const title = credit ? (dutch ? 'Creditfactuur' : 'Credit invoice') : (dutch ? 'Factuur' : 'Invoice')
+  const title = words.t(credit ? 'invoice.titleCredit' : 'invoice.titleInvoice')
   const doc = new PdfDocument({ title: `${title} ${content.number}`, author: sellerLines[0]!, createdAt: content.date })
 
   // The seller, top left; the invoice's own details, top right.
   let y = 60
   doc.text(LEFT, y, sellerLines[0]!, { font: 'bold', size: 12 })
   for (const line of sellerLines.slice(1)) doc.text(LEFT, y += 14, line, { size: 9, color: GREY })
-  if (seller.kvkNumber) doc.text(LEFT, y += 14, `${dutch ? 'KvK' : 'Chamber of Commerce'} ${seller.kvkNumber}`, { size: 9, color: GREY })
-  if (seller.vatNumber) doc.text(LEFT, y += 14, `${dutch ? 'Btw-nummer' : 'VAT number'} ${seller.vatNumber}`, { size: 9, color: GREY })
+  if (seller.kvkNumber) doc.text(LEFT, y += 14, words.t('invoice.chamberOfCommerce', { number: seller.kvkNumber }), { size: 9, color: GREY })
+  if (seller.vatNumber) doc.text(LEFT, y += 14, words.t('invoice.vatNumber', { number: seller.vatNumber }), { size: 9, color: GREY })
   doc.text(RIGHT, 64, title, { font: 'bold', size: 20, align: 'right' })
   const facts: [string, string][] = [
-    [dutch ? 'Factuurnummer' : 'Invoice number', content.number],
-    [dutch ? 'Factuurdatum' : 'Invoice date', day(content.date)],
-    [dutch ? 'Bestelnummer' : 'Order number', order.number],
-    ...(credit && content.credits ? [[dutch ? 'Credit op factuur' : 'Credits invoice', content.credits] as [string, string]] : []),
-    ...(!credit && order.paidAt ? [[dutch ? 'Betaald op' : 'Paid on', day(order.paidAt)] as [string, string]] : [])
+    [words.t('invoice.invoiceNumber'), content.number],
+    [words.t('invoice.invoiceDate'), day(content.date)],
+    [words.t('invoice.orderNumber'), order.number],
+    ...(credit && content.credits ? [[words.t('invoice.creditsInvoice'), content.credits] as [string, string]] : []),
+    ...(!credit && order.paidAt ? [[words.t('invoice.paidOn'), day(order.paidAt)] as [string, string]] : [])
   ]
   let factY = 90
   for (const [label, value] of facts) {
@@ -218,20 +222,20 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
 
   // The customer.
   y = Math.max(y, factY) + 30
-  doc.text(LEFT, y, dutch ? 'Aan' : 'To', { size: 9, color: GREY })
+  doc.text(LEFT, y, words.t('invoice.to'), { size: 9, color: GREY })
   // The customer's address the way its country writes it.
-  const customer = [order.company, order.name, ...formatAddress(address, { locale }), order.vatNumber ? `${dutch ? 'Btw-nummer' : 'VAT number'} ${order.vatNumber}` : null]
+  const customer = [order.company, order.name, ...formatAddress(address, { locale }), order.vatNumber ? words.t('invoice.vatNumber', { number: order.vatNumber }) : null]
   for (const line of customer) if (line) doc.text(LEFT, y += 14, line)
 
   // What was sold: description, quantity, price, VAT rate, amount (prices include VAT, as the shop shows them).
   const columns = { quantity: 330, price: 410, rate: 460, amount: RIGHT }
   const header = () => {
     doc.rect(LEFT - 6, y - 12, RIGHT - LEFT + 12, 18, BAND)
-    doc.text(LEFT, y, dutch ? 'Omschrijving' : 'Description', { font: 'bold', size: 9 })
-    doc.text(columns.quantity, y, dutch ? 'Aantal' : 'Qty', { font: 'bold', size: 9, align: 'right' })
-    doc.text(columns.price, y, dutch ? 'Prijs' : 'Price', { font: 'bold', size: 9, align: 'right' })
-    doc.text(columns.rate, y, dutch ? 'Btw' : 'VAT', { font: 'bold', size: 9, align: 'right' })
-    doc.text(columns.amount, y, dutch ? 'Bedrag' : 'Amount', { font: 'bold', size: 9, align: 'right' })
+    doc.text(LEFT, y, words.t('invoice.description'), { font: 'bold', size: 9 })
+    doc.text(columns.quantity, y, words.t('invoice.quantity'), { font: 'bold', size: 9, align: 'right' })
+    doc.text(columns.price, y, words.t('invoice.price'), { font: 'bold', size: 9, align: 'right' })
+    doc.text(columns.rate, y, words.t('invoice.vat'), { font: 'bold', size: 9, align: 'right' })
+    doc.text(columns.amount, y, words.t('invoice.amount'), { font: 'bold', size: 9, align: 'right' })
     y += 20
   }
   y += 36
@@ -245,7 +249,7 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
     const after = doc.paragraph(LEFT, y, row.title, columns.quantity - LEFT - 40, { size: 9 })
     doc.text(columns.quantity, y, String(row.quantity), { size: 9, align: 'right' })
     doc.text(columns.price, y, formatted(row.unitCents), { size: 9, align: 'right' })
-    doc.text(columns.rate, y, formatRate(row.rate, dutch), { size: 9, align: 'right' })
+    doc.text(columns.rate, y, rate(row.rate), { size: 9, align: 'right' })
     doc.text(columns.amount, y, formatted(row.totalCents), { size: 9, align: 'right' })
     y = after + 4
     doc.line(LEFT - 6, y - 9, RIGHT + 6, y - 9, { color: RULE })
@@ -263,28 +267,22 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
     y += 14
   }
   const vatCents = totalVat(content.vat)
-  total(dutch ? 'Totaal excl. btw' : 'Total excl. VAT', content.totalCents - vatCents)
+  total(words.t('invoice.totalExclVat'), content.totalCents - vatCents)
   if (!order.reverseCharge) {
-    for (const line of content.vat) total(`${dutch ? 'Btw' : 'VAT'} ${formatRate(line.rate, dutch)} ${dutch ? 'over' : 'on'} ${formatted(line.grossCents - line.vatCents)}`, line.vatCents)
+    for (const line of content.vat) total(words.t('invoice.vatLine', { rate: rate(line.rate), amount: formatted(line.grossCents - line.vatCents) }), line.vatCents)
   }
   doc.line(columns.price - 40, y - 8, RIGHT + 6, y - 8)
   y += 4
-  total(dutch ? 'Totaal' : 'Total', content.totalCents, true)
+  total(words.t('invoice.total'), content.totalCents, true)
 
   // A reverse-charge sale names it and both VAT numbers (the customer's is above).
   y += 20
   if (order.reverseCharge) {
-    y = doc.paragraph(LEFT, y, dutch
-      ? `Btw verlegd: de afnemer is de btw verschuldigd (artikel 196 Btw-richtlijn). Btw-nummer afnemer: ${order.vatNumber ?? ''}.`
-      : `VAT reverse charged: the customer owes the VAT (article 196 of the VAT Directive). Customer's VAT number: ${order.vatNumber ?? ''}.`, RIGHT - LEFT, { size: 9 })
+    y = doc.paragraph(LEFT, y, words.t('invoice.reverseCharge', { vatNumber: order.vatNumber ?? '' }), RIGHT - LEFT, { size: 9 })
   }
   if (!isEuCountry(order.vatCountry)) {
-    y = doc.paragraph(LEFT, y, dutch
-      ? `Export buiten de EU: 0% btw (artikel 146 Btw-richtlijn), geleverd in ${order.vatCountry}.`
-      : `Export outside the EU: 0% VAT (article 146 of the VAT Directive), delivered in ${order.vatCountry}.`, RIGHT - LEFT, { size: 9 })
+    y = doc.paragraph(LEFT, y, words.t('invoice.export', { country: order.vatCountry }), RIGHT - LEFT, { size: 9 })
   }
-  doc.paragraph(LEFT, y, credit
-    ? (dutch ? 'Het bedrag wordt teruggestort op de rekening waarmee je betaalde.' : 'The amount is refunded to the account you paid with.')
-    : (dutch ? 'Deze factuur is al betaald. Bedankt voor je bestelling.' : 'This invoice has been paid. Thank you for your order.'), RIGHT - LEFT, { size: 9, color: GREY })
+  doc.paragraph(LEFT, y, words.t(credit ? 'invoice.refunded' : 'invoice.paid'), RIGHT - LEFT, { size: 9, color: GREY })
   return doc.toBytes()
 }

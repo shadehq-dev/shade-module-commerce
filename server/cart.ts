@@ -1,14 +1,14 @@
 import { eq } from 'drizzle-orm'
-import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound, parseInput, readSiteSettings, validation, vatRatesAt, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { actAsPlugin, inTransaction, listPublicEntries, messages, normalizeUuid, notFound, parseInput, readSiteSettings, validation, vatRatesAt, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { CartChangeInput, CartCheckoutInput, CartViewQuery, type CheckoutResult } from '../shared/schema.ts'
 import { chargeOrder, goodsGross, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
 import { shippingFor } from '../shared/shipping.ts'
-import { formatVatRate, languageOf } from '../shared/format.ts'
+import { formatVatRate } from '../shared/format.ts'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
 import { commerceCarts } from './commerce.sql.ts'
 import { checkout } from './service.ts'
-import { shopSettings, textFor } from './settings.ts'
+import { pageLocale, shopSettings, termsTextsOf, textFor } from './settings.ts'
 import { getStockLevels, publishedVariants } from './stock.ts'
 
 /*
@@ -64,7 +64,6 @@ export async function changeCart(ctx: ServiceContext, raw: unknown, add: boolean
   })
 }
 
-/** The page's language as `Intl` writes money and countries: Dutch for Dutch (and by default), English otherwise. */
 /**
  * A cart as a page shows it, in its language: each line (products no longer for sale left out) with its amount, and the
  * totals with shipping and the VAT in them for the delivery country and VAT number given, as checkout will charge
@@ -73,7 +72,7 @@ export async function changeCart(ctx: ServiceContext, raw: unknown, add: boolean
  */
 export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date()) {
   const query = parseInput(CartViewQuery, raw)
-  const language = languageOf(query.locale)
+  const [language, words] = await Promise.all([pageLocale(ctx, query.locale), messages(ctx, query.locale)])
   const settings = await shopSettings(ctx)
   const cart = await readCart(ctx.db, query.cart)
   const variants = await publishedVariants(ctx.db, (cart?.lines ?? []).map(line => line.sku))
@@ -87,7 +86,7 @@ export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date
   const shipping = lines.length ? shippingFor(grossSubtotal, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)) : 0
   const charged = chargeOrder(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatCategory: line.variant.vatCategory })), shipping, { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx, now) })
   const countries = new Intl.DisplayNames([language], { type: 'region' })
-  const free = language.startsWith('nl') ? 'gratis' : 'free'
+  const free = words.t('cart.free')
   return {
     id: cart?.id ?? '',
     count: countOf(lines),
@@ -100,7 +99,7 @@ export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date
     countries: settings.shipsTo.map(code => ({ code, name: countries.of(code) ?? code })),
     businessCustomers: settings.businessCustomers,
     requireTerms: settings.requireTerms,
-    termsText: textFor(settings.termsTexts, query.locale, (await readSiteSettings(ctx.db)).languages.default)
+    termsText: textFor(await termsTextsOf(ctx, settings), query.locale, (await readSiteSettings(ctx.db)).languages.default)
   }
 }
 
@@ -115,7 +114,7 @@ export async function productForCart(ctx: ServiceContext, raw: { slug?: unknown,
   const data = found.data as { title?: string, variants?: { sku?: string, label?: string | null, priceCents?: number }[] }
   const variants = (data.variants ?? []).filter((variant): variant is { sku: string, label?: string | null, priceCents: number } => typeof variant.sku === 'string' && typeof variant.priceCents === 'number')
   const levels = new Map((await getStockLevels(ctx, variants.map(variant => variant.sku))).map(level => [level.sku, level.availability]))
-  const language = languageOf(locale)
+  const language = await pageLocale(ctx, locale)
   const first = variants[0]
   return {
     title: data.title ?? '',

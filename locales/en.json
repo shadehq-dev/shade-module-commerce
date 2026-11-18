@@ -1,0 +1,202 @@
+{
+  "starters": {
+    "common": {
+      "headline": "Headline",
+      "intro": "Intro"
+    },
+    "grid": {
+      "label": "Product grid",
+      "description": "The shop's products as cards with their image, title and price, each linking to its own page.",
+      "imageAlt": "",
+      "gap": " ",
+      "propProducts": "Which products, and how many",
+      "propEmpty": "Text when there are no products",
+      "variantCards": "Cards",
+      "variantPlain": "Plain",
+      "defaultHeadline": "Shop",
+      "defaultIntro": "",
+      "defaultEmpty": "There are no products yet."
+    },
+    "addToCart": {
+      "label": "Add to cart",
+      "description": "On a product's page: its variants and prices, a quantity and a button that puts it in the cart. Bind its product to the product's slug.",
+      "notForSale": "This product is not for sale.",
+      "choose": "Choose",
+      "soldOut": " (sold out)",
+      "quantity": "Quantity",
+      "sending": "Adding…",
+      "gap": " ",
+      "toCart": "To the cart",
+      "refused": "This could not be added. Is it sold out?",
+      "busy": "Too many at once. Please try again in a minute.",
+      "failed": "Adding did not work. Please try again later.",
+      "propProduct": "Product (its slug)",
+      "propButton": "Button label",
+      "propAdded": "Text after adding",
+      "propCartPage": "Cart page",
+      "defaultButton": "Add to cart",
+      "defaultAdded": "Added."
+    },
+    "cart": {
+      "label": "Cart and checkout",
+      "description": "What is in the visitor's cart at today's prices, with shipping and VAT, the delivery details and on to payment.",
+      "offline": "The cart could not be loaded. Please try again later.",
+      "caption": "Your cart",
+      "headProduct": "Product",
+      "headQuantity": "Quantity",
+      "headAmount": "Amount",
+      "headRemove": "Remove",
+      "quantityAria": "Quantity",
+      "removeSign": "×",
+      "removeAria": "Remove",
+      "subtotal": "Subtotal",
+      "shipping": "Shipping",
+      "total": "Total",
+      "vatOf": "Of which VAT ",
+      "reverseCharge": "VAT reverse-charged",
+      "changeRefused": "That could not be changed. Is it sold out?",
+      "changeFailed": "That did not work. Please try again later.",
+      "details": "Delivery details",
+      "name": "Name",
+      "email": "Email",
+      "line1": "Street and number",
+      "line2": "Address line 2",
+      "postal": "Postal code",
+      "city": "City",
+      "country": "Country",
+      "business": "I order for a business",
+      "company": "Company",
+      "vatNumber": "VAT number",
+      "website": "Website",
+      "sending": "Placing your order…",
+      "done": "On to payment…",
+      "refused": "Your order could not be placed. Check your details; is something sold out? Or do you have orders waiting for payment? Pay those first.",
+      "busy": "Too many at once. Please try again in a minute.",
+      "failed": "Ordering did not work. Please try again later.",
+      "propEmpty": "Text for an empty cart",
+      "propCheckout": "Button label",
+      "defaultHeadline": "Your cart",
+      "defaultIntro": "",
+      "defaultEmpty": "Your cart is empty.",
+      "defaultCheckout": "Check out"
+    },
+    "orderStatus": {
+      "label": "Order status",
+      "description": "Where customers come back after paying: whether their order is paid, shown as soon as the payment comes in.",
+      "none": "We could not find your order in this browser. Its confirmation is in your email.",
+      "numberLabel": " Order number: ",
+      "sentWith": " Sent with ",
+      "trackingNumber": ", tracking number ",
+      "propPaid": "When paid",
+      "propPending": "While the payment is processed",
+      "propFailed": "When the payment did not go through",
+      "defaultHeadline": "Your order",
+      "defaultIntro": "",
+      "defaultPaid": "Thank you, your order is paid.",
+      "defaultPending": "Your payment is being processed…",
+      "defaultFailed": "The payment did not go through. Your cart is no longer kept; please order again."
+    },
+    "myOrders": {
+      "status": {
+        "pending": "Waiting for payment",
+        "paid": "Paid",
+        "fulfilled": "Shipped",
+        "refunded": "Refunded",
+        "unpaid": "Not paid"
+      },
+      "label": "My orders",
+      "description": "A signed-in visitor sees their own orders with their status and total, for the account page. Others are asked to sign in.",
+      "loading": "Loading…",
+      "signInPrompt": "Sign in to see your orders. ",
+      "signInLink": "Sign in",
+      "offline": "Your orders could not be loaded. Please try again later.",
+      "empty": "You have no orders yet.",
+      "propSignIn": "Sign-in page",
+      "defaultHeadline": "My orders",
+      "defaultIntro": ""
+    }
+  },
+  "cart": {
+    "free": "free",
+    "terms": "I agree to the terms and conditions."
+  },
+  "products": {
+    "from": "from {price}"
+  },
+  "invoice": {
+    "shipping": "Shipping",
+    "refundTitle": "Refund, order {order}",
+    "split": "split",
+    "fileName": "invoice",
+    "creditFileName": "credit-invoice",
+    "titleInvoice": "Invoice",
+    "titleCredit": "Credit invoice",
+    "chamberOfCommerce": "Chamber of Commerce {number}",
+    "vatNumber": "VAT number {number}",
+    "invoiceNumber": "Invoice number",
+    "invoiceDate": "Invoice date",
+    "orderNumber": "Order number",
+    "creditsInvoice": "Credits invoice",
+    "paidOn": "Paid on",
+    "to": "To",
+    "description": "Description",
+    "quantity": "Qty",
+    "price": "Price",
+    "vat": "VAT",
+    "amount": "Amount",
+    "totalExclVat": "Total excl. VAT",
+    "vatLine": "VAT {rate} on {amount}",
+    "total": "Total",
+    "reverseCharge": "VAT reverse charged: the customer owes the VAT (article 196 of the VAT Directive). Customer's VAT number: {vatNumber}.",
+    "export": "Export outside the EU: 0% VAT (article 146 of the VAT Directive), delivered in {country}.",
+    "refunded": "The amount is refunded to the account you paid with.",
+    "paid": "This invoice has been paid. Thank you for your order."
+  },
+  "notify": {
+    "totals": {
+      "shipping": "Shipping: {amount}",
+      "total": "Total: {amount}",
+      "vat": "including VAT {rate}: {amount}",
+      "reverseCharge": "VAT reverse-charged (Article 196 VAT Directive): {company}, VAT number {vatNumber}",
+      "export": "Export outside the EU: 0% VAT (Article 146 VAT Directive)",
+      "companyVat": "{company}, VAT number {vatNumber}"
+    },
+    "invoiceNote": "Your invoice {number} is attached.",
+    "greeting": "Dear {name},",
+    "regards": "Kind regards, {siteName}",
+    "shop": {
+      "subject": "New order {number}: {total}",
+      "paid": "{name} <{email}> paid order {number}.",
+      "paidOversold": "{name} <{email}> paid order {number} — OVERSOLD: check the stock before shipping.",
+      "afterCancel": "PAID AFTER IT WAS CANCELLED: the customer paid on Mollie's page after the order was cancelled. Ship it, or refund it under Orders.",
+      "where": "It is under Orders in your SHADE admin."
+    },
+    "refund": {
+      "subject": "Refund of order {number} at {siteName}",
+      "body": "We are refunding {amount} of order {number}, to the account you paid with.",
+      "attached": "The credit invoice {number} is attached."
+    },
+    "shipped": {
+      "subject": "Your order {number} is on its way",
+      "body": "We have shipped your order {number} to:",
+      "carrier": "Sent with {carrier}, tracking number {number}.",
+      "track": "Track your parcel: {url}"
+    }
+  },
+  "emails": {
+    "order-confirmation": {
+      "title": "Order confirmation",
+      "description": "Sent to the customer when their order is paid, with the invoice attached.",
+      "subject": "Your order {orderNumber} at {siteName}",
+      "body": "Dear {name},\n\nThank you for your order. We received your payment.\n\n{lines}\n\n{totals}\n\n{invoice}",
+      "samples": {
+        "name": "Ann de Vries",
+        "siteName": "Voorbeeld",
+        "orderNumber": "2026-0042",
+        "lines": "2 × Linen cushion  € 49,00\n1 × Candle  € 12,50",
+        "totals": "Shipping: free\nTotal: € 61,50\nincluding VAT 21%: € 10,67",
+        "invoice": "Your invoice 2026-0042 is attached."
+      }
+    }
+  }
+}
