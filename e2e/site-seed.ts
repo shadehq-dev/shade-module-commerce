@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { findOrAddContact, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   createEntry,
   publishEntry,
@@ -36,7 +36,8 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   await ctx.db.insert(tables.pluginCapabilities).values({ plugin: 'commerce', capability: 'users', state: 'active', params: {} })
     .onConflictDoUpdate({ target: [tables.pluginCapabilities.plugin, tables.pluginCapabilities.capability], set: { state: 'active', reason: null } })
   const placed = new Date(Date.now() - 7 * 86_400_000)
-  await ctx.db.insert(commerceOrders).values({ ...ANNS_ORDER, status: 'fulfilled', carrier: 'PostNL', trackingNumber: '3SVBLD0000042', name: 'Ann de Vries', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' }, locale: 'nl', subtotalCents: 1250, shippingCents: 495, totalCents: 1745, createdAt: placed, paidAt: placed, expiresAt: placed })
+  const { email, ...annsOrder } = ANNS_ORDER
+  await ctx.db.insert(commerceOrders).values({ ...annsOrder, contactId: await findOrAddContact(ctx, { email }), status: 'fulfilled', carrier: 'PostNL', trackingNumber: '3SVBLD0000042', name: 'Ann de Vries', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' }, locale: 'nl', subtotalCents: 1250, shippingCents: 495, totalCents: 1745, createdAt: placed, paidAt: placed, expiresAt: placed })
 
   // Each product's page: its title, and Add to cart for it (its `product` bound to the product's slug).
   const template = await createEntry(ctx, 'website-pages', { data: {

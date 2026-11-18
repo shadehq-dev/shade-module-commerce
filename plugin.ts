@@ -1,5 +1,5 @@
 import { and, count, eq, gte, inArray, isNull, lt, notExists, sql } from 'drizzle-orm'
-import { definePlugin } from '@shadestack/plugin-sdk/server'
+import { contactEmail, definePlugin } from '@shadestack/plugin-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions.ts'
 import { categories, products } from './shared/collections.ts'
 import { OrderEventData } from './shared/events.ts'
@@ -13,6 +13,7 @@ import {
   commerceCarts,
   commerceInvoiceNumbers,
   commerceInvoices,
+  commerceProfiles,
   commerceVatRates
 } from './server/commerce.sql.ts'
 import { collectionTables } from './server/collections.generated.sql.ts'
@@ -44,7 +45,7 @@ export default definePlugin({
   // through the payments provider, order confirmations by email and the orders' personal data. Payments and email are
   // set up before it can be switched on.
   // Customers order without an account, so it works with users' accounts off; a visitor's own orders (`/my/orders`)
-  // answer only while the optional users capability is on.
+  // and saved delivery details (`/my/profile`) answer only while the optional users capability is on.
   capabilities: {
     http: {},
     schedule: {},
@@ -85,8 +86,12 @@ export default definePlugin({
   // A SKU belongs to one product: stock is kept per SKU.
   publishChecks: { 'commerce-products': uniqueSkus },
 
+  // A signed-in customer's delivery details, one row per account (SHADE decision 0011 point 6): SHADE finds, exports
+  // and erases it with the account.
+  users: { profile: { table: 'commerce_profiles', column: 'user_id' } },
+
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers, commerceCarts, commerceInvoices, commerceInvoiceNumbers, commerceVatRates },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers, commerceCarts, commerceInvoices, commerceInvoiceNumbers, commerceVatRates, commerceProfiles },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
@@ -118,6 +123,10 @@ export default definePlugin({
     // The VAT rates section on the shop's settings page (V1a): defaults, the shop's own rates and pending ones.
     settings: [
       { id: 'vat-rates', label: 'commerce.vatRates.title', file: 'admin/VatRatesSettings.vue' }
+    ],
+    // What a person ordered, on SHADE's People screen (SHADE decision 0053 point 6.5).
+    contactPanels: [
+      { id: 'orders', label: 'commerce.contactPanel.title', file: 'admin/ContactOrders.vue', requires: 'commerce.orders.read' }
     ],
     widgets: [
       { id: 'to-ship', label: 'commerce.widgets.toShip', description: 'commerce.widgets.toShipDescription', file: 'admin/ToShipWidget.vue', requires: 'commerce.orders.read', size: 'small', sizes: ['small', 'medium'] }
@@ -205,21 +214,26 @@ export default definePlugin({
     }
   ],
 
-  // What a person can ask to see (decision 0018). Orders are bookkeeping records: the law keeps them seven years,
-  // after which retention deletes them; a request to delete them is counted, not carried out.
+  // What a person can ask to see (decision 0018), by their contacts (SHADE decision 0053 point 6). Paid orders are
+  // bookkeeping records: the law keeps them seven years, after which retention deletes them; a request to delete them
+  // is counted, not carried out. Orders never paid and over (failed, expired, cancelled) are no such record and go;
+  // a pending one waits for its payment, so it stays until it is over.
   personalData: [
     {
       key: 'orders',
       label: 'commerce.privacy.orders',
       keepReason: 'commerce.privacy.ordersKept',
-      find: async (ctx, email) => {
-        const rows = await ctx.db.select().from(commerceOrders).where(sql`lower(${commerceOrders.email}) = ${email}`)
-        const lines = rows.length ? await ctx.db.select().from(commerceOrderLines).where(inArray(commerceOrderLines.orderId, rows.map(row => row.id))).orderBy(commerceOrderLines.position) : []
-        return rows.map(row => ({
+      tables: [commerceOrders],
+      find: async (ctx, _email, _accountIds, contactIds) => {
+        const rows = contactIds.length
+          ? await ctx.db.select({ row: commerceOrders, email: contactEmail(commerceOrders.contactId) }).from(commerceOrders).where(inArray(commerceOrders.contactId, [...contactIds]))
+          : []
+        const lines = rows.length ? await ctx.db.select().from(commerceOrderLines).where(inArray(commerceOrderLines.orderId, rows.map(({ row }) => row.id))).orderBy(commerceOrderLines.position) : []
+        return rows.map(({ row, email }) => ({
           number: row.number,
           status: row.status,
           name: row.name,
-          email: row.email,
+          email,
           company: row.company,
           vatNumber: row.vatNumber,
           locale: row.locale,
@@ -235,17 +249,26 @@ export default definePlugin({
           createdAt: row.createdAt.toISOString(),
           paidAt: row.paidAt?.toISOString() ?? null
         }))
-      }
+      },
+      erase: async (ctx, _email, _accountIds, contactIds) => contactIds.length
+        ? (await ctx.db.delete(commerceOrders).where(and(
+            inArray(commerceOrders.contactId, [...contactIds]),
+            isNull(commerceOrders.paidAt),
+            inArray(commerceOrders.status, ['failed', 'expired', 'cancelled'])
+          )).returning({ id: commerceOrders.id })).length
+        : 0
     },
     // Their invoices (the shop's private files): bookkeeping records too, kept with their orders.
     {
       key: 'files',
       label: 'commerce.privacy.invoices',
       keepReason: 'commerce.privacy.ordersKept',
-      find: async (ctx, email) => (await ctx.db.select({ number: commerceInvoices.number, kind: commerceInvoices.kind, order: commerceOrders.number, totalCents: commerceInvoices.totalCents, createdAt: commerceInvoices.createdAt })
-        .from(commerceInvoices).innerJoin(commerceOrders, eq(commerceOrders.id, commerceInvoices.orderId))
-        .where(sql`lower(${commerceOrders.email}) = ${email}`).orderBy(commerceInvoices.number))
-        .map(row => ({ ...row, createdAt: row.createdAt.toISOString() }))
+      find: async (ctx, _email, _accountIds, contactIds) => contactIds.length
+        ? (await ctx.db.select({ number: commerceInvoices.number, kind: commerceInvoices.kind, order: commerceOrders.number, totalCents: commerceInvoices.totalCents, createdAt: commerceInvoices.createdAt })
+            .from(commerceInvoices).innerJoin(commerceOrders, eq(commerceOrders.id, commerceInvoices.orderId))
+            .where(inArray(commerceOrders.contactId, [...contactIds])).orderBy(commerceInvoices.number))
+            .map(row => ({ ...row, createdAt: row.createdAt.toISOString() }))
+        : []
     }
   ]
 })

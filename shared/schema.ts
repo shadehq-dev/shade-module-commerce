@@ -301,3 +301,16 @@ export const MyOrdersAnswer = z.object({
     total: z.string()
   }))
 })
+
+/** What a signed-in visitor's `PUT /my/profile` takes: the name and address their checkouts are filled in with. */
+export const MyProfileInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  shippingAddress: Address
+})
+export type MyProfileInput = z.infer<typeof MyProfileInput>
+
+/** What `/my/profile` answers: the signed-in visitor's saved delivery details, or null when they saved none. */
+export const MyProfileAnswer = z.object({
+  profile: z.object({ name: z.string(), shippingAddress: Address }).nullable()
+})
+export type MyProfileAnswer = z.infer<typeof MyProfileAnswer>

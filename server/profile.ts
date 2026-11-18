@@ -1,0 +1,35 @@
+import { ownedBy, parseInput, unauthorized, type PluginUser, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { MyProfileInput, type MyProfileAnswer } from '../shared/schema.ts'
+import { commerceProfiles } from './commerce.sql.ts'
+
+/*
+ * A signed-in customer's delivery details, kept on their account (SHADE decision 0011 point 6: the plugin's profile
+ * table, one row per account): the name and address a checkout fills in for them. SHADE finds, exports and erases the
+ * row with the account. Orders keep their own copy as charged; changing the profile never changes an order.
+ */
+
+/** The signed-in user's delivery details, or null when they saved none. UNAUTHORIZED without a user. */
+export async function myProfile(ctx: ServiceContext, user: PluginUser | undefined): Promise<MyProfileAnswer> {
+  const [row] = await ctx.db.select({ name: commerceProfiles.name, shippingAddress: commerceProfiles.shippingAddress })
+    .from(commerceProfiles).where(ownedBy(commerceProfiles.userId, user))
+  return { profile: row ?? null }
+}
+
+/**
+ * Saves the signed-in user's delivery details (name and an address in a country the shop ships to), replacing what
+ * was there. UNAUTHORIZED without a user; VALIDATION for a malformed one.
+ */
+export async function saveMyProfile(ctx: ServiceContext, user: PluginUser | undefined, raw: unknown): Promise<MyProfileAnswer> {
+  if (!user?.id) throw unauthorized('Sign in first')
+  const input = parseInput(MyProfileInput, raw)
+  const values = { name: input.name, shippingAddress: input.shippingAddress, updatedAt: new Date() }
+  await ctx.db.insert(commerceProfiles).values({ userId: user.id, ...values })
+    .onConflictDoUpdate({ target: commerceProfiles.userId, set: values })
+  return myProfile(ctx, user)
+}
+
+/** Forgets the signed-in user's delivery details. UNAUTHORIZED without a user. */
+export async function deleteMyProfile(ctx: ServiceContext, user: PluginUser | undefined): Promise<MyProfileAnswer> {
+  await ctx.db.delete(commerceProfiles).where(ownedBy(commerceProfiles.userId, user))
+  return { profile: null }
+}

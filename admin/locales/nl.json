@@ -170,7 +170,7 @@
     },
     "privacy": {
       "orders": "Bestellingen",
-      "ordersKept": "Bewaard: bestellingen horen bij de administratie, die de wet zeven jaar laat bewaren. Daarna worden ze verwijderd.",
+      "ordersKept": "Bewaard: betaalde bestellingen horen bij de administratie, die de wet zeven jaar laat bewaren. Daarna worden ze verwijderd. Nooit betaalde bestellingen worden verwijderd; een die nog op betaling wacht blijft tot die verloopt.",
       "invoices": "Facturen",
       "emails": "Bestelmails die nog verstuurd worden: alleen welke bestelling en welke mail, nooit wat erin staat"
     },
@@ -227,6 +227,12 @@
       },
       "checkout": "Afrekenen",
       "payment": "Betaling"
+    },
+    "contactPanel": {
+      "title": "Bestellingen",
+      "none": "Geen bestellingen.",
+      "more": "en {n} oudere bestelling | en {n} oudere bestellingen",
+      "open": "Naar de bestellingen"
     },
     "widgets": {
       "toShip": "Te verzenden bestellingen",

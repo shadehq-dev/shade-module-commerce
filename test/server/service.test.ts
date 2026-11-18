@@ -2,7 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
-import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
+import { commerceInvoices, commerceOrderLines, commerceOrders, commerceProfiles, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
+import { deleteMyProfile, myProfile, saveMyProfile } from '../../server/profile.ts'
 import {
   createEntry,
   deliverMissedPaymentStatuses,
@@ -19,7 +20,7 @@ import {
   tables,
   updateEmailSettings
 } from '@shadestack/plugin-sdk/testing'
-import { SYSTEM_ACTOR_ID, withDb, type PaymentStatus } from '@shadestack/plugin-sdk/server'
+import { findOrAddContact, SYSTEM_ACTOR_ID, withDb, type PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
   createVault,
   setPluginSwitch,
@@ -28,7 +29,7 @@ import {
   type PaymentProvider,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { checkout, getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
+import { checkout, contactOrders, getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, listStock, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
@@ -221,6 +222,35 @@ describe('commerce', () => {
     expect((await myOrders(ctx(null), ann, {})).orders[1]!.total).toMatch(/^€\s\d+,\d\d$/)
     expect(await myOrders(ctx(null), { id: crypto.randomUUID(), email: 'nobody@example.org', roles: [] }, {})).toEqual({ orders: [] })
     await expect(myOrders(ctx(null), undefined, {})).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+  })
+
+  it('keeps a signed-in customer\'s delivery details on their account: their own only, found, exported and erased with it (SHADE decision 0011 point 6)', async () => {
+    const [ann, bob] = await test.db.insert(tables.users).values([
+      { email: 'ann@example.org', name: 'Ann', emailVerified: true },
+      { email: 'bob@example.org', name: 'Bob', emailVerified: true }
+    ]).returning()
+    const asAnn = { id: ann!.id, email: ann!.email, roles: [] }
+    const asBob = { id: bob!.id, email: bob!.email, roles: [] }
+    expect(await myProfile(ctx(null), asAnn)).toEqual({ profile: null })
+    expect(await saveMyProfile(ctx(null), asAnn, { name: 'Ann de Vries', shippingAddress: address })).toEqual({ profile: { name: 'Ann de Vries', shippingAddress: address } })
+    // Saving again replaces it; one row per account.
+    const moved = { ...address, line1: 'Kade 2' }
+    await saveMyProfile(ctx(null), asAnn, { name: 'Ann de Vries', shippingAddress: moved })
+    await saveMyProfile(ctx(null), asBob, { name: 'Bob', shippingAddress: address })
+    expect(await myProfile(ctx(null), asAnn)).toEqual({ profile: { name: 'Ann de Vries', shippingAddress: moved } })
+    await expect(saveMyProfile(ctx(null), asAnn, { name: '', shippingAddress: address })).rejects.toMatchObject({ code: 'VALIDATION' })
+    await expect(saveMyProfile(ctx(null), undefined, { name: 'Ann', shippingAddress: address })).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    await expect(myProfile(ctx(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    const routes = commerce.server!.routes!.filter(entry => entry.path === '/my/profile')
+    expect(routes.map(route => [route.method, route.auth])).toEqual([['GET', 'user'], ['PUT', 'user'], ['DELETE', 'user']])
+
+    // SHADE finds and erases it with the account, without a personal data source of the shop's.
+    const found = await findPersonalData(ctx(), { email: 'ann@example.org' })
+    expect(found.kinds.find(kind => kind.key === 'user-profiles')?.records).toMatchObject([{ plugin: 'commerce', name: 'Ann de Vries', shippingAddress: moved }])
+    expect((await erasePersonalData(ctx(), { email: 'ann@example.org' })).deleted['user-profiles']).toBe(1)
+    expect(await deleteMyProfile(ctx(null), asBob)).toEqual({ profile: null })
+    expect(await test.db.select().from(commerceProfiles)).toEqual([])
+    await test.db.delete(tables.users)
   })
 
   it('takes the stock when paid, once, and emails the customer and the shop', async () => {
@@ -563,7 +593,8 @@ describe('commerce', () => {
     expect(kinds.find(kind => kind.key === 'commerce.orders')).toMatchObject({ days: 2557, minDays: 2557 })
     const now = new Date()
     const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
-    const order = (number: string, createdAt: Date) => ({ number, status: 'paid' as const, email: 'ann@example.org', name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, createdAt, expiresAt: createdAt, paidAt: createdAt })
+    const contactId = await findOrAddContact(ctx(), { email: 'ann@example.org' })
+    const order = (number: string, createdAt: Date) => ({ number, status: 'paid' as const, contactId, name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, createdAt, expiresAt: createdAt, paidAt: createdAt })
     const [old] = await test.db.insert(commerceOrders).values([order('2018-000001', at(2560)), order('2020-000001', at(2200))]).returning()
     await test.db.insert(commerceOrderLines).values({ orderId: old!.id, position: 0, sku: 'X', title: 'X', unitCents: 1000, quantity: 1, totalCents: 1000 })
     expect(await purgeExpired(ctx(), now)).toMatchObject({ 'commerce.orders': 1 })
@@ -574,7 +605,7 @@ describe('commerce', () => {
   it('keeps an order until its newest invoice is seven years old too, and takes the credit invoice with it', async () => {
     const now = new Date()
     const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
-    const base = { status: 'paid' as const, email: 'ann@example.org', name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, expiresAt: at(2600), paidAt: at(2600) }
+    const base = { status: 'paid' as const, contactId: await findOrAddContact(ctx(), { email: 'ann@example.org' }), name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, expiresAt: at(2600), paidAt: at(2600) }
     const [partly, whole] = await test.db.insert(commerceOrders).values([{ ...base, number: '2019-000001', createdAt: at(2600) }, { ...base, number: '2019-000002', createdAt: at(2600) }]).returning()
     const invoice = { totalCents: 1000, vatCents: 174, fileKey: 'invoices/x.pdf' }
     await test.db.insert(commerceInvoices).values([
@@ -592,7 +623,8 @@ describe('commerce', () => {
     expect(kinds.find(kind => kind.key === 'commerce.unpaid-orders')).toMatchObject({ days: 90, minDays: 30 })
     const now = new Date()
     const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
-    const order = (number: string, status: 'paid' | 'pending' | 'expired' | 'failed', createdAt: Date) => ({ number, status, email: 'ann@example.org', name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, createdAt, expiresAt: createdAt, paidAt: status === 'paid' ? createdAt : null })
+    const contactId = await findOrAddContact(ctx(), { email: 'ann@example.org' })
+    const order = (number: string, status: 'paid' | 'pending' | 'expired' | 'failed', createdAt: Date) => ({ number, status, contactId, name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, createdAt, expiresAt: createdAt, paidAt: status === 'paid' ? createdAt : null })
     await test.db.insert(commerceOrders).values([
       order('2026-000001', 'expired', at(100)),
       order('2026-000002', 'failed', at(100)),
@@ -604,18 +636,39 @@ describe('commerce', () => {
     expect((await test.db.select().from(commerceOrders)).map(row => row.number).sort()).toEqual(['2026-000003', '2026-000004', '2026-000005'])
   })
 
-  it('hands over the orders of a customer, and keeps them when asked to delete (bookkeeping law)', async () => {
-    await order([{ sku: 'POS-S', quantity: 1 }])
+  it('hands over the orders of a customer by their contact, keeps the paid ones when asked to delete (bookkeeping law) and deletes those never paid', async () => {
+    const paid = await order([{ sku: 'POS-S', quantity: 1 }])
+    await report(paid.orderId, 'paid')
+    const never = await order([{ sku: 'POS-S', quantity: 1 }])
+    await report(never.orderId, 'failed')
+    const waiting = await order([{ sku: 'POS-S', quantity: 1 }])
     const found = await findPersonalData(ctx(), { email: 'ANN@example.org' })
-    expect(found.kinds.find(kind => kind.key === 'commerce.orders')).toMatchObject({ erasable: false, keepReason: 'commerce.privacy.ordersKept', records: [{ name: 'Ann de Vries', totalCents: 1500 + 495 }] })
+    expect(found.kinds.find(kind => kind.key === 'commerce.orders')!.records).toHaveLength(3)
+    expect(found.kinds.find(kind => kind.key === 'commerce.orders')).toMatchObject({ erasable: true, keepReason: 'commerce.privacy.ordersKept', records: expect.arrayContaining([expect.objectContaining({ name: 'Ann de Vries', totalCents: 1500 + 495 })]) })
     // What was bought and the business details are in it.
     await test.db.update(commerceOrders).set({ company: 'Ann Design', vatNumber: 'NL123456789B01' })
     const [record] = found.kinds.find(kind => kind.key === 'commerce.orders')!.records
     expect(record).toMatchObject({ lines: [{ sku: 'POS-S', quantity: 1, totalCents: 1500 }], shippingCents: 495, refundedCents: 0, locale: 'nl' })
     const business = await findPersonalData(ctx(), { email: 'ann@example.org' })
     expect(business.kinds.find(kind => kind.key === 'commerce.orders')!.records[0]).toMatchObject({ company: 'Ann Design', vatNumber: 'NL123456789B01' })
-    expect((await erasePersonalData(ctx(), { email: 'ann@example.org' })).kept).toMatchObject({ 'commerce.orders': 1 })
-    expect(await test.db.$count(commerceOrders)).toBe(1)
+    // The failed order goes; the paid one and the one still waiting for its payment stay, and so does the contact.
+    const erased = await erasePersonalData(ctx(), { email: 'ann@example.org' })
+    expect(erased.deleted).toMatchObject({ 'commerce.orders': 1 })
+    expect(erased.kept).toMatchObject({ 'commerce.orders': 2, 'contacts': 1 })
+    expect((await test.db.select({ id: commerceOrders.id }).from(commerceOrders)).map(row => row.id).sort()).toEqual([paid.orderId, waiting.orderId].sort())
+  })
+
+  it('lists a contact\'s orders for its panel on the People screen, to who may read orders (SHADE decision 0053 point 6.5)', async () => {
+    const first = await order([{ sku: 'POS-S', quantity: 1 }])
+    const second = await order([{ sku: 'POS-S', quantity: 1 }])
+    await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'bob@example.org', name: 'Bob', shippingAddress: address, locale: 'nl' }, { idempotencyKey: 'bob-panel' })
+    const ann = await findOrAddContact(ctx(), { email: 'ann@example.org' })
+    const route = commerce.server!.routes!.find(entry => entry.path === '/contacts/:id/orders')!
+    const answer = await route.handler(ctx('editor'), { params: { id: ann }, query: {}, body: undefined, headers: {}, ip: null }) as { count: number, items: { id: string }[] }
+    expect(answer.count).toBe(2)
+    expect(answer.items.map(item => item.id).sort()).toEqual([first.orderId, second.orderId].sort())
+    expect(await contactOrders(ctx(), 'not-an-id')).toEqual({ count: 0, items: [] })
+    await expect(contactOrders(ctx('ai'), ann)).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 
   it('refuses a fourth unpaid order per email address and per IP, also when they come at once (security review S2)', async () => {
@@ -640,7 +693,7 @@ describe('commerce', () => {
     // A paid order, or one whose hold has lapsed, is no longer unpaid and open.
     await report(first.orderId, 'paid')
     await place('ann@example.org', '203.0.113.4')
-    await test.db.update(commerceOrders).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(commerceOrders.email, 'bea@example.org'))
+    await test.db.update(commerceOrders).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(commerceOrders.contactId, await findOrAddContact(ctx(), { email: 'bea@example.org' })))
     await place('eva@example.org', '198.51.100.7')
 
     // Two at once with two unpaid already: only one gets through.

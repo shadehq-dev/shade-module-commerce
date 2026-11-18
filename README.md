@@ -89,7 +89,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   the SKUs' stock rows (created when missing, in SKU order as checkout does), so two publishes with one SKU take turns.
 - Tables (`server/commerce.sql.ts`, migrations `migrations/0000_commerce.sql` and `0001_vat_category.sql` (the products'
   `vat_category`) to `0003_commerce_published_read_indexes.sql` (the versions tables' indexes and the unique
-  `published_version_id` SHADE plans for published reads); VAT: `vat_cents` and `vat` on orders,
+  `published_version_id` SHADE plans for published reads) and `0004_contacts.sql` (an order's `contact_id`, SHADE's
+  contact of the customer's address, instead of the address: SHADE decision 0053 point 6); VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
   `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`, and
   `commerce_vat_rates` (the shop's own rate per EU country and kind, and one pending rate with its start date). Database checks keep
@@ -122,6 +123,11 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   WinAnsi, text, lines and boxes; no dependency), and kept in the shop's private files (`files` capability, retention
   `orders`; Private files). The customer's paid email and refund email attach it
   (`invoiceAttachment`). Settings `invoiceSeller`, `kvkNumber`, `sellerVatNumber`; personal data source `files`.
+- Contacts (SHADE decision 0053 point 6): an order refers to the customer's contact (`contactReference`, found or
+  added at checkout with `findOrAddContact`); its address is `contactEmail(contactId)`. The personal data source
+  `orders` finds by contact, erases orders never paid and over (failed, expired, cancelled) and keeps the rest;
+  a signed-in user's own orders are `ownedByContact`. The People screen's panel `orders` (`admin/ContactOrders.vue`,
+  `GET /api/plugins/commerce/contacts/:id/orders`, `commerce.orders.read`) lists a contact's newest 20.
 - Unpaid orders (security review S2): `checkout` refuses a fourth pending order whose hold still runs for one email
   address (trimmed, small letters) or one IP (`MAX_UNPAID_ORDERS`, `assertFewUnpaid`), under the plugin's locks
   (`lockKey`, `unpaid:email:…` and `unpaid:ip:…`, taken in order before the stock rows) so two checkouts at once

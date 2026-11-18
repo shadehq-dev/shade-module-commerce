@@ -29,6 +29,27 @@
       "when": 1794936924808,
       "tag": "0003_commerce_published_read_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794958167346,
+      "tag": "0004_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794960158666,
+      "tag": "0005_orders_without_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794960161047,
+      "tag": "0006_orders_contact",
+      "breakpoints": true
     }
   ]
 }

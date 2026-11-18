@@ -4,7 +4,10 @@ import {
   assertCan,
   cancelPayment,
   conflict,
+  contactEmail,
   createCheckout,
+  emit,
+  findOrAddContact,
   getPaymentById,
   getPaymentsByIds,
   inTransaction,
@@ -12,13 +15,13 @@ import {
   lockKey,
   normalizeUuid,
   notFound,
+  ownedByContact,
   pageOf,
   parseInput,
   readSiteSettings,
   recordAudit,
   refundPayment,
   sendRealtimeUpdate,
-  emit,
   teamMemberIdOf,
   toIso,
   toIsoOrNull,
@@ -105,11 +108,12 @@ async function orderChanged(ctx: ServiceContext, id: string): Promise<void> {
 async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: Record<string, unknown> = {}): Promise<void> {
   const inTx = withDb(ctx, tx)
   const lines = await tx.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
+  const email = (await emailsOf(tx, [row.id])).get(row.id) ?? null
   await emit(inTx, event, { type: 'order', id: row.id }, {
     id: row.id,
     number: row.number,
     status: row.status,
-    email: row.email,
+    email,
     name: row.name,
     shippingAddress: row.shippingAddress,
     company: row.company,
@@ -130,6 +134,13 @@ async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent
 }
 
 /** One order as the admin shows it, with its lines, invoices and payment. */
+/** The address each order was placed with: its contact's (SHADE decision 0053 point 6), by order id. */
+async function emailsOf(db: DbOrTx, ids: readonly string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map()
+  const rows = await db.select({ id: commerceOrders.id, email: contactEmail(commerceOrders.contactId) }).from(commerceOrders).where(inArray(commerceOrders.id, [...ids]))
+  return new Map(rows.map(row => [row.id, row.email]))
+}
+
 async function toOrder(ctx: ServiceContext, row: OrderRow): Promise<Order> {
   return (await toOrders(ctx, [row]))[0]!
 }
@@ -139,17 +150,18 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
   if (!rows.length) return []
   const ids = rows.map(row => row.id)
   const paymentIds = rows.flatMap(row => (row.paymentId ? [row.paymentId] : []))
-  const [lineRows, invoices, payments] = await Promise.all([
+  const [lineRows, invoices, payments, emails] = await Promise.all([
     ctx.db.select().from(commerceOrderLines).where(inArray(commerceOrderLines.orderId, ids)).orderBy(asc(commerceOrderLines.position)),
     invoicesOf(ctx.db, ids),
-    paymentIds.length ? getPaymentsByIds(ctx, paymentIds) : Promise.resolve([])
+    paymentIds.length ? getPaymentsByIds(ctx, paymentIds) : Promise.resolve([]),
+    emailsOf(ctx.db, ids)
   ])
   const providerIds = new Map(payments.map(payment => [payment.id, payment.providerPaymentId]))
   return rows.map(row => ({
     id: row.id,
     number: row.number,
     status: row.status,
-    email: row.email,
+    email: emails.get(row.id) ?? '',
     name: row.name,
     shippingAddress: row.shippingAddress,
     currency: 'EUR',
@@ -238,7 +250,9 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
 
   const order = await inTransaction(ctx, async (inTx) => {
     const tx = inTx.db
-    await assertFewUnpaid(inTx, parsed.email, ipHash, now)
+    // Who orders: core's contact of the address (SHADE decision 0053 point 6), added if new, in the order's language.
+    const contactId = await findOrAddContact(inTx, { email: parsed.email, language: parsed.locale ?? null })
+    await assertFewUnpaid(inTx, parsed.email, contactId, ipHash, now)
     const tracked = lines.filter(line => line.variant.trackStock).sort((a, b) => a.variant.sku.localeCompare(b.variant.sku))
     if (tracked.length) {
       // Lock every tracked SKU's stock row in a stable order, creating missing rows (no stock yet) first.
@@ -256,7 +270,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     const [sequence] = await tx.update(commerceOrderNumbers).set({ last: sql`${commerceOrderNumbers.last} + 1` }).where(eq(commerceOrderNumbers.year, year)).returning()
     const [created] = await tx.insert(commerceOrders).values({
       number: `${year}-${String(sequence!.last).padStart(6, '0')}`,
-      email: parsed.email,
+      contactId,
       name: parsed.name,
       shippingAddress: parsed.shippingAddress,
       locale: parsed.locale ?? null,
@@ -328,17 +342,17 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
 export const MAX_UNPAID_ORDERS = 3
 
 /**
- * Refuses a checkout from an email address (trimmed, in small letters) or an IP (`ipHash`, the keyed hash) that has
+ * Refuses a checkout from an email address (its contact, `contactId`) or an IP (`ipHash`, the keyed hash) that has
  * `MAX_UNPAID_ORDERS` unpaid orders open (CONFLICT). Inside the checkout's transaction, after taking a lock per address
- * and per IP, so two checkouts at once take turns and the second sees the first.
+ * (trimmed, in small letters) and per IP, so two checkouts at once take turns and the second sees the first.
  */
-async function assertFewUnpaid(ctx: ServiceContext, email: string, ipHash: string | null, now: Date): Promise<void> {
+async function assertFewUnpaid(ctx: ServiceContext, email: string, contactId: string, ipHash: string | null, now: Date): Promise<void> {
   const normalized = email.trim().toLowerCase()
   const keys = [`unpaid:email:${normalized}`, ...(ipHash ? [`unpaid:ip:${ipHash}`] : [])].sort()
   for (const key of keys) await lockKey(ctx, key)
   const unpaid = (where: SQL) => ctx.db.select({ count: count() }).from(commerceOrders)
     .where(and(eq(commerceOrders.status, 'pending'), gt(commerceOrders.expiresAt, now), where)).then(rows => rows[0]?.count ?? 0)
-  if (await unpaid(sql`lower(trim(${commerceOrders.email})) = ${normalized}`) >= MAX_UNPAID_ORDERS
+  if (await unpaid(eq(commerceOrders.contactId, contactId)) >= MAX_UNPAID_ORDERS
     || (ipHash && await unpaid(eq(commerceOrders.ipHash, ipHash)) >= MAX_UNPAID_ORDERS)) {
     throw conflict({ key: 'commerce.errors.tooManyUnpaid', params: { max: MAX_UNPAID_ORDERS } }, `You have ${MAX_UNPAID_ORDERS} orders waiting for payment. Pay one of them, or wait until they lapse, before ordering again.`)
   }
@@ -358,15 +372,16 @@ export async function orderStatus(ctx: ServiceContext, id: string): Promise<{ nu
 const MY_ORDERS = 50
 
 /**
- * The orders placed with the signed-in user's address, newest first (the newest 50): an account's address is verified,
- * so they are the user's, whether ordered signed in or as a guest. Each with its number, when it was placed, its status
+ * The orders placed with the signed-in user's address or by a contact linked to their account (SHADE decision 0053
+ * point 6), newest first (the newest 50): an account's address is verified, so they are the user's, whether ordered
+ * signed in or as a guest. Each with its number, when it was placed, its status
  * and its total in the page's language. Without a user it throws UNAUTHORIZED instead of matching every order.
  */
 export async function myOrders(ctx: ServiceContext, user: PluginUser | undefined, raw: unknown): Promise<{ orders: { id: string, number: string, placed: string, status: OrderStatus, total: string }[] }> {
   if (!user?.email) throw unauthorized('Sign in first')
   const language = languageOf(parseInput(MyOrdersQuery, raw).locale)
   const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, status: commerceOrders.status, totalCents: commerceOrders.totalCents, createdAt: commerceOrders.createdAt })
-    .from(commerceOrders).where(sql`lower(trim(${commerceOrders.email})) = ${user.email.trim().toLowerCase()}`)
+    .from(commerceOrders).where(ownedByContact(commerceOrders.contactId, user))
     .orderBy(desc(commerceOrders.createdAt)).limit(MY_ORDERS)
   return { orders: rows.map(row => ({ id: row.id, number: row.number, placed: toIso(row.createdAt), status: row.status, total: formatMoney(eur(row.totalCents), language) })) }
 }
@@ -514,6 +529,27 @@ export async function ordersToShip(ctx: ServiceContext, limit = 5): Promise<{ co
   return { count: total?.value ?? 0, items: rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString() })) }
 }
 
+/** The most orders a contact's panel on the People screen shows: the newest. */
+const CONTACT_ORDERS = 20
+
+/**
+ * A contact's orders for its panel on the People screen (SHADE decision 0053 point 6.5), newest first (the newest 20):
+ * number, status, total and when it was placed, with how many there are. Permission `commerce.orders.read`; an id
+ * that is no contact's has none.
+ */
+export async function contactOrders(ctx: ServiceContext, contactId: string): Promise<{ count: number, items: { id: string, number: string, status: OrderStatus, totalCents: number, createdAt: string }[] }> {
+  assertCan(ctx.actor, 'commerce.orders.read')
+  const id = normalizeUuid(contactId)
+  if (!id) return { count: 0, items: [] }
+  const theirs = eq(commerceOrders.contactId, id)
+  const [rows, [total]] = await Promise.all([
+    ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, status: commerceOrders.status, totalCents: commerceOrders.totalCents, createdAt: commerceOrders.createdAt })
+      .from(commerceOrders).where(theirs).orderBy(desc(commerceOrders.createdAt), desc(commerceOrders.id)).limit(CONTACT_ORDERS),
+    ctx.db.select({ value: count() }).from(commerceOrders).where(theirs)
+  ])
+  return { count: total?.value ?? 0, items: rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString() })) }
+}
+
 /** Orders, newest first; search by number, name or email; by status. Permission `commerce.orders.read`. */
 export async function listOrders(ctx: ServiceContext, query: z.input<typeof OrderListQuery>): Promise<Paginated<Order>> {
   assertCan(ctx.actor, 'commerce.orders.read')
@@ -522,7 +558,7 @@ export async function listOrders(ctx: ServiceContext, query: z.input<typeof Orde
   if (parsed.status) conditions.push(eq(commerceOrders.status, parsed.status))
   if (parsed.search) {
     const pattern = likePattern(parsed.search)
-    conditions.push(or(ilike(commerceOrders.number, pattern), ilike(commerceOrders.name, pattern), ilike(commerceOrders.email, pattern)))
+    conditions.push(or(ilike(commerceOrders.number, pattern), ilike(commerceOrders.name, pattern), ilike(contactEmail(commerceOrders.contactId), pattern)))
   }
   const where = and(...conditions)
   const { limit, offset } = pageOf(parsed)

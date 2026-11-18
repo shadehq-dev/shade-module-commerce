@@ -1,4 +1,4 @@
-import { teamMemberReference, type GivenConsent } from '@shadestack/plugin-sdk/server'
+import { contactReference, teamMemberReference, userReference, type GivenConsent } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema.ts'
@@ -16,7 +16,11 @@ export const commerceOrders = pgTable('commerce_orders', {
   /** Human-facing number, `<year>-<sequence>`, assigned from `commerce_order_numbers` inside the checkout transaction. */
   number: text('number').notNull().unique(),
   status: orderStatusEnum('status').notNull().default('pending'),
-  email: text('email').notNull(),
+  /**
+   * Who ordered: core's contact of the address given at checkout (SHADE decision 0053 point 6), never a bare address.
+   * Kept with the order while the law keeps it (on delete restrict).
+   */
+  contactId: contactReference('contact_id').notNull(),
   name: text('name').notNull(),
   shippingAddress: jsonb('shipping_address').$type<Address>().notNull(),
   locale: text('locale'),
@@ -59,8 +63,8 @@ export const commerceOrders = pgTable('commerce_orders', {
 }, t => [
   index('commerce_orders_status_idx').on(t.status),
   index('commerce_orders_created_at_idx').on(t.createdAt),
-  // Orders are found by address case-blind: the unpaid cap and a signed-in visitor's own orders.
-  index('commerce_orders_email_idx').on(sql`lower(trim(${t.email}))`),
+  // Orders are found by contact: the unpaid cap, a signed-in visitor's own orders, privacy and the People screen.
+  index('commerce_orders_contact_id_idx').on(t.contactId),
   check('commerce_orders_amounts_check', sql`${t.totalCents} = ${t.subtotalCents} + ${t.shippingCents} and ${t.refundedCents} <= ${t.totalCents}`),
   // A paid order says when it was paid, whichever status it came from (the state machines audit, S2).
   check('commerce_orders_paid_check', sql`${t.status} <> 'paid' or ${t.paidAt} is not null`),
@@ -184,3 +188,15 @@ export const commerceVatRates = pgTable('commerce_vat_rates', {
   check('commerce_vat_rates_range_check', sql`(${t.rate} is null or ${t.rate} between 0 and 30) and (${t.pendingRate} is null or ${t.pendingRate} between 0 and 30)`),
   check('commerce_vat_rates_pending_check', sql`(${t.pendingRate} is null) = (${t.pendingFrom} is null)`)
 ])
+
+/**
+ * A signed-in customer's delivery details, one row per account (SHADE decision 0011 point 6, the plugin's profile
+ * table): the name and address a checkout fills in for them. SHADE finds, exports and erases the row with the account,
+ * so no personal data source lists it.
+ */
+export const commerceProfiles = pgTable('commerce_profiles', {
+  userId: userReference('user_id').primaryKey(),
+  name: text('name').notNull(),
+  shippingAddress: jsonb('shipping_address').$type<Address>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+})

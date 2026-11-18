@@ -170,7 +170,7 @@
     },
     "privacy": {
       "orders": "Orders",
-      "ordersKept": "Kept: orders are bookkeeping records, which the law requires keeping for seven years. They are deleted after that.",
+      "ordersKept": "Kept: paid orders are bookkeeping records, which the law requires keeping for seven years. They are deleted after that. Orders never paid are deleted; one still waiting for its payment stays until it lapses.",
       "invoices": "Invoices",
       "emails": "Order emails waiting to be sent: only which order and which email, never what it says"
     },
@@ -227,6 +227,12 @@
       },
       "checkout": "Checkout",
       "payment": "Payment"
+    },
+    "contactPanel": {
+      "title": "Orders",
+      "none": "No orders.",
+      "more": "and {n} older order | and {n} older orders",
+      "open": "To the orders"
     },
     "widgets": {
       "toShip": "Orders to ship",

@@ -1,8 +1,9 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput, VatRateChange } from '../shared/schema.ts'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, MyProfileAnswer, MyProfileInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput, VatRateChange } from '../shared/schema.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart.ts'
 import { invoiceFile } from './invoices.ts'
-import { getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, setOrderTracking, toShipCount, updateOrderStatus } from './service.ts'
+import { deleteMyProfile, myProfile, saveMyProfile } from './profile.ts'
+import { contactOrders, getOrder, listOrders, myOrders, orderStatus, ordersToShip, refundOrder, setOrderTracking, toShipCount, updateOrderStatus } from './service.ts'
 import { listStock, setStock } from './stock.ts'
 import { listVatRates, setVatRate } from './vat-rates.ts'
 
@@ -88,12 +89,41 @@ export const routes: PluginRoute[] = [
     answer: MyOrdersAnswer,
     handler: (ctx, request) => myOrders(ctx, request.user, request.query)
   },
+  // A signed-in visitor's delivery details, kept on their account (SHADE decision 0011 point 6, the profile table).
+  {
+    method: 'GET',
+    path: '/my/profile',
+    auth: 'user',
+    doc: { summary: 'The user\'s saved name and delivery address, or null' },
+    answer: MyProfileAnswer,
+    handler: (ctx, request) => myProfile(ctx, request.user)
+  },
+  {
+    method: 'PUT',
+    path: '/my/profile',
+    auth: 'user',
+    rateLimit: { limit: 20, windowMs: 10 * 60_000, key: 'user' },
+    doc: { summary: 'Saves the user\'s name and delivery address', body: MyProfileInput },
+    answer: MyProfileAnswer,
+    handler: (ctx, request) => saveMyProfile(ctx, request.user, request.body)
+  },
+  {
+    method: 'DELETE',
+    path: '/my/profile',
+    auth: 'user',
+    rateLimit: { limit: 20, windowMs: 10 * 60_000, key: 'user' },
+    doc: { summary: 'Forgets the user\'s saved name and delivery address' },
+    answer: MyProfileAnswer,
+    handler: (ctx, request) => deleteMyProfile(ctx, request.user)
+  },
 
   // ─── the business ───
   { method: 'GET', path: '/orders', handler: (ctx, request) => listOrders(ctx, parseInput(OrderListQuery, request.query)) },
   { method: 'GET', path: '/orders/to-ship-count', handler: ctx => toShipCount(ctx) },
   { method: 'GET', path: '/orders/to-ship', handler: ctx => ordersToShip(ctx) },
   { method: 'GET', path: '/orders/:id', handler: (ctx, request) => getOrder(ctx, request.params.id ?? '') },
+  // A contact's orders, for its panel on SHADE's People screen (SHADE decision 0053 point 6.5).
+  { method: 'GET', path: '/contacts/:id/orders', handler: (ctx, request) => contactOrders(ctx, request.params.id ?? '') },
   {
     method: 'PATCH',
     path: '/orders/:id/status',

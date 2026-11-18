@@ -5,7 +5,7 @@ import commerce from '../../plugin.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
 import { invoiceFile } from '../../server/invoices.ts'
 import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, runQueuedJobs, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
-import type { PaymentStatus } from '@shadestack/plugin-sdk/server'
+import { findOrAddContact, type PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
   testInstance,
   type EmailDriver,
@@ -166,7 +166,7 @@ describe('commerce', () => {
   }
 
   it('keeps one invoice per order in the database, with as many credit invoices as refunds, and a paid order with its paid_at (the state machines audit, S2)', async () => {
-    const [placed] = await test.db.insert(commerceOrders).values({ number: '2026-9001', status: 'pending', email: 'ann@example.org', name: 'Ann', shippingAddress: address, subtotalCents: 1000, totalCents: 1000, expiresAt: new Date() }).returning()
+    const [placed] = await test.db.insert(commerceOrders).values({ number: '2026-9001', status: 'pending', contactId: await findOrAddContact(ctx(), { email: 'ann@example.org' }), name: 'Ann', shippingAddress: address, subtotalCents: 1000, totalCents: 1000, expiresAt: new Date() }).returning()
     const invoice = { orderId: placed!.id, totalCents: 1000, vatCents: 174, fileKey: 'invoices/x.pdf' }
     await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9001', kind: 'invoice' })
     await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9002', kind: 'credit', credits: '2026-9001' })

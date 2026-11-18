@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createEntry, publishEntry, testInstance, validatePlugin, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { findOrAddContact } from '@shadestack/plugin-sdk/server'
 import commerce from '../../plugin.ts'
 import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
 import { commerceTools } from '../../server/mcp.ts'
@@ -36,7 +37,7 @@ describe('the MCP tools', () => {
 
   async function seed() {
     const later = new Date(Date.now() + 3600_000)
-    const base = { email: 'ann@example.org', name: 'Ann de Vries', company: 'Voorbeeld BV', vatNumber: 'NL123456789B01', shippingAddress: address, subtotalCents: 1250, totalCents: 1250, vatCents: 217, expiresAt: later }
+    const base = { contactId: await findOrAddContact(test.ctx('admin'), { email: 'ann@example.org' }), name: 'Ann de Vries', company: 'Voorbeeld BV', vatNumber: 'NL123456789B01', shippingAddress: address, subtotalCents: 1250, totalCents: 1250, vatCents: 217, expiresAt: later }
     const [paid, shipped, pending] = await test.db.insert(commerceOrders).values([
       { ...base, number: '2026-1', status: 'paid', paidAt: new Date(), refundedCents: 250 },
       { ...base, number: '2026-2', status: 'fulfilled', paidAt: new Date() },
