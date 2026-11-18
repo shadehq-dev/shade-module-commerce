@@ -22,6 +22,7 @@ import {
   recordAudit,
   refundPayment,
   sendRealtimeUpdate,
+  siteUrl,
   teamMemberIdOf,
   toIso,
   toIsoOrNull,
@@ -59,12 +60,6 @@ import { vatRatesAt } from './vat-rates.ts'
  */
 
 type OrderRow = typeof commerceOrders.$inferSelect
-
-/** `/en` when the customer ordered in another visible language than the default; empty for the default. */
-function orderPagePrefix(site: { languages: { default: string, others: { code: string, visible: boolean }[] } }, locale: string | undefined): string {
-  const code = locale?.split('-')[0]
-  return code && code !== site.languages.default && site.languages.others.some(other => other.code === code && other.visible) ? `/${code}` : ''
-}
 
 /**
  * Before a product is published: each SKU once in the product, and none that another published product sells
@@ -316,7 +311,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       amountCents: order.totalCents,
       description: `${site.siteName} ${order.number}`.slice(0, 255),
       // Back to the order page in the language the customer ordered in (`/en/…` for another language than the default).
-      redirectUrl: `${site.siteUrl.replace(/\/+$/, '')}${orderPagePrefix(site, parsed.locale)}/${settings.confirmationPath}?order=${order.id}`,
+      redirectUrl: `${await siteUrl(ctx, settings.confirmationPath, parsed.locale)}?order=${order.id}`,
       ...(parsed.locale ? { locale: parsed.locale.slice(0, 2) } : {}),
       idempotencyKey: `order:${order.id}`
     })

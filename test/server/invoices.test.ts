@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
 import { invoiceFile } from '../../server/invoices.ts'
-import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, runQueuedJobs, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
+import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, runQueuedJobs, tables, updateEmailSettings, setPluginSettings } from '@shadestack/plugin-sdk/testing'
 import { findOrAddContact, type PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
   testInstance,
@@ -103,7 +103,7 @@ describe('commerce', () => {
   }
 
   it('makes an invoice when an order is paid, numbered without gaps, attached to the customer\'s email, and a credit invoice for a refund', async () => {
-    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], invoiceSeller: 'Voorbeeld B.V.\nVoorbeeldstraat 1\n1011 AB Amsterdam', kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' } }).where(eq(tables.plugins.name, 'commerce'))
+    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], invoiceSeller: 'Voorbeeld B.V.\nVoorbeeldstraat 1\n1011 AB Amsterdam', kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' })
     const pdfText = (content: string) => new TextDecoder('latin1').decode(Uint8Array.from(atob(content), char => char.charCodeAt(0)))
     // An order never paid gets no invoice; the next one paid gets the next number.
     const unpaid = await order([{ sku: 'MOK', quantity: 1 }])

@@ -1,10 +1,10 @@
-import { eq } from 'drizzle-orm'
 import { findOrAddContact, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import {
   createEntry,
   publishEntry,
-  tables,
-  updatePaymentSettings
+  updatePaymentSettings,
+  setPluginSettings,
+  grantCapability
 } from '@shadestack/plugin-sdk/testing'
 import { commerceOrders, commerceStock } from '../server/commerce.sql.ts'
 
@@ -24,7 +24,7 @@ const text = (value: string) => ({ type: 'doc', content: [{ type: 'paragraph', c
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
   await updatePaymentSettings(ctx, { provider: 'mollie', mollieApiKey: `test_${'e2e'.repeat(10)}` })
-  await ctx.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, confirmationPath: 'commerce-order-status', notify: [], requireTerms: true, shippingWeights: [{ fromGrams: 5000, cents: 300 }] } }).where(eq(tables.plugins.name, 'commerce'))
+  await setPluginSettings(ctx.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, confirmationPath: 'commerce-order-status', notify: [], requireTerms: true, shippingWeights: [{ fromGrams: 5000, cents: 300 }] })
   const mug = await createEntry(ctx, 'commerce-products', { data: { title: 'Mok', slug: 'mok', description: text('Een stevige mok.'), variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
   await publishEntry(ctx, 'commerce-products', mug.id, {})
   const poster = await createEntry(ctx, 'commerce-products', { data: { title: 'Poster', slug: 'poster', variants: [{ sku: 'POS-S', label: 'Klein', priceCents: 1500 }, { sku: 'POS-L', label: 'Groot', priceCents: 2500, weightGrams: 2000 }] } })
@@ -33,8 +33,7 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   await ctx.db.insert(commerceStock).values({ sku: 'MOK', onHand: 5, reserved: 0 }).onConflictDoUpdate({ target: commerceStock.sku, set: { onHand: 5, reserved: 0 } })
 
   // A visitor's own orders answer only while the users capability is on.
-  await ctx.db.insert(tables.pluginCapabilities).values({ plugin: 'commerce', capability: 'users', state: 'active', params: {} })
-    .onConflictDoUpdate({ target: [tables.pluginCapabilities.plugin, tables.pluginCapabilities.capability], set: { state: 'active', reason: null } })
+  await grantCapability(ctx.db, 'commerce', 'users')
   const placed = new Date(Date.now() - 7 * 86_400_000)
   const { email, ...annsOrder } = ANNS_ORDER
   await ctx.db.insert(commerceOrders).values({ ...annsOrder, contactId: await findOrAddContact(ctx, { email }), status: 'fulfilled', carrier: 'PostNL', trackingNumber: '3SVBLD0000042', name: 'Ann de Vries', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' }, locale: 'nl', subtotalCents: 1250, shippingCents: 495, totalCents: 1745, createdAt: placed, paidAt: placed, expiresAt: placed })

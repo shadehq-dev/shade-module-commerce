@@ -18,7 +18,9 @@ import {
   resolveDataSource,
   runQueuedJobs,
   tables,
-  updateEmailSettings
+  updateEmailSettings,
+  setPluginSettings,
+  grantCapability
 } from '@shadestack/plugin-sdk/testing'
 import { findOrAddContact, SYSTEM_ACTOR_ID, withDb, type PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
@@ -170,7 +172,7 @@ describe('commerce', () => {
     // that take them, while the shop's optional `webhooks` is on (tested in SHADE).
     await test.db.delete(tables.events)
     const events = async () => (await test.db.select().from(tables.events).orderBy(tables.events.at)).filter(row => row.source === 'commerce').map(row => ({ event: row.name, data: row.data as Record<string, unknown> }))
-    await test.db.insert(tables.pluginCapabilities).values({ plugin: 'commerce', capability: 'webhooks', state: 'active', params: {} })
+    await grantCapability(test.db, 'commerce', 'webhooks')
     const { orderId } = await order([{ sku: 'MOK', quantity: 1 }])
     await report(orderId, 'paid')
     await refundOrder(ctx(), orderId, { amountCents: 500 })
@@ -555,7 +557,7 @@ describe('commerce', () => {
 
   it('ships for free from the threshold in the settings', async () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] }
-    await test.db.update(tables.plugins).set({ settings: { ...settings, freeShippingFromCents: 5000 } }).where(eq(tables.plugins.name, 'commerce'))
+    await setPluginSettings(test.db, 'commerce', { ...settings, freeShippingFromCents: 5000 })
     try {
       await order([{ sku: 'POS-L', quantity: 1 }])
       await order([{ sku: 'POS-L', quantity: 2 }])
@@ -564,7 +566,7 @@ describe('commerce', () => {
       // Free shipping: the VAT is only the goods' (5000 at 9%).
       expect(rows[1]!.vat).toEqual([{ rate: 9, grossCents: 5000, vatCents: 413 }])
     } finally {
-      await test.db.update(tables.plugins).set({ settings }).where(eq(tables.plugins.name, 'commerce'))
+      await setPluginSettings(test.db, 'commerce', settings)
     }
   })
 
@@ -704,13 +706,13 @@ describe('commerce', () => {
   })
 
   it('requires the terms when the shop says so, and ships only to its countries (decision 11)', async () => {
-    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true } }).where(eq(tables.plugins.name, 'commerce'))
+    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true })
     try {
       await expect(order([{ sku: 'POS-S', quantity: 1 }])).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'terms' }] })
       const placed = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'nl', terms: 'Ik ga akkoord met de algemene voorwaarden.' }, { idempotencyKey: 'terms-required' })
       expect(placed.orderNumber).toBeTruthy()
     } finally {
-      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } }).where(eq(tables.plugins.name, 'commerce'))
+      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
     const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'US' as const }, locale: 'nl' }, { idempotencyKey: 'abroad' })
     await expect(abroad).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
@@ -733,7 +735,7 @@ describe('commerce', () => {
   })
 
   it('asks for the shop\'s own terms text in the page\'s language, and keeps only a text it set (security review S9)', async () => {
-    const terms = (termsTexts?: { language: string, text: string }[]) => test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true, ...(termsTexts ? { termsTexts } : {}) } }).where(eq(tables.plugins.name, 'commerce'))
+    const terms = (termsTexts?: { language: string, text: string }[]) => setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true, ...(termsTexts ? { termsTexts } : {}) })
     const place = (text: string, key: string) => checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: `${key}@example.org`, name: 'Ann', shippingAddress: address, locale: 'nl', terms: text }, { idempotencyKey: key })
     try {
       // The defaults, in Dutch and English.
@@ -751,7 +753,7 @@ describe('commerce', () => {
       const [row] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, placed.orderId))
       expect(row!.terms).toMatchObject({ text: 'I know the terms of Voorbeeld.' })
     } finally {
-      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } }).where(eq(tables.plugins.name, 'commerce'))
+      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
   })
 
@@ -822,7 +824,7 @@ describe('commerce', () => {
   })
 
   it('charges a country its own shipping when the shop sets one', async () => {
-    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingCountries: [{ country: 'NL' }, { country: 'BE', cents: 995 }] } }).where(eq(tables.plugins.name, 'commerce'))
+    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingCountries: [{ country: 'NL' }, { country: 'BE', cents: 995 }] })
     try {
       const belgium = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'BE' }, locale: 'nl' }, { idempotencyKey: 'belgium-1' })
       const netherlands = await order([{ sku: 'POS-S', quantity: 1 }])
@@ -830,14 +832,14 @@ describe('commerce', () => {
       expect(rows.find(row => row.id === belgium.orderId)?.shippingCents).toBe(995)
       expect(rows.find(row => row.id === netherlands.orderId)?.shippingCents).toBe(495)
     } finally {
-      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } }).where(eq(tables.plugins.name, 'commerce'))
+      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
   })
 
   it('adds the weight surcharge of the parcel to the shipping (decision 0018)', async () => {
     const heavy = await createEntry(ctx(), 'commerce-products', { data: { title: 'Bank', slug: 'bank', variants: [{ sku: 'BANK', label: '', priceCents: 2000, trackStock: false, weightGrams: 3000 }] } })
     await publishEntry(ctx(), 'commerce-products', heavy.id, {})
-    await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingWeights: [{ fromGrams: 5000, cents: 700 }] } }).where(eq(tables.plugins.name, 'commerce'))
+    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingWeights: [{ fromGrams: 5000, cents: 700 }] })
     try {
       // One bench weighs 3 kg (under the band), two weigh 6 kg; the poster weighs nothing.
       const one = await order([{ sku: 'BANK', quantity: 1 }, { sku: 'POS-S', quantity: 1 }])
@@ -846,13 +848,13 @@ describe('commerce', () => {
       expect(rows.find(row => row.id === one.orderId)?.shippingCents).toBe(495)
       expect(rows.find(row => row.id === two.orderId)?.shippingCents).toBe(495 + 700)
     } finally {
-      await test.db.update(tables.plugins).set({ settings: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } }).where(eq(tables.plugins.name, 'commerce'))
+      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
   })
 
   it('charges the VAT of the delivery country with One-Stop-Shop, and none to a business abroad (decision 0018)', async () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] }
-    await test.db.update(tables.plugins).set({ settings: { ...settings, oss: true, businessCustomers: true } }).where(eq(tables.plugins.name, 'commerce'))
+    await setPluginSettings(test.db, 'commerce', { ...settings, oss: true, businessCustomers: true })
     try {
       const germany = { ...address, country: 'DE' as const }
       // A consumer in Germany: the same price, German VAT in it (the poster's 9% becomes 7%).
@@ -874,7 +876,7 @@ describe('commerce', () => {
       await expect(checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'x@firma.de', name: 'X', shippingAddress: germany, business: { company: 'X', vatNumber: 'BE0123456789' } }, { idempotencyKey: 'rc-2' }))
         .rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'business.vatNumber' }] })
     } finally {
-      await test.db.update(tables.plugins).set({ settings }).where(eq(tables.plugins.name, 'commerce'))
+      await setPluginSettings(test.db, 'commerce', settings)
     }
   })
 
@@ -884,7 +886,7 @@ describe('commerce', () => {
     // Czechia is not among the default shipping countries.
     await expect(checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: czechia }, { idempotencyKey: 'cz-0' }))
       .rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
-    await test.db.update(tables.plugins).set({ settings: { ...settings, oss: true, businessCustomers: true, shippingCountries: [{ country: 'NL' }, { country: 'CZ' }, { country: 'US', cents: 1995 }] } }).where(eq(tables.plugins.name, 'commerce'))
+    await setPluginSettings(test.db, 'commerce', { ...settings, oss: true, businessCustomers: true, shippingCountries: [{ country: 'NL' }, { country: 'CZ' }, { country: 'US', cents: 1995 }] })
     try {
       // A consumer in Czechia with One-Stop-Shop: the same price, the Czech reduced rate in it.
       const consumer = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: czechia, locale: 'en' }, { idempotencyKey: 'cz-1' })
@@ -905,7 +907,7 @@ describe('commerce', () => {
       await deliver()
       expect(sent[0]!.text).toContain('Export outside the EU: 0% VAT (Article 146 VAT Directive)')
     } finally {
-      await test.db.update(tables.plugins).set({ settings }).where(eq(tables.plugins.name, 'commerce'))
+      await setPluginSettings(test.db, 'commerce', settings)
     }
   })
 })
