@@ -125,8 +125,6 @@
       "addShippingWeight": "Gewichtsschijf toevoegen",
       "fromGrams": "Vanaf (grammen)",
       "weightCents": "Extra",
-      "invoiceSeller": "Je bedrijf op facturen",
-      "invoiceSellerHelp": "De naam, dan het adres, één per regel, zoals het op facturen moet staan. Leeg: de naam van de site.",
       "kvkNumber": "KvK-nummer",
       "kvkNumberHelp": "Je nummer bij de Kamer van Koophandel, op facturen.",
       "sellerVatNumber": "Btw-nummer",

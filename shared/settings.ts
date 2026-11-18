@@ -71,8 +71,8 @@ export const SETTINGS_FIELDS = [
     ],
     defaultValue: DEFAULT_TERMS_TEXTS
   },
-  // Who sells, on the invoices (a Dutch invoice names the seller's address, KvK and VAT numbers).
-  { kind: 'textarea', name: 'invoiceSeller', section: 'commerce.settings.sections.invoices', label: 'commerce.settings.invoiceSeller', help: 'commerce.settings.invoiceSellerHelp', maxLength: 500 },
+  // Who sells, on the invoices (a Dutch invoice names the seller's address, KvK and VAT numbers): the name and address
+  // are the business's main location in Settings, Locations (SHADE decision 0055 point 7.3); the numbers are these.
   { kind: 'text', name: 'kvkNumber', section: 'commerce.settings.sections.invoices', label: 'commerce.settings.kvkNumber', help: 'commerce.settings.kvkNumberHelp', maxLength: 20 },
   { kind: 'text', name: 'sellerVatNumber', section: 'commerce.settings.sections.invoices', label: 'commerce.settings.sellerVatNumber', help: 'commerce.settings.sellerVatNumberHelp', maxLength: 20 }
 ] as const satisfies readonly FieldDescriptor[]

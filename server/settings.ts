@@ -35,9 +35,8 @@ export async function shopSettings(ctx: ServiceContext) {
     oss: values.oss,
     /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0018). */
     businessCustomers: values.businessCustomers,
-    /** Who sells, on the invoices: name and address lines, KvK and VAT numbers. */
+    /** Who sells, on the invoices: the KvK and VAT numbers (the name and address are the main location's). */
     seller: {
-      lines: (values.invoiceSeller ?? '').split('\n').map(line => line.trim()).filter(Boolean),
       kvkNumber: (values.kvkNumber ?? '').trim(),
       vatNumber: (values.sellerVatNumber ?? '').trim()
     } satisfies Seller

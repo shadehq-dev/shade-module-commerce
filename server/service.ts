@@ -13,6 +13,7 @@ import {
   inTransaction,
   likePattern,
   lockKey,
+  nextNumber,
   normalizeUuid,
   notFound,
   ownedByContact,
@@ -39,7 +40,7 @@ import {
 import { addMoney } from '@shadestack/plugin-sdk/shared'
 import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { trackingOf, type Tracking } from '../shared/tracking.ts'
-import { commerceOrderLines, commerceOrderNumbers, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
+import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
 import { assertTransition, canMove, sourcesOf } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
@@ -260,11 +261,10 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       })
       if (short.length) throw Object.assign(conflict('Some items are no longer available in that quantity'), { issues: short })
     }
-    const year = now.getUTCFullYear()
-    await tx.insert(commerceOrderNumbers).values({ year, last: 0 }).onConflictDoNothing()
-    const [sequence] = await tx.update(commerceOrderNumbers).set({ last: sql`${commerceOrderNumbers.last} + 1` }).where(eq(commerceOrderNumbers.year, year)).returning()
+    // The order's number from SHADE's numbering (decision 0055 point 7.7): this year's series, taken in this transaction.
+    const { number } = await nextNumber(inTx, 'orders', { at: now, digits: 6 })
     const [created] = await tx.insert(commerceOrders).values({
-      number: `${year}-${String(sequence!.last).padStart(6, '0')}`,
+      number,
       contactId,
       name: parsed.name,
       shippingAddress: parsed.shippingAddress,

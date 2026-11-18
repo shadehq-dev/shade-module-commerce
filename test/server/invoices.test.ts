@@ -103,7 +103,10 @@ describe('commerce', () => {
   }
 
   it('makes an invoice when an order is paid, numbered without gaps, attached to the customer\'s email, and a credit invoice for a refund', async () => {
-    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], invoiceSeller: 'Voorbeeld B.V.\nVoorbeeldstraat 1\n1011 AB Amsterdam', kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' })
+    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' })
+    // The seller is the business's main location (SHADE's locations, decision 0055 point 7.3).
+    await test.db.delete(tables.locations)
+    await test.db.insert(tables.locations).values({ name: 'Voorbeeld B.V.', line1: 'Kade 9', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL', main: true })
     const pdfText = (content: string) => new TextDecoder('latin1').decode(Uint8Array.from(atob(content), char => char.charCodeAt(0)))
     // An order never paid gets no invoice; the next one paid gets the next number.
     const unpaid = await order([{ sku: 'MOK', quantity: 1 }])
@@ -127,7 +130,7 @@ describe('commerce', () => {
     expect(mail.attachments).toMatchObject([{ filename: `factuur-${first}.pdf`, contentType: 'application/pdf' }])
     const pdf = pdfText(mail.attachments![0]!.content)
     expect(pdf.startsWith('%PDF-1.4')).toBe(true)
-    for (const text of ['(Factuur)', `(${first})`, '(Voorbeeld B.V.)', '(KvK 12345678)', '(Btw-nummer NL123456789B01)', '(Ann de Vries)', '(Mok)', '(Verzending)', '(21%)', '(Totaal)']) expect(pdf).toContain(text)
+    for (const text of ['(Factuur)', `(${first})`, '(Voorbeeld B.V.)', '(Kade 9)', '(1011 AA Amsterdam)', '(KvK 12345678)', '(Btw-nummer NL123456789B01)', '(Ann de Vries)', '(Mok)', '(Verzending)', '(21%)', '(Totaal)']) expect(pdf).toContain(text)
     // Kept in the shop's private files; the team downloads it, with orders.read.
     const listed = (await listOrders(ctx(), {})).items.find(item => item.id === orderId)!
     expect(listed.invoices).toMatchObject([{ number: first, kind: 'invoice', totalCents: listed.totalCents }])

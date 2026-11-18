@@ -13,7 +13,7 @@ export const orderStatusEnum = pgEnum('commerce_order_status', ['pending', 'paid
 
 export const commerceOrders = pgTable('commerce_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
-  /** Human-facing number, `<year>-<sequence>`, assigned from `commerce_order_numbers` inside the checkout transaction. */
+  /** Human-facing number, `<year>-<sequence>` (`2026-000123`), from SHADE's numbering inside the checkout transaction (decision 0055 point 7.7). */
   number: text('number').notNull().unique(),
   status: orderStatusEnum('status').notNull().default('pending'),
   /**
@@ -116,12 +116,6 @@ export const commerceReservations = pgTable('commerce_reservations', {
   index('commerce_reservations_open_idx').on(t.expiresAt).where(sql`${t.consumedAt} is null and ${t.releasedAt} is null`)
 ])
 
-/** Per-year order number sequence (gapless enough for invoices; locked row per year). */
-export const commerceOrderNumbers = pgTable('commerce_order_numbers', {
-  year: integer('year').primaryKey(),
-  last: integer('last').notNull().default(0)
-})
-
 /**
  * Visitors' carts (the shop's starter components, Dimitri, 29 October 2026: on the server, its id in the browser): what
  * is in each, by SKU, never prices (those are read when shown and at checkout). Anonymous: no visitor's details. Removed
@@ -138,7 +132,7 @@ export const invoiceKindEnum = pgEnum('commerce_invoice_kind', ['invoice', 'cred
 
 /**
  * The shop's invoices (Dimitri, 31 October 2026): one when an order is paid, and a credit invoice for each refund, in
- * one unbroken series per year (`commerce_invoice_numbers`), so orders never paid leave no gaps. Each is a PDF in the
+ * one unbroken series per year (SHADE's numbering, series `invoices`), so orders never paid leave no gaps. Each is a PDF in the
  * shop's private files (`fileKey`, SHADE decision 0010 point 21), sent to the customer and downloaded by the team. A
  * bookkeeping record like its order: it goes with the order (seven years), never on a person's request.
  */
@@ -161,12 +155,6 @@ export const commerceInvoices = pgTable('commerce_invoices', {
   uniqueIndex('commerce_invoices_one_invoice_idx').on(t.orderId).where(sql`${t.kind} = 'invoice'`),
   check('commerce_invoices_credits_check', sql`(${t.kind} = 'credit') = (${t.credits} is not null)`)
 ])
-
-/** The last invoice number of each year: invoices are numbered `2026-0001`, `2026-0002`… without gaps. */
-export const commerceInvoiceNumbers = pgTable('commerce_invoice_numbers', {
-  year: integer('year').primaryKey(),
-  last: integer('last').notNull().default(0)
-})
 
 export const vatKindEnum = pgEnum('commerce_vat_kind', ['standard', 'reduced'])
 

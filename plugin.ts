@@ -6,12 +6,10 @@ import { OrderEventData } from './shared/events.ts'
 import { SETTINGS_FIELDS } from './shared/settings.ts'
 import {
   commerceOrderLines,
-  commerceOrderNumbers,
   commerceOrders,
   commerceReservations,
   commerceStock,
   commerceCarts,
-  commerceInvoiceNumbers,
   commerceInvoices,
   commerceProfiles,
   commerceVatRates
@@ -91,7 +89,7 @@ export default definePlugin({
   users: { profile: { table: 'commerce_profiles', column: 'user_id' } },
 
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceOrderNumbers, commerceCarts, commerceInvoices, commerceInvoiceNumbers, commerceVatRates, commerceProfiles },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceCarts, commerceInvoices, commerceVatRates, commerceProfiles },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables

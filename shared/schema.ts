@@ -1,4 +1,4 @@
-import { ConsentText, GivenConsent, Id, ListQuery, Timestamp } from '@shadestack/plugin-sdk/shared'
+import { checkPostcode, ConsentText, GivenConsent, Id, ListQuery, Timestamp } from '@shadestack/plugin-sdk/shared'
 import * as z from 'zod'
 import { EU_COUNTRIES, SHIPPING_COUNTRY_CHOICES, type EuCountry } from './countries.ts'
 
@@ -36,7 +36,8 @@ export const Address = z.object({
   city: z.string().trim().min(1).max(100),
   /** One of the countries the shop ships to. */
   country: ShipTo
-})
+// The postcode is one of the country's (SHADE's locations, decision 0055 point 7.3).
+}).superRefine(checkPostcode)
 export type Address = z.infer<typeof Address>
 
 /** What `checkout` takes: lines, the customer and the delivery address. */

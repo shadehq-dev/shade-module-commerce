@@ -92,7 +92,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `published_version_id` SHADE plans for published reads) and `0004_contacts.sql` (an order's `contact_id`, SHADE's
   contact of the customer's address, instead of the address: SHADE decision 0053 point 6); VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
-  `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, `commerce_order_numbers`, and
+  `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, and
   `commerce_vat_rates` (the shop's own rate per EU country and kind, and one pending rate with its start date). Database checks keep
   totals consistent (total = subtotal + shipping, refunded ≤ total, line total = unit × quantity, 0 ≤ reserved ≤ on
   hand). Products and categories are generated collection tables.
@@ -119,10 +119,18 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   point 24) and every 30 seconds in case it missed one.
 - Invoices: `server/invoices.ts` (`issueInvoice` in the payment's transaction, `issueCredit`
   in the refund's, `invoiceFile` for the team, `invoicesOf`), tables `commerce_invoices` (number, kind, order, the
-  invoice a credit names, amounts, file key) and `commerce_invoice_numbers` (the last number per year). The PDF is made by `server/pdf.ts`, a small writer of the shop's own (A4, standard Helvetica,
+  invoice a credit names, amounts, file key). The PDF is made by `server/pdf.ts`, a small writer of the shop's own (A4, standard Helvetica,
   WinAnsi, text, lines and boxes; no dependency), and kept in the shop's private files (`files` capability, retention
   `orders`; Private files). The customer's paid email and refund email attach it
-  (`invoiceAttachment`). Settings `invoiceSeller`, `kvkNumber`, `sellerVatNumber`; personal data source `files`.
+  (`invoiceAttachment`). The seller's name and address are the business's main location (SHADE's `mainLocation`,
+  decision 0055 point 7.3; the site's name while there is none), written its country's way, and the customer's
+  address too (`formatAddress`); settings `kvkNumber`, `sellerVatNumber`; personal data source `files`.
+- Numbers (SHADE's numbering, decision 0055 point 7.7: `nextNumber`, in the change's transaction, the year in the
+  site's time zone): orders from the series `orders` (`2026-000123`, at checkout), invoices and credit invoices from
+  one series `invoices` (`2026-0001`, when paid or refunded), so orders never paid leave no gap in the invoices.
+- Countries and addresses (SHADE's locations, decision 0055 point 7.3): `shared/countries.ts` takes the EU's 27 from
+  the SDK and keeps the shop's own choices (export countries, the default shipping countries); a delivery address's
+  postcode must be one of its country's (`checkPostcode` on `Address`).
 - Contacts (SHADE decision 0053 point 6): an order refers to the customer's contact (`contactReference`, found or
   added at checkout with `findOrAddContact`); its address is `contactEmail(contactId)`. The personal data source
   `orders` finds by contact, erases orders never paid and over (failed, expired, cancelled) and keeps the rest;

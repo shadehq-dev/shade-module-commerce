@@ -125,8 +125,6 @@
       "addShippingWeight": "Add a weight band",
       "fromGrams": "From (grams)",
       "weightCents": "Extra",
-      "invoiceSeller": "Your business on invoices",
-      "invoiceSellerHelp": "Its name, then its address, one per line, as it should stand on invoices. Empty: the site's name.",
       "kvkNumber": "KvK number",
       "kvkNumberHelp": "Your Chamber of Commerce number, shown on invoices.",
       "sellerVatNumber": "VAT number",

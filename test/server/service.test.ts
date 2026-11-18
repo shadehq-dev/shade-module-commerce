@@ -714,8 +714,11 @@ describe('commerce', () => {
     } finally {
       await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
-    const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'US' as const }, locale: 'nl' }, { idempotencyKey: 'abroad' })
+    const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, postalCode: '10001', country: 'US' as const }, locale: 'nl' }, { idempotencyKey: 'abroad' })
     await expect(abroad).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
+    // The postcode must be one of the country's (SHADE's locations, decision 0055 point 7.3).
+    const german = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, postalCode: '10115' }, locale: 'nl' }, { idempotencyKey: 'postcode' })
+    await expect(german).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.postalCode' }] })
   })
 
   it('forgets the IP hash once an order is no longer unpaid: paid, failed, expired or cancelled (security review S2)', async () => {
@@ -826,7 +829,7 @@ describe('commerce', () => {
   it('charges a country its own shipping when the shop sets one', async () => {
     await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingCountries: [{ country: 'NL' }, { country: 'BE', cents: 995 }] })
     try {
-      const belgium = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, country: 'BE' }, locale: 'nl' }, { idempotencyKey: 'belgium-1' })
+      const belgium = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, postalCode: '1000', country: 'BE' }, locale: 'nl' }, { idempotencyKey: 'belgium-1' })
       const netherlands = await order([{ sku: 'POS-S', quantity: 1 }])
       const rows = await test.db.select().from(commerceOrders)
       expect(rows.find(row => row.id === belgium.orderId)?.shippingCents).toBe(995)
@@ -856,7 +859,7 @@ describe('commerce', () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] }
     await setPluginSettings(test.db, 'commerce', { ...settings, oss: true, businessCustomers: true })
     try {
-      const germany = { ...address, country: 'DE' as const }
+      const germany = { ...address, postalCode: '10115', country: 'DE' as const }
       // A consumer in Germany: the same price, German VAT in it (the poster's 9% becomes 7%).
       const consumer = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: germany, locale: 'en' }, { idempotencyKey: 'oss-1' })
       // A German business: the price without Dutch VAT, and no VAT (reverse charge).
@@ -882,7 +885,7 @@ describe('commerce', () => {
 
   it('knows VAT for every EU country, ships only to its shipping countries, and exports at 0% (K3)', async () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] }
-    const czechia = { ...address, country: 'CZ' as const }
+    const czechia = { ...address, postalCode: '110 00', country: 'CZ' as const }
     // Czechia is not among the default shipping countries.
     await expect(checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: czechia }, { idempotencyKey: 'cz-0' }))
       .rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
@@ -891,7 +894,7 @@ describe('commerce', () => {
       // A consumer in Czechia with One-Stop-Shop: the same price, the Czech reduced rate in it.
       const consumer = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: czechia, locale: 'en' }, { idempotencyKey: 'cz-1' })
       // A customer in the United States: the price without Dutch VAT (the poster's 9%, shipping in proportion), at 0%.
-      const us = { ...address, country: 'US' as const }
+      const us = { ...address, postalCode: '10001', country: 'US' as const }
       const exported = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'bob@example.com', name: 'Bob', shippingAddress: us, locale: 'en' }, { idempotencyKey: 'us-1' })
       // A business outside the EU needs no EU VAT number, and is not reverse-charged.
       const business = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'buy@firm.com', name: 'Cy', shippingAddress: us, locale: 'en', business: { company: 'Firm Inc', vatNumber: '12-3456789' } }, { idempotencyKey: 'us-2' })

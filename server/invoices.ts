@@ -1,18 +1,18 @@
-import { assertCan, attachmentContent, normalizeUuid, notFound, pluginFiles, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { and, asc, eq, inArray, sql } from 'drizzle-orm'
-import { commerceInvoiceNumbers, commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
+import { assertCan, attachmentContent, mainLocation, nextNumber, normalizeUuid, notFound, pluginFiles, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { and, asc, eq, inArray } from 'drizzle-orm'
+import { commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf.ts'
 import { scaleMoney } from '@shadestack/plugin-sdk/shared'
 import { totalVat, type VatLine } from './vat.ts'
 import { isEuCountry } from '../shared/countries.ts'
 import { formatVatRate } from '../shared/format.ts'
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { formatAddress, formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
 
 /*
  * The shop's invoices (Dimitri, 31 October 2026): when an order is paid it gets an invoice, and each refund a credit
- * invoice naming it, numbered in one unbroken series per year (`2026-0001`), so orders that are never paid leave no
- * gaps. The PDF is made here (our own writer, `pdf.ts`) in the change's transaction, kept in the shop's private files
+ * invoice naming it, numbered in one unbroken series per year (`2026-0001`, SHADE's numbering, decision 0055 point
+ * 7.7), so orders that are never paid leave no gaps. The PDF is made here (our own writer, `pdf.ts`) in the change's transaction, kept in the shop's private files
  * (SHADE decision 0010 point 21), attached to the customer's email, and downloaded by the team from the order. What an
  * invoice must say in the Netherlands: the seller's name, address, KvK and VAT number, the customer, its number and
  * date, what was sold with its VAT rate, the amounts without VAT and the VAT per rate, and "btw verlegd" with both VAT
@@ -22,10 +22,11 @@ import { eur } from '../shared/money.ts'
 type OrderRow = typeof commerceOrders.$inferSelect
 type InvoiceRow = typeof commerceInvoices.$inferSelect
 
-/** The seller on its invoices: the shop's settings, with the site's name when none is given. */
+/**
+ * The seller's numbers on its invoices, from the shop's settings. Its name and address are the business's main location
+ * (SHADE's locations, decision 0055 point 7.3), read when the invoice is made; the site's name while there is none.
+ */
 export interface Seller {
-  /** Name and address, one per line (the first is the name). */
-  lines: string[]
   kvkNumber: string
   vatNumber: string
 }
@@ -36,12 +37,12 @@ export interface IssuedInvoice {
   pdf: Uint8Array
 }
 
-/** The next number of this year's series, in the change's transaction (the row is locked until it commits). */
-async function nextNumber(tx: DbOrTx, now: Date): Promise<string> {
-  const year = now.getUTCFullYear()
-  await tx.insert(commerceInvoiceNumbers).values({ year, last: 0 }).onConflictDoNothing()
-  const [sequence] = await tx.update(commerceInvoiceNumbers).set({ last: sql`${commerceInvoiceNumbers.last} + 1` }).where(eq(commerceInvoiceNumbers.year, year)).returning()
-  return `${year}-${String(sequence!.last).padStart(4, '0')}`
+/**
+ * The next number of this year's series of invoices and credit invoices, in the change's transaction: SHADE's numbering
+ * keeps the series' row locked until it commits, and a rollback gives the number back.
+ */
+async function nextInvoiceNumber(ctx: ServiceContext, tx: DbOrTx, now: Date): Promise<string> {
+  return (await nextNumber(withDb(ctx, tx), 'invoices', { at: now, digits: 4 })).number
 }
 
 const fileKeyOf = (number: string) => `invoices/${number}.pdf`
@@ -50,7 +51,7 @@ const fileKeyOf = (number: string) => `invoices/${number}.pdf`
 export async function issueInvoice(ctx: ServiceContext, tx: DbOrTx, order: OrderRow, seller: Seller, now = new Date()): Promise<IssuedInvoice | null> {
   const [existing] = await tx.select({ id: commerceInvoices.id }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, order.id), eq(commerceInvoices.kind, 'invoice')))
   if (existing) return null
-  const number = await nextNumber(tx, now)
+  const number = await nextInvoiceNumber(ctx, tx, now)
   const lines = await tx.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, order.id)).orderBy(asc(commerceOrderLines.position))
   const dutch = await isDutch(tx, order)
   const rows: TableRow[] = [
@@ -71,7 +72,7 @@ export async function issueCredit(ctx: ServiceContext, tx: DbOrTx, order: OrderR
   // Only a paid order is refunded, and it got its invoice when it was paid.
   const [original] = await tx.select({ number: commerceInvoices.number }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, order.id), eq(commerceInvoices.kind, 'invoice')))
   if (!original) throw new Error(`Order ${order.number} is refunded but has no invoice`)
-  const number = await nextNumber(tx, now)
+  const number = await nextInvoiceNumber(ctx, tx, now)
   const dutch = await isDutch(tx, order)
   const vat = shareOf(order.vat, amountCents, order.totalCents).map(line => ({ rate: line.rate, grossCents: -line.grossCents, vatCents: -line.vatCents }))
   const vatCents = totalVat(vat)
@@ -189,8 +190,12 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
   const locale = dutch ? 'nl-NL' : 'en-GB'
   const formatted = (cents: number) => formatMoney(eur(cents), locale)
   const day = (date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: site.timeZone }).format(date)
-  const country = (code: string) => new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code
-  const sellerLines = seller.lines.length ? seller.lines : [site.siteName]
+  // The business's main location: its name, then its address (its country only when it is not the customer's).
+  const location = await mainLocation({ db })
+  const address = order.shippingAddress
+  const sellerLines = location
+    ? [location.name, ...formatAddress(location.address, { locale, country: location.address.country !== address.country })]
+    : [site.siteName]
   const credit = content.kind === 'credit'
   const title = credit ? (dutch ? 'Creditfactuur' : 'Credit invoice') : (dutch ? 'Factuur' : 'Invoice')
   const doc = new PdfDocument({ title: `${title} ${content.number}`, author: sellerLines[0]!, createdAt: content.date })
@@ -219,8 +224,8 @@ async function renderInvoice(db: DbOrTx, content: InvoiceContent): Promise<Uint8
   // The customer.
   y = Math.max(y, factY) + 30
   doc.text(LEFT, y, dutch ? 'Aan' : 'To', { size: 9, color: GREY })
-  const address = order.shippingAddress
-  const customer = [order.company, order.name, address.line1, address.line2, `${address.postalCode} ${address.city}`, country(address.country), order.vatNumber ? `${dutch ? 'Btw-nummer' : 'VAT number'} ${order.vatNumber}` : null]
+  // The customer's address the way its country writes it.
+  const customer = [order.company, order.name, ...formatAddress(address, { locale }), order.vatNumber ? `${dutch ? 'Btw-nummer' : 'VAT number'} ${order.vatNumber}` : null]
   for (const line of customer) if (line) doc.text(LEFT, y += 14, line)
 
   // What was sold: description, quantity, price, VAT rate, amount (prices include VAT, as the shop shows them).
