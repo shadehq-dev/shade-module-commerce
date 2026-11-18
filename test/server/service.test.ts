@@ -711,6 +711,9 @@ describe('commerce', () => {
       await expect(order([{ sku: 'POS-S', quantity: 1 }])).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'terms' }] })
       const placed = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'nl', terms: 'Ik ga akkoord met de algemene voorwaarden.' }, { idempotencyKey: 'terms-required' })
       expect(placed.orderNumber).toBeTruthy()
+      // Kept as proof by SHADE's terms acceptance (decision 0055 point 7.11): the text, for the order, goods.
+      const [accepted] = await test.db.select().from(tables.termsAcceptances).where(eq(tables.termsAcceptances.subjectId, placed.orderId))
+      expect(accepted).toMatchObject({ owner: 'commerce', terms: 'checkout', text: 'Ik ga akkoord met de algemene voorwaarden.', subjectType: 'order', withdrawal: 'goods' })
     } finally {
       await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }

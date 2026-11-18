@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, gt, ilike, inArray, lt, or, sql, type SQL } 
 import * as z from 'zod'
 import {
   assertCan,
+  acceptTerms,
   cancelPayment,
   checkVatNumber,
   conflict,
@@ -39,12 +40,12 @@ import {
   type PublishCheck,
   type ServiceContext
 } from '@shadestack/plugin-sdk/server'
-import { addMoney } from '@shadestack/plugin-sdk/shared'
+import { acceptedText, addMoney } from '@shadestack/plugin-sdk/shared'
 import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { trackingOf, type Tracking } from '../shared/tracking.ts'
 import { commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from './commerce.sql.ts'
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
-import { assertTransition, canMove, sourcesOf } from './order-transitions.ts'
+import { assertTransition, canMove, ORDER_LIFECYCLE } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
 import { languageOf } from '../shared/format.ts'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
@@ -103,10 +104,15 @@ async function orderChanged(ctx: ServiceContext, id: string): Promise<void> {
  * warehouse system. Nothing while the shop's optional `webhooks` capability is skipped (SHADE sends none then).
  */
 async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: Record<string, unknown> = {}): Promise<void> {
-  const inTx = withDb(ctx, tx)
+  const { name, subject, data } = await orderEvent(tx, event, row, extra)
+  await emit(withDb(ctx, tx), name, subject, data)
+}
+
+/** An order event's name, subject and data: what `sendOrderEvent` emits, and what an order's lifecycle move emits with it. */
+async function orderEvent(tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: Record<string, unknown> = {}) {
   const lines = await tx.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, row.id)).orderBy(asc(commerceOrderLines.position))
   const email = (await emailsOf(tx, [row.id])).get(row.id) ?? null
-  await emit(inTx, event, { type: 'order', id: row.id }, {
+  return { name: event, subject: { type: 'order', id: row.id }, data: {
     id: row.id,
     number: row.number,
     status: row.status,
@@ -127,7 +133,7 @@ async function sendOrderEvent(ctx: ServiceContext, tx: DbOrTx, event: OrderEvent
     trackingNumber: row.trackingNumber,
     lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
     ...extra
-  })
+  } }
 }
 
 /** One order as the admin shows it, with its lines, invoices and payment. */
@@ -214,7 +220,9 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   const settings = await shopSettings(ctx)
   // The shop asks for the terms to be accepted (decision 11): the cart sends the text the customer ticked, which must
   // be the shop's own in one of its languages (security review S9), and that text is what is kept.
-  const terms = settings.requireTerms ? settings.termsTexts.map(entry => entry.text).find(text => text === parsed.terms?.trim()) : parsed.terms
+  // One of the shop's own texts (SHADE's `acceptedText`, decision 0055 point 7.11): only that is accepted, and kept as proof.
+  const offered = acceptedText(settings.termsTexts, parsed.terms)
+  const terms = settings.requireTerms ? offered : parsed.terms
   if (settings.requireTerms && !terms) throw validation('Invalid input', [{ path: 'terms', message: 'Accept the terms to order' }])
   const quantities = new Map<string, number>()
   for (const line of parsed.lines) quantities.set(line.sku, (quantities.get(line.sku) ?? 0) + line.quantity)
@@ -294,6 +302,9 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       ipHash,
       expiresAt
     }).returning()
+    // The proof of the accepted terms (SHADE's terms acceptance): the text, its version, the contact and when; goods,
+    // so 14 days of withdrawal from receipt.
+    if (offered) await acceptTerms(inTx, { terms: 'checkout', text: offered, contactId, subject: { type: 'order', id: created!.id }, withdrawal: 'goods', at: now })
     await tx.insert(commerceOrderLines).values(lines.map((line, position) => ({
       orderId: created!.id,
       position,
@@ -328,12 +339,12 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     await ctx.db.update(commerceOrders).set({ paymentId }).where(eq(commerceOrders.id, order.id))
     return { orderId: order.id, orderNumber: order.number, checkoutUrl }
   } catch (error) {
-    await inTransaction(ctx, async ({ db: tx }) => {
+    await inTransaction(ctx, async (inTx) => {
+      const tx = inTx.db
       // Only while the order is still waiting: a payment reported meanwhile is not undone.
-      const [failed] = await tx.update(commerceOrders).set({ status: 'failed', ipHash: null }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf('failed')))).returning()
+      const failed = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), 'failed', { set: { ipHash: null }, event: row => orderEvent(tx, 'order.cancelled', row) })
       if (!failed) return
       await releaseReservations(tx, order.id, now)
-      await sendOrderEvent(ctx, tx, 'order.cancelled', failed)
     })
     await orderChanged(ctx, order.id)
     throw error
@@ -413,7 +424,8 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
   let paidAfterCancel = false
   let changed = false
   const { seller } = await shopSettings(ctx)
-  await inTransaction(ctx, async ({ db: tx }) => {
+  await inTransaction(ctx, async (inTx) => {
+    const tx = inTx.db
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, key)).for('update')
     if (!order) return
     if (payment.status === 'paid' && canMove(order.status, 'paid')) {
@@ -432,23 +444,21 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
         }
         await tx.update(commerceReservations).set({ consumedAt: now }).where(eq(commerceReservations.id, reservation.id))
       }
-      const [updated] = await tx.update(commerceOrders).set({ status: 'paid', paidAt: now, oversold, ipHash: null }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf('paid')))).returning()
+      const updated = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), 'paid', { set: { paidAt: now, oversold, ipHash: null }, event: row => orderEvent(tx, 'order.paid', row, { paidAfterCancel, oversold }) })
       changed = true
       // Its invoice, numbered now: an order never paid gets none, so the series has no gaps.
       const invoice = updated ? await issueInvoice(ctx, tx, updated, seller, now) : null
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} paid${paidAfterCancel ? ' after it was cancelled' : ''}${oversold ? ' (oversold: check stock)' : ''}` })
       if (updated) {
-        await sendOrderEvent(ctx, tx, 'order.paid', updated, { paidAfterCancel, oversold })
         // The customer's confirmation and the shop's notification, sent once this commits.
         await queueOrderEmail(ctx, tx, { kind: 'paid', orderId: updated.id, invoiceId: invoice?.row.id ?? null })
         await queueOrderEmail(ctx, tx, { kind: 'paid-shop', orderId: updated.id, paidAfterCancel })
       }
     } else if (['failed', 'canceled', 'expired'].includes(payment.status) && canMove(order.status, payment.status === 'expired' ? 'expired' : 'failed')) {
-      const [ended] = await tx.update(commerceOrders).set({ status: payment.status === 'expired' ? 'expired' : 'failed', ipHash: null }).where(and(eq(commerceOrders.id, order.id), inArray(commerceOrders.status, sourcesOf(payment.status === 'expired' ? 'expired' : 'failed')))).returning()
+      await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), payment.status === 'expired' ? 'expired' : 'failed', { set: { ipHash: null }, event: row => orderEvent(tx, 'order.cancelled', row) })
       changed = true
       await releaseReservations(tx, order.id, now)
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Payment of order ${order.number} ${payment.status}` })
-      if (ended) await sendOrderEvent(ctx, tx, 'order.cancelled', ended)
     }
     // A refund the payment holds and the order does not: made outside SHADE (Mollie's dashboard).
     const current = await orderRow(tx, order.id)
@@ -492,13 +502,16 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
     .orderBy(asc(commerceOrders.expiresAt), asc(commerceOrders.id)).limit(limit)
   let released = 0
   for (const { id } of due) {
-    const ended = await inTransaction(ctx, async ({ db: tx }) => {
+    const ended = await inTransaction(ctx, async (inTx) => {
+      const tx = inTx.db
       const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, id)).for('update')
       if (!order || !canMove(order.status, 'expired')) return false
       await releaseReservations(tx, id, now)
-      const [expired] = await tx.update(commerceOrders).set({ status: 'expired', ipHash: null }).where(and(eq(commerceOrders.id, id), inArray(commerceOrders.status, sourcesOf('expired')))).returning()
-      await recordAudit(tx, ctx, { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: `Order ${order.number} expired unpaid; its stock was released` })
-      if (expired) await sendOrderEvent(ctx, tx, 'order.cancelled', expired)
+      await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, id), 'expired', {
+        set: { ipHash: null },
+        audit: { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: `Order ${order.number} expired unpaid; its stock was released` },
+        event: row => orderEvent(tx, 'order.cancelled', row)
+      })
       released++
       return true
     })
@@ -598,14 +611,17 @@ export async function getOrder(ctx: ServiceContext, id: string): Promise<Order> 
 export async function updateOrderStatus(ctx: ServiceContext, id: string, input: z.input<typeof UpdateOrderStatusInput>, now = new Date()): Promise<Order> {
   assertCan(ctx.actor, 'commerce.orders.manage')
   const { status, note, carrier, trackingNumber } = parseInput(UpdateOrderStatusInput, input)
-  const updated = await inTransaction(ctx, async ({ db: tx }) => {
+  const updated = await inTransaction(ctx, async (inTx) => {
+    const tx = inTx.db
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, (await orderRow(tx, id)).id)).for('update')
     if (status === 'cancelled' && order!.status === 'paid') throw conflict('A paid order is cancelled by refunding it')
     assertTransition(order!.status, status)
     if (status === 'cancelled') await releaseReservations(tx, order!.id, now)
-    const [row] = await tx.update(commerceOrders).set({ status, ...(carrier ? { carrier, trackingNumber } : {}), updatedBy: teamMemberIdOf(ctx), ipHash: null }).where(and(eq(commerceOrders.id, order!.id), inArray(commerceOrders.status, sourcesOf(status)))).returning()
-    await recordAudit(tx, ctx, { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${carrier ? ` with ${carrier} ${trackingNumber}` : ''}${note ? `: ${note}` : ''}` })
-    if (status === 'cancelled') await sendOrderEvent(ctx, tx, 'order.cancelled', row!)
+    const row = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order!.id), status, {
+      set: { ...(carrier ? { carrier, trackingNumber } : {}), updatedBy: teamMemberIdOf(ctx), ipHash: null },
+      audit: { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${carrier ? ` with ${carrier} ${trackingNumber}` : ''}${note ? `: ${note}` : ''}` },
+      ...(status === 'cancelled' ? { event: (moved: OrderRow) => orderEvent(tx, 'order.cancelled', moved) } : {})
+    })
     // The customer's "on its way" email, sent once this commits.
     if (status === 'fulfilled') await queueOrderEmail(ctx, tx, { kind: 'shipped', orderId: row!.id })
     return row!

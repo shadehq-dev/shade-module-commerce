@@ -177,7 +177,7 @@ external view and marked personal; `sendOrderEvent` in `server/service.ts` emits
 
 ### Tests
 
-- `plugins/commerce/test/server/order-transitions.test.ts`: `ORDER_TRANSITIONS` (`server/order-transitions.ts`), the one table of the moves an order's status may make; every status write in `server/service.ts` follows it. `service.test.ts` "does not undo a payment when the checkout fails after it": the checkout failure branch leaves a paid order paid.
+- `plugins/commerce/test/server/order-transitions.test.ts`: `ORDER_TRANSITIONS` (`server/order-transitions.ts`), the one table of the moves an order's status may make, on SHADE's lifecycle guard (`ORDER_LIFECYCLE`, `defineLifecycle`, decision 0055 point 7.10); every status write in `server/service.ts` is its `move`: only from a source status, with the audit entry and the order event in the same transaction. `service.test.ts` "does not undo a payment when the checkout fails after it": the checkout failure branch leaves a paid order paid.
 - `plugins/commerce/test/plugin.test.ts`: the manifest passes the loader checks.
 - `plugins/commerce/test/server/pdf.test.ts`: a valid PDF (every object where the cross-reference table says), € and Dutch
   letters in WinAnsi, widths, right alignment and wrapping.
@@ -254,7 +254,9 @@ Facts the guide used to give, kept here for developers.
   whichever are chosen, and a country outside the EU is an export at 0%. A cart shown for a country the shop does
   not ship to is worked out for its first shipping country. Missing terms with *Require accepting
   the terms*, or a text that is none of `termsTexts` (the setting, per language; `DEFAULT_TERMS_TEXTS` when empty),
-  is VALIDATION on `terms`, and the shop's text is what is kept (security review S9); stock below reserved is VALIDATION; disallowed status changes are CONFLICT. The
+  is VALIDATION on `terms`, and the shop's text is what is kept (security review S9), with SHADE's proof of it
+  (`acceptedText` and `acceptTerms`, decision 0055 point 7.11: terms `checkout`, the order, goods, so 14 days of
+  withdrawal from receipt); stock below reserved is VALIDATION; disallowed status changes are CONFLICT. The
   Shipped status is stored as `fulfilled`. During a refund the order and its payment stay locked from the check until
   the refund is recorded. Unpaid orders go after 90 days by the retention kind `commerce.unpaid-orders`. The
   reservation job is `commerce.release-reservations` (every minute, `releaseExpiredReservations`, at most 100 orders a run, the longest due first). VAT and shipping run
