@@ -1,4 +1,4 @@
-import { contactReference, teamMemberReference, userReference, type GivenConsent } from '@shadestack/plugin-sdk/server'
+import { contactReference, teamMemberReference, userReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema.ts'
@@ -35,6 +35,11 @@ export const commerceOrders = pgTable('commerce_orders', {
   vatCountry: text('vat_country').notNull().default('NL'),
   /** An EU business outside the Netherlands with a VAT number: no VAT charged (reverse charge). */
   reverseCharge: boolean('reverse_charge').notNull().default(false),
+  /**
+   * What decided the reverse-charged VAT number (SHADE's tax, decision 0055 point 7.6): `vies`, `format` (VIES is off) or
+   * `format-vies-unanswered` (VIES did not answer); null without reverse charge.
+   */
+  vatNumberCheck: text('vat_number_check').$type<VatNumberCheckedBy>(),
   company: text('company'),
   vatNumber: text('vat_number'),
   /** The terms the customer accepted at checkout (the checkbox's text and when), if the cart asked (known issue 2.8). */
@@ -154,27 +159,6 @@ export const commerceInvoices = pgTable('commerce_invoices', {
   // One invoice per order; its credit invoices are as many as its refunds (the state machines audit, S2).
   uniqueIndex('commerce_invoices_one_invoice_idx').on(t.orderId).where(sql`${t.kind} = 'invoice'`),
   check('commerce_invoices_credits_check', sql`(${t.kind} = 'credit') = (${t.credits} is not null)`)
-])
-
-export const vatKindEnum = pgEnum('commerce_vat_kind', ['standard', 'reduced'])
-
-/**
- * The shop's own VAT rates over the dated defaults (`EU_VAT_RATES`, V1a, 16 November 2026): per country the shop ships
- * to and kind (standard, main reduced), the rate in force instead of the default (null: the default), and one pending
- * rate with the date it starts, applied from 00:00 that day in the site's time zone. No row: the default.
- */
-export const commerceVatRates = pgTable('commerce_vat_rates', {
-  country: text('country').notNull(),
-  kind: vatKindEnum('kind').notNull(),
-  rate: numeric('rate', { precision: 4, scale: 1, mode: 'number' }),
-  pendingRate: numeric('pending_rate', { precision: 4, scale: 1, mode: 'number' }),
-  pendingFrom: date('pending_from', { mode: 'string' }),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedBy: teamMemberReference('updated_by')
-}, t => [
-  primaryKey({ columns: [t.country, t.kind] }),
-  check('commerce_vat_rates_range_check', sql`(${t.rate} is null or ${t.rate} between 0 and 30) and (${t.pendingRate} is null or ${t.pendingRate} between 0 and 30)`),
-  check('commerce_vat_rates_pending_check', sql`(${t.pendingRate} is null) = (${t.pendingFrom} is null)`)
 ])
 
 /**

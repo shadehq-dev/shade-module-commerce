@@ -11,13 +11,13 @@ import {
   commerceStock,
   commerceCarts,
   commerceInvoices,
-  commerceProfiles,
-  commerceVatRates
+  commerceProfiles
 } from './server/commerce.sql.ts'
 import { collectionTables } from './server/collections.generated.sql.ts'
 import { productsSource } from './server/products.ts'
 import { commerceTools } from './server/mcp.ts'
 import { EMAIL_TEMPLATES } from './server/email-templates.ts'
+import { ossSales } from './server/oss.ts'
 import { routes } from './server/routes.ts'
 import { STARTERS } from './server/starters.ts'
 import { orderEmailJob } from './server/notify.ts'
@@ -89,7 +89,7 @@ export default definePlugin({
   users: { profile: { table: 'commerce_profiles', column: 'user_id' } },
 
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceCarts, commerceInvoices, commerceVatRates, commerceProfiles },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceReservations, commerceCarts, commerceInvoices, commerceProfiles },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
@@ -117,10 +117,6 @@ export default definePlugin({
     sidebar: [
       // The badge: paid orders not marked shipped yet (decision 12).
       { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count' }
-    ],
-    // The VAT rates section on the shop's settings page (V1a): defaults, the shop's own rates and pending ones.
-    settings: [
-      { id: 'vat-rates', label: 'commerce.vatRates.title', file: 'admin/VatRatesSettings.vue' }
     ],
     // What a person ordered, on SHADE's People screen (SHADE decision 0053 point 6.5).
     contactPanels: [
@@ -211,6 +207,10 @@ export default definePlugin({
         .returning({ id: commerceOrders.id })).length
     }
   ],
+
+  // The shop's sales and refunds at other EU countries' VAT, for the business's One-Stop-Shop report (SHADE decision 0055
+  // point 7.6).
+  taxSales: ossSales,
 
   // What a person can ask to see (decision 0018), by their contacts (SHADE decision 0053 point 6). Paid orders are
   // bookkeeping records: the law keeps them seven years, after which retention deletes them; a request to delete them

@@ -3,6 +3,7 @@ import * as z from 'zod'
 import {
   assertCan,
   cancelPayment,
+  checkVatNumber,
   conflict,
   contactEmail,
   createCheckout,
@@ -29,6 +30,7 @@ import {
   toIsoOrNull,
   unauthorized,
   validation,
+  vatRatesAt,
   withDb,
   type DbOrTx,
   type Paginated,
@@ -53,7 +55,6 @@ import { shopSettings } from './settings.ts'
 import { publishedVariants, releaseReservations } from './stock.ts'
 import { chargeOrder, goodsGross, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
 import { isEuCountry } from '../shared/countries.ts'
-import { vatRatesAt } from './vat-rates.ts'
 
 /*
  * The shop (decision 0010): checkout with stock reservations, payment through the payments service,
@@ -168,6 +169,7 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
     vat: row.vat,
     vatCountry: row.vatCountry,
     reverseCharge: row.reverseCharge,
+    vatNumberCheck: row.vatNumberCheck ?? null,
     company: row.company,
     vatNumber: row.vatNumber,
     terms: row.terms ?? null,
@@ -234,11 +236,18 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     throw validation('Invalid input', [{ path: 'business.vatNumber', message: 'This is not a VAT number of the delivery country' }])
   }
   const reverseCharge = isReverseCharge(settings, country, vatNumber)
+  // A number of the right format is checked in VIES when the business switched that on (SHADE's tax, decision 0055
+  // point 7.6), before the order's transaction: an outside call never holds the stock's locks. VIES saying no refuses
+  // it; VIES not answering leaves it to the format, and the order keeps which check decided.
+  const vatNumberCheck = reverseCharge ? await checkVatNumber(ctx, country, vatNumber!) : null
+  if (vatNumberCheck && !vatNumberCheck.valid) {
+    throw validation('Invalid input', [{ path: 'business.vatNumber', message: 'This VAT number is not valid in VIES' }])
+  }
   const charged = chargeOrder(
     lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatCategory: line.variant.vatCategory })),
     shippingFor(grossSubtotal, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)),
     // The rates in force now (the shop's own over the defaults): an order just after a rate's start gets the new one.
-    { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx.db, now) }
+    { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx, now) }
   )
   const { subtotalCents, shippingCents, vat } = charged
   const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)
@@ -276,6 +285,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       vat,
       vatCountry: charged.export || (settings.oss && !reverseCharge) ? country : HOME_COUNTRY,
       reverseCharge,
+      vatNumberCheck: vatNumberCheck?.checkedBy ?? null,
       company: parsed.business?.company ?? null,
       vatNumber: vatNumber ?? null,
       // The terms the customer ticked, and when (known issue 2.8).

@@ -35,12 +35,8 @@ pnpm exec shade-plugin sign dist/commerce-<version>.shade-plugin.json --name <ke
 An instance installs the signed package on its Plugins screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
 The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release.
 
-Before each release, and when a country announces a VAT change:
-- [ ] Compare `EU_VAT_RATES` (`server/eu-vat.ts`) with the European Commission's published rates (its "VAT rates in the
-  EU" list). When a rate changed, update the table and `EU_VAT_RATES_AS_OF` in their own pull request, with a release
-  note. `pnpm package` prints the defaults' date for the release notes, and warns when it is older than 12 months
-  (`scripts/vat-rates-check.ts`). Nothing fetches rates at run time: a shop sets a changed rate in its *VAT rates*
-  settings until the release (decision 0001).
+The VAT rates are SHADE's since batch EB4 (its tax part, decision 0055 point 7.6): their check before a release is
+SHADE's (`pnpm vat-rates:check`), and a business sets a changed rate on Settings, *VAT rates*.
 
 See *Writing a plugin* in the SHADE docs, and *Shop* for what it does.
 
@@ -80,10 +76,13 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   (with the credit invoice) and shipped (with the carrier and tracking number; `shared/tracking.ts` holds the known
   carriers and their https tracking pages). `onPaymentStatus` also records a refund the payment holds and the order does
   not (made in Mollie's dashboard; core passes the payment on again when its refunded amount grows), through the same
-  `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings. `server/vat-rates.ts` —
-  `vatRatesAt` (the rates in force at a moment, which the cart and checkout charge), `listVatRates` and `setVatRate`
-  (the *VAT rates* settings section, `admin/VatRatesSettings.vue`, manifest `admin.settings`; plugin admins only,
-  audited as `commerce.vat-rates.update` with the country, kind and rates).
+  `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings. The cart and checkout charge the business's VAT rates in
+  force (SHADE's `vatRatesAt`, decision 0055 point 7.6); `server/eu-vat.ts` and `server/vat.ts` are the shop's own on
+  SHADE's tax part: its home country, its settings and `chargeOrder`. A business's VAT number is checked with SHADE's
+  `checkVatNumber` (in VIES when the business switched that on) before the order's transaction; VIES saying no refuses
+  it, and the order keeps which check decided (`vat_number_check`). `server/oss.ts`: `ossSales`, the manifest part
+  `taxSales`: the invoices and credit invoices of a period at another EU country's VAT, for the business's
+  One-Stop-Shop report.
 - Data source: `server/products.ts` (`commerce.products`, reads public entries as the system actor).
 - Publish check: `uniqueSkus` (manifest `publishChecks`, `shade/features/entries/server/publish-checks.ts`); it locks
   the SKUs' stock rows (created when missing, in SKU order as checkout does), so two publishes with one SKU take turns.
@@ -92,8 +91,8 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `published_version_id` SHADE plans for published reads) and `0004_contacts.sql` (an order's `contact_id`, SHADE's
   contact of the customer's address, instead of the address: SHADE decision 0053 point 6); VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
-  `commerce_order_lines`, `commerce_stock`, `commerce_reservations`, and
-  `commerce_vat_rates` (the shop's own rate per EU country and kind, and one pending rate with its start date). Database checks keep
+  `commerce_order_lines`, `commerce_stock` and `commerce_reservations` (`0008_tax.sql`: `commerce_vat_rates` went to
+  SHADE's `vat_rates`, and orders gained `vat_number_check`). Database checks keep
   totals consistent (total = subtotal + shipping, refunded ≤ total, line total = unit × quantity, 0 ≤ reserved ≤ on
   hand). Products and categories are generated collection tables.
 - A reservation is open (`consumed_at` and `released_at` both empty), consumed (paid), released (failed, expired or
@@ -182,6 +181,8 @@ external view and marked personal; `sendOrderEvent` in `server/service.ts` emits
 - `plugins/commerce/test/server/invoices.test.ts`: "makes an invoice when an order is paid, numbered without gaps, attached
   to the customer's email, and a credit invoice for a refund" (what the PDF says, the download's permission, the
   person's data).
+  Its part of the One-Stop-Shop report: a German consumer's invoice and credit invoice at Germany's VAT, not a
+  reverse-charged business or a Dutch sale, and nothing outside the period.
 - `plugins/commerce/test/server/service.test.ts`: "tells other systems about its orders": nothing while the capability is
   off; then placed, paid, refunded and a failed payment's cancel, each with the order's data.
 - `plugins/commerce/test/server/service.test.ts` (Postgres, fake Mollie provider): checkout with server prices,
@@ -205,14 +206,14 @@ external view and marked personal; `sendOrderEvent` in `server/service.ts` emits
   email saying so.
 - `plugins/commerce/test/shared/shipping.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
   reached.
-- `plugins/commerce/test/server/eu-vat.test.ts`: all 27 EU countries with rates and VAT number formats (Greece's `EL`),
-  a product's VAT category read or refused, rates per country and category, the same price with another country's
+- `plugins/commerce/test/server/eu-vat.test.ts`: the shop's VAT on SHADE's tax part: all 27 EU countries with rates and
+  VAT number formats (Greece's `EL`), a product's VAT category read or refused, rates per country and category, the same price with another country's
   VAT, a business abroad charged without VAT, an export outside the EU without VAT at 0%, and charging from the rates
   in force.
-- `plugins/commerce/test/server/vat-rates.test.ts` (Postgres): the defaults with their date, for plugin admins only; a
-  rate of the shop's own in the cart and at checkout, audited with country and rate, and reset; rates outside 0–30 or
-  with two decimals and start dates not after today refused; a pending rate before, at and after 00:00 in the site's
-  time zone; past orders unchanged.
+- `plugins/commerce/test/server/vat-rates.test.ts` (Postgres): the business's own rate (SHADE's `vat_rates`) in the
+  cart and at checkout; a pending rate before and at 00:00 in the site's time zone; past orders unchanged; a business's
+  VAT number decided by its format while VIES is off, by VIES once on, refused when VIES says no, and left to the
+  format, recorded, when VIES does not answer.
 - `plugins/commerce/test/scripts/vat-rates-check.test.ts`: the release warning after 12 months.
 - `plugins/commerce/test/server/turn-off.test.ts` (Postgres): product pages redirected while off and restored when
   on; uninstall backs up and deletes the products.

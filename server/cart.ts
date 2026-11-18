@@ -1,8 +1,7 @@
 import { eq } from 'drizzle-orm'
-import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound, parseInput, readSiteSettings, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { actAsPlugin, inTransaction, listPublicEntries, normalizeUuid, notFound, parseInput, readSiteSettings, validation, vatRatesAt, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { CartChangeInput, CartCheckoutInput, CartViewQuery, type CheckoutResult } from '../shared/schema.ts'
 import { chargeOrder, goodsGross, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
-import { vatRatesAt } from './vat-rates.ts'
 import { shippingFor } from '../shared/shipping.ts'
 import { formatVatRate, languageOf } from '../shared/format.ts'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
@@ -86,7 +85,7 @@ export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date
   const country = settings.shipsTo.includes(query.country) ? query.country : settings.shipsTo[0]!
   const reverseCharge = isReverseCharge(settings, country, vatNumber)
   const shipping = lines.length ? shippingFor(grossSubtotal, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)) : 0
-  const charged = chargeOrder(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatCategory: line.variant.vatCategory })), shipping, { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx.db, now) })
+  const charged = chargeOrder(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatCategory: line.variant.vatCategory })), shipping, { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx, now) })
   const countries = new Intl.DisplayNames([language], { type: 'region' })
   const free = language.startsWith('nl') ? 'gratis' : 'free'
   return {

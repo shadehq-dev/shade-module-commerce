@@ -17,18 +17,11 @@
   "Invoice not found": "Factuur niet gevonden",
   "The invoice's file is no longer kept": "Het bestand van de factuur wordt niet meer bewaard",
   "Sign in first": "Meld je eerst aan",
-  "At least 0": "Minstens 0",
-  "At most 30": "Hoogstens 30",
-  "At most one decimal": "Hoogstens één decimaal",
-  "Enter a rate": "Vul een tarief in",
-  "Not a date": "Geen geldige datum",
-  "Nothing to change": "Er is niets te wijzigen",
-  "Start after today; a rate from today is set without a date": "Kies een datum na vandaag; een tarief vanaf vandaag stel je in zonder datum",
-  "Not an EU country": "Geen EU-land",
   "Letters, digits, spaces, dots, dashes, ampersands and apostrophes only": "Alleen letters, cijfers, spaties, punten, streepjes, ampersands en apostrofs",
   "Letters, digits and dashes only": "Alleen letters, cijfers en streepjes",
   "Give the carrier and the tracking number together": "Vul de vervoerder en het trackingnummer allebei in",
   "Only a shipped order has a tracking number": "Alleen een verzonden bestelling heeft een trackingnummer",
   "Only a paid or shipped order has a tracking number": "Alleen een betaalde of verzonden bestelling heeft een trackingnummer",
-  "There are more tracked SKUs than the stock list can show": "Er zijn meer gevolgde SKU's dan de voorraadlijst kan tonen"
+  "There are more tracked SKUs than the stock list can show": "Er zijn meer gevolgde SKU's dan de voorraadlijst kan tonen",
+  "This VAT number is not valid in VIES": "Dit btw-nummer is niet geldig volgens VIES"
 }

@@ -1,4 +1,4 @@
-import { checkPostcode, ConsentText, GivenConsent, Id, ListQuery, Timestamp } from '@shadestack/plugin-sdk/shared'
+import { checkPostcode, ConsentText, VAT_NUMBER_CHECKS, GivenConsent, Id, ListQuery, Timestamp } from '@shadestack/plugin-sdk/shared'
 import * as z from 'zod'
 import { EU_COUNTRIES, SHIPPING_COUNTRY_CHOICES, type EuCountry } from './countries.ts'
 
@@ -97,6 +97,8 @@ export const Order = z.object({
   vatCountry: z.string(),
   /** No VAT charged: an EU business outside the Netherlands with a VAT number (reverse charge). */
   reverseCharge: z.boolean(),
+  /** What decided the reverse-charged VAT number: VIES, its format (VIES off), or its format because VIES did not answer. */
+  vatNumberCheck: z.enum(VAT_NUMBER_CHECKS).nullable(),
   /** The business ordered for, when one was given. */
   company: z.string().nullable(),
   vatNumber: z.string().nullable(),
@@ -156,37 +158,6 @@ export const RefundInput = z.object({
   reason: z.string().trim().max(255).optional()
 })
 export type RefundInput = z.infer<typeof RefundInput>
-
-/** A VAT rate a shop sets: 0–30, at most one decimal (25.5, 13.5). */
-export const VatRateValue = z.number({ message: 'Enter a rate' }).min(0, { message: 'At least 0' }).max(30, { message: 'At most 30' })
-  .refine(rate => Math.abs(rate * 10 - Math.round(rate * 10)) < 1e-9, { message: 'At most one decimal' })
-
-/**
- * A change to a country's rate of one kind (the VAT rates panel, V1a): `rate` the shop's own rate from now (null: the
- * default again), `pending` a rate from a later date, 00:00 in the site's time zone (null: none pending).
- */
-export const VatRateChange = z.object({
-  country: z.enum(EU_COUNTRIES, { message: 'Not an EU country' }),
-  kind: z.enum(['standard', 'reduced']),
-  rate: VatRateValue.nullable().optional(),
-  pending: z.object({ rate: VatRateValue, from: z.iso.date({ message: 'Not a date' }) }).nullable().optional()
-}).refine(change => change.rate !== undefined || change.pending !== undefined, { message: 'Nothing to change' })
-
-/** One rate in the panel: the default, the shop's own in force (null: the default), what is charged now, and a pending one. */
-export interface VatRateState {
-  default: number
-  own: number | null
-  current: number
-  pending: { rate: number, from: string } | null
-}
-
-/** The VAT rates panel: the defaults' date, the site's time zone and today in it, and each country's two rates. */
-export interface VatRatesView {
-  asOf: string
-  timeZone: string
-  today: string
-  countries: ({ country: EuCountry } & Record<'standard' | 'reduced', VatRateState>)[]
-}
 
 export const SetStockInput = z.object({
   onHand: z.number().int().min(0).max(1_000_000),

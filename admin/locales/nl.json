@@ -140,33 +140,6 @@
       "termsLanguage": "Taal (code)",
       "termsText": "Tekst"
     },
-    "vatRates": {
-      "title": "Btw-tarieven",
-      "intro": "De tarieven die de winkel rekent per EU-land, ook als hij er niet heen verzendt: het standaardtarief en het belangrijkste verlaagde tarief (de btw-categorie van een product). De standaardwaarden zijn van {date}; je boekhouder controleert de tarieven, en je stelt een eigen tarief in als een land er een wijzigt. Een tarief vanaf een datum gaat in om 00:00 die dag ({timeZone}). Bestellingen die al geplaatst zijn houden de tarieven waarmee ze zijn berekend. Buiten de EU is een bestelling export tegen 0%.",
-      "country": "Land",
-      "kinds": {
-        "standard": "Standaard",
-        "reduced": "Verlaagd"
-      },
-      "change": "{kind} tarief van {country}",
-      "defaultIs": "Standaardwaarde {rate}",
-      "pending": "{rate} vanaf {date}",
-      "formHelp": "De standaardwaarde is {rate}.",
-      "rate": "Tarief (%)",
-      "rateHelp": "0 tot 30, hoogstens één decimaal (25,5).",
-      "when": "Gaat in",
-      "now": "Nu",
-      "later": "Vanaf een datum",
-      "from": "Ingangsdatum",
-      "fromHelp": "Vanaf 00:00 die dag ({timeZone}). Per land en soort kan één tarief wachten; een nieuw tarief vervangt het.",
-      "save": "Opslaan",
-      "reset": "Terug naar de standaardwaarde ({rate})",
-      "removePending": "Wachtend tarief verwijderen",
-      "saved": "Btw-tarief opgeslagen",
-      "resetDone": "Terug naar het standaardtarief",
-      "pendingRemoved": "Wachtend tarief verwijderd",
-      "failed": "Het btw-tarief is niet opgeslagen"
-    },
     "retention": {
       "carts": "Winkelwagens",
       "cartsHelp": "Wat bezoekers in een winkelwagen deden en daar lieten staan. Een winkelwagen bevat geen persoonsgegevens en verdwijnt zodra de bestelling is geplaatst.",

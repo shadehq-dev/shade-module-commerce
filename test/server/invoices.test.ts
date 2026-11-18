@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import commerce from '../../plugin.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceReservations, commerceStock } from '../../server/commerce.sql.ts'
 import { invoiceFile } from '../../server/invoices.ts'
+import { ossSales } from '../../server/oss.ts'
 import { createEntry, findPersonalData, handlePaymentWebhook, publishEntry, runQueuedJobs, tables, updateEmailSettings, setPluginSettings } from '@shadestack/plugin-sdk/testing'
 import { findOrAddContact, type PaymentStatus } from '@shadestack/plugin-sdk/server'
 import {
@@ -178,5 +179,34 @@ describe('commerce', () => {
     // A paid order without paid_at is refused; with it, the same write is allowed.
     expect(await codeOf(test.db.update(commerceOrders).set({ status: 'paid' }).where(eq(commerceOrders.id, placed!.id)))).toBe('23514')
     await test.db.update(commerceOrders).set({ status: 'paid', paidAt: new Date() }).where(eq(commerceOrders.id, placed!.id))
+  })
+
+  it('gives the business’s One-Stop-Shop report its invoices and credit invoices at another EU country’s VAT, not reverse-charged sales (SHADE decision 0055 point 7.6)', async () => {
+    await setPluginSettings(test.db, 'commerce', { shippingCents: 0, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], oss: true, businessCustomers: true })
+    try {
+      const germany = { line1: 'Hauptstraße 1', postalCode: '10115', city: 'Berlin', country: 'DE' as const }
+      const from = new Date()
+      // A German consumer: the mug at Germany's 19% (€12.50 with €2.00 VAT).
+      const consumer = await checkout(ctx(null), { lines: [{ sku: 'MOK', quantity: 1 }], email: 'kunde@example.de', name: 'Kunde', shippingAddress: germany, locale: 'en' }, { idempotencyKey: 'oss-consumer' })
+      await report(consumer.orderId, 'paid')
+      // A German business with a VAT number: reverse charge, not One-Stop-Shop.
+      const business = await checkout(ctx(null), { lines: [{ sku: 'MOK', quantity: 1 }], email: 'firma@example.de', name: 'Firma', shippingAddress: germany, locale: 'en', business: { company: 'Firma GmbH', vatNumber: 'DE123456789' } }, { idempotencyKey: 'oss-business' })
+      await report(business.orderId, 'paid')
+      expect((await test.db.select({ check: commerceOrders.vatNumberCheck }).from(commerceOrders).where(eq(commerceOrders.id, business.orderId)))[0]!.check).toBe('format')
+      // A Dutch consumer: Dutch VAT, not One-Stop-Shop.
+      const dutch = await order([{ sku: 'POS-S', quantity: 1 }])
+      await report(dutch.orderId, 'paid')
+      // Half the German consumer's order back: a credit invoice of minus half its VAT.
+      await refundOrder(ctx(), consumer.orderId, { amountCents: 625 })
+      const sales = await ossSales(ctx(), { from, to: new Date(Date.now() + 60_000) })
+      expect(sales).toEqual([
+        { country: 'DE', rate: 19, grossCents: 1250, vatCents: 200, currency: 'EUR' },
+        { country: 'DE', rate: 19, grossCents: -625, vatCents: -100, currency: 'EUR' }
+      ])
+      // Outside the period: nothing.
+      expect(await ossSales(ctx(), { from: new Date(Date.now() + 60_000), to: new Date(Date.now() + 120_000) })).toEqual([])
+    } finally {
+      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
+    }
   })
 })

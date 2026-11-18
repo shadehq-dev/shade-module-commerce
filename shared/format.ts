@@ -7,6 +7,5 @@
 /** The locale a page's language writes money in: Dutch by default. */
 export const languageOf = (locale: string | undefined): string => (!locale || locale.startsWith('nl') ? 'nl-NL' : locale.startsWith('en') ? 'en-GB' : locale)
 
-/** A VAT rate with its percent sign, to one decimal at most (the invoice's way): `21%`, `5,5%` in `nl-NL`. */
-export const formatVatRate = (rate: number, locale: string): string =>
-  `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(rate)}%`
+/** A VAT rate with its percent sign, to one decimal at most (SHADE's tax part): `21%`, `5,5%` in `nl-NL`. */
+export { formatVatRate } from '@shadestack/plugin-sdk/shared'
