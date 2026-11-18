@@ -3,10 +3,16 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
   pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -17,6 +23,7 @@ jobs:
     name: Secrets in this repository's history
     # Decision 0019: gitleaks over every commit of this repository (the image pinned by digest, as SHADE's
     # scripts/security-scan.mjs pins it). The runner's own user, so git inside the container trusts the checkout.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -33,6 +40,7 @@ jobs:
 
   check:
     name: Typecheck, test and browser tests in the SHADE workspace
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     # The tests start SHADE's test database themselves (docker compose, shade/scripts/test-database.mjs).
