@@ -1,4 +1,4 @@
-import { contactReference, teamMemberReference, userReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/plugin-sdk/server'
+import { contactReference, fiscalRecordReference, teamMemberReference, userReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema.ts'
@@ -137,9 +137,9 @@ export const invoiceKindEnum = pgEnum('commerce_invoice_kind', ['invoice', 'cred
 
 /**
  * The shop's invoices (Dimitri, 31 October 2026): one when an order is paid, and a credit invoice for each refund, in
- * one unbroken series per year (SHADE's numbering, series `invoices`), so orders never paid leave no gaps. Each is a PDF in the
- * shop's private files (`fileKey`, SHADE decision 0010 point 21), sent to the customer and downloaded by the team. A
- * bookkeeping record like its order: it goes with the order (seven years), never on a person's request.
+ * one unbroken series per year (SHADE's numbering, series `invoices`), so orders never paid leave no gaps. Each is one of
+ * SHADE's fiscal records (decision 0055 point 7.9): its number and its PDF, as issued, kept by law until the end of seven
+ * whole years, also when its order or the shop goes; sent to the customer and downloaded by the team.
  */
 export const commerceInvoices = pgTable('commerce_invoices', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -151,8 +151,8 @@ export const commerceInvoices = pgTable('commerce_invoices', {
   /** Including VAT; negative for a credit invoice. */
   totalCents: integer('total_cents').notNull(),
   vatCents: integer('vat_cents').notNull(),
-  /** Its PDF in the shop's private files. */
-  fileKey: text('file_key').notNull(),
+  /** SHADE's fiscal record with its PDF; null once the law no longer keeps it and retention deleted it. */
+  fiscalRecordId: fiscalRecordReference('fiscal_record_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, t => [
   index('commerce_invoices_order_idx').on(t.orderId, t.createdAt),

@@ -1,0 +1,1 @@
+ALTER TABLE "commerce_invoices" DROP COLUMN "file_key";

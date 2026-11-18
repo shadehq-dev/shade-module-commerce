@@ -64,6 +64,20 @@
       "when": 1795005376566,
       "tag": "0008_tax",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795009181807,
+      "tag": "0009_invoice_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795009186521,
+      "tag": "0010_fiscal_records",
+      "breakpoints": true
     }
   ]
 }

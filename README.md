@@ -118,15 +118,18 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   point 24) and every 30 seconds in case it missed one.
 - Invoices: `server/invoices.ts` (`issueInvoice` in the payment's transaction, `issueCredit`
   in the refund's, `invoiceFile` for the team, `invoicesOf`), tables `commerce_invoices` (number, kind, order, the
-  invoice a credit names, amounts, file key). The PDF is made by `server/pdf.ts`, a small writer of the shop's own (A4, standard Helvetica,
-  WinAnsi, text, lines and boxes; no dependency), and kept in the shop's private files (`files` capability, retention
-  `orders`; Private files). The customer's paid email and refund email attach it
+  invoice a credit names, amounts, `fiscal_record_id`; `0009_invoice_files.sql` and `0010_fiscal_records.sql`). The PDF
+  is made by `server/pdf.ts`, a small writer of the shop's own (A4, standard Helvetica, WinAnsi, text, lines and boxes;
+  no dependency), and issued as one of SHADE's fiscal records (`issueFiscalRecord`, decision 0055 point 7.9: numbered
+  from the series `invoices`, kept as issued until the end of seven whole years, counted as kept in a person's data);
+  the shop has no `files` capability. The customer's paid email and refund email attach it
   (`invoiceAttachment`). The seller's name and address are the business's main location (SHADE's `mainLocation`,
   decision 0055 point 7.3; the site's name while there is none), written its country's way, and the customer's
-  address too (`formatAddress`); settings `kvkNumber`, `sellerVatNumber`; personal data source `files`.
-- Numbers (SHADE's numbering, decision 0055 point 7.7: `nextNumber`, in the change's transaction, the year in the
-  site's time zone): orders from the series `orders` (`2026-000123`, at checkout), invoices and credit invoices from
-  one series `invoices` (`2026-0001`, when paid or refunded), so orders never paid leave no gap in the invoices.
+  address too (`formatAddress`); settings `kvkNumber`, `sellerVatNumber`.
+- Numbers (SHADE's numbering, decision 0055 point 7.7, in the change's transaction, the year in the site's time zone):
+  orders from the series `orders` (`2026-000123`, at checkout, `nextNumber`), invoices and credit invoices from one
+  series `invoices` (`2026-0001`, when paid or refunded, through `issueFiscalRecord`), so orders never paid leave no gap
+  in the invoices.
 - Countries and addresses (SHADE's locations, decision 0055 point 7.3): `shared/countries.ts` takes the EU's 27 from
   the SDK and keeps the shop's own choices (export countries, the default shipping countries); a delivery address's
   postcode must be one of its country's (`checkPostcode` on `Address`).

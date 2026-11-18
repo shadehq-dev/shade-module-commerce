@@ -609,11 +609,11 @@ describe('commerce', () => {
     const at = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
     const base = { status: 'paid' as const, contactId: await findOrAddContact(ctx(), { email: 'ann@example.org' }), name: 'Ann', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' } as never, subtotalCents: 1000, totalCents: 1000, expiresAt: at(2600), paidAt: at(2600) }
     const [partly, whole] = await test.db.insert(commerceOrders).values([{ ...base, number: '2019-000001', createdAt: at(2600) }, { ...base, number: '2019-000002', createdAt: at(2600) }]).returning()
-    const invoice = { totalCents: 1000, vatCents: 174, fileKey: 'invoices/x.pdf' }
+    const invoice = { totalCents: 1000, vatCents: 174 }
     await test.db.insert(commerceInvoices).values([
       { ...invoice, orderId: partly!.id, number: '2019-000001', kind: 'invoice', createdAt: at(2600) },
-      { ...invoice, orderId: partly!.id, number: '2021-000001', kind: 'credit', credits: '2019-000001', totalCents: -500, fileKey: 'invoices/y.pdf', createdAt: at(2000) },
-      { ...invoice, orderId: whole!.id, number: '2019-000002', kind: 'invoice', fileKey: 'invoices/z.pdf', createdAt: at(2600) }
+      { ...invoice, orderId: partly!.id, number: '2021-000001', kind: 'credit', credits: '2019-000001', totalCents: -500, createdAt: at(2000) },
+      { ...invoice, orderId: whole!.id, number: '2019-000002', kind: 'invoice', createdAt: at(2600) }
     ])
     expect(await purgeExpired(ctx(), now)).toMatchObject({ 'commerce.orders': 1 })
     expect((await test.db.select().from(commerceOrders)).map(row => row.number)).toEqual(['2019-000001'])

@@ -139,7 +139,11 @@ describe('commerce', () => {
     expect(file).toMatchObject({ number: first, kind: 'invoice' })
     await expect(invoiceFile(ctx(null), orderId, listed.invoices[0]!.id)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     await expect(invoiceFile(ctx(), second.orderId, listed.invoices[0]!.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    expect(await test.db.select({ key: tables.pluginFileData.key }).from(tables.pluginFileData).where(eq(tables.pluginFileData.key, `invoices/${first}.pdf`))).toHaveLength(1)
+    // One of SHADE's fiscal records (decision 0055 point 7.9): the PDF as issued, kept until the end of seven whole years.
+    const [record] = await test.db.select().from(tables.fiscalRecords).where(eq(tables.fiscalRecords.number, first!))
+    expect(record).toMatchObject({ owner: 'commerce', series: 'invoices', kind: 'invoice', contentType: 'application/pdf' })
+    expect(record!.keptUntil.getUTCFullYear()).toBe(Number(first!.slice(0, 4)) + 7)
+    expect(new TextDecoder('latin1').decode(record!.body)).toBe(pdf)
 
     // A part refund: a credit invoice for that amount, naming the invoice, emailed.
     sent = []
@@ -153,9 +157,9 @@ describe('commerce', () => {
     expect(sent[0]!.attachments).toMatchObject([{ filename: `creditfactuur-${credit!.number}.pdf` }])
     const creditPdf = pdfText(sent[0]!.attachments![0]!.content)
     for (const text of ['(Creditfactuur)', `(${first})`, '(\\200\\240-10,00)']) expect(creditPdf).toContain(text)
-    // In the person's data, kept with the orders.
+    // In the person's data, kept by law until its date (SHADE's fiscal records).
     const found = await findPersonalData(ctx(), { email: 'ann@example.org' })
-    expect(JSON.stringify(found)).toContain(credit!.number)
+    expect(found.kinds.find(kind => kind.key === 'fiscal-records')?.records).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'credit', number: credit!.number, issuedBy: 'commerce' })]))
   })
 
   /** The Postgres error code of a refused write (drizzle wraps the driver's error as the cause). */
@@ -171,7 +175,7 @@ describe('commerce', () => {
 
   it('keeps one invoice per order in the database, with as many credit invoices as refunds, and a paid order with its paid_at (the state machines audit, S2)', async () => {
     const [placed] = await test.db.insert(commerceOrders).values({ number: '2026-9001', status: 'pending', contactId: await findOrAddContact(ctx(), { email: 'ann@example.org' }), name: 'Ann', shippingAddress: address, subtotalCents: 1000, totalCents: 1000, expiresAt: new Date() }).returning()
-    const invoice = { orderId: placed!.id, totalCents: 1000, vatCents: 174, fileKey: 'invoices/x.pdf' }
+    const invoice = { orderId: placed!.id, totalCents: 1000, vatCents: 174 }
     await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9001', kind: 'invoice' })
     await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9002', kind: 'credit', credits: '2026-9001' })
     await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9003', kind: 'credit', credits: '2026-9001' })

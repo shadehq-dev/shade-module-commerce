@@ -57,9 +57,6 @@ export default definePlugin({
     teamRoles: {},
     // The order status page hears when its order changes (decision 0010 point 24): only "ask again", nothing leaves.
     realtime: {},
-    // Its invoices' PDFs (decision 0010 point 21; Dimitri, 31 October 2026): kept with their orders, seven years. An
-    // invoice is a few KB (standard fonts, nothing embedded), so the most core allows, 1 GB, holds well over 100,000.
-    files: { maxBytes: 1024 * 1024 * 1024, data: { purpose: 'commerce.privacy.invoices', personal: 'person', retention: 'orders' } },
     // The order emails (paid, refunded, shipped) as jobs queued with the order's change, so none is lost when SHADE
     // stops between the change and the send. A job holds only ids; the email is written when it runs.
     queue: { queues: { emails: { retries: 6, backoffMs: 60_000, concurrency: 2 } }, data: { purpose: 'commerce.privacy.emails', personal: 'none' } },
@@ -255,18 +252,6 @@ export default definePlugin({
             inArray(commerceOrders.status, ['failed', 'expired', 'cancelled'])
           )).returning({ id: commerceOrders.id })).length
         : 0
-    },
-    // Their invoices (the shop's private files): bookkeeping records too, kept with their orders.
-    {
-      key: 'files',
-      label: 'commerce.privacy.invoices',
-      keepReason: 'commerce.privacy.ordersKept',
-      find: async (ctx, _email, _accountIds, contactIds) => contactIds.length
-        ? (await ctx.db.select({ number: commerceInvoices.number, kind: commerceInvoices.kind, order: commerceOrders.number, totalCents: commerceInvoices.totalCents, createdAt: commerceInvoices.createdAt })
-            .from(commerceInvoices).innerJoin(commerceOrders, eq(commerceOrders.id, commerceInvoices.orderId))
-            .where(inArray(commerceOrders.contactId, [...contactIds])).orderBy(commerceInvoices.number))
-            .map(row => ({ ...row, createdAt: row.createdAt.toISOString() }))
-        : []
     }
   ]
 })

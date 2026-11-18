@@ -1,4 +1,4 @@
-import { assertCan, attachmentContent, mainLocation, nextNumber, normalizeUuid, notFound, pluginFiles, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { assertCan, attachmentContent, fiscalRecordFile, issueFiscalRecord, mainLocation, normalizeUuid, notFound, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf.ts'
@@ -38,20 +38,23 @@ export interface IssuedInvoice {
 }
 
 /**
- * The next number of this year's series of invoices and credit invoices, in the change's transaction: SHADE's numbering
- * keeps the series' row locked until it commits, and a rollback gives the number back.
+ * Issues the PDF as one of SHADE's fiscal records (decision 0055 point 7.9) in the change's transaction: the next number
+ * of this year's series of invoices and credit invoices, the PDF made with it, kept until the law's end date. A rollback
+ * leaves neither, and gives the number back.
  */
-async function nextInvoiceNumber(ctx: ServiceContext, tx: DbOrTx, now: Date): Promise<string> {
-  return (await nextNumber(withDb(ctx, tx), 'invoices', { at: now, digits: 4 })).number
+async function issueRecord(ctx: ServiceContext, tx: DbOrTx, order: OrderRow, kind: 'invoice' | 'credit', now: Date, render: (number: string) => Promise<Uint8Array>) {
+  return issueFiscalRecord(withDb(ctx, tx), { series: 'invoices', kind, digits: 4, at: now, contactId: order.contactId, contentType: 'application/pdf', render: taken => render(taken.number) })
 }
 
-const fileKeyOf = (number: string) => `invoices/${number}.pdf`
+async function keep(tx: DbOrTx, values: typeof commerceInvoices.$inferInsert, pdf: Uint8Array): Promise<IssuedInvoice> {
+  const [row] = await tx.insert(commerceInvoices).values(values).returning()
+  return { row: row!, pdf }
+}
 
 /** The invoice of a paid order, in the payment's transaction. One per order: none when it has one already. */
 export async function issueInvoice(ctx: ServiceContext, tx: DbOrTx, order: OrderRow, seller: Seller, now = new Date()): Promise<IssuedInvoice | null> {
   const [existing] = await tx.select({ id: commerceInvoices.id }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, order.id), eq(commerceInvoices.kind, 'invoice')))
   if (existing) return null
-  const number = await nextInvoiceNumber(ctx, tx, now)
   const lines = await tx.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, order.id)).orderBy(asc(commerceOrderLines.position))
   const dutch = await isDutch(tx, order)
   const rows: TableRow[] = [
@@ -60,8 +63,8 @@ export async function issueInvoice(ctx: ServiceContext, tx: DbOrTx, order: Order
     // Shipping follows the goods: their one rate, or split in proportion over theirs (shown per rate below).
     ...(order.shippingCents ? [{ title: dutch ? 'Verzending' : 'Shipping', quantity: 1, unitCents: order.shippingCents, rate: order.reverseCharge ? 0 : order.vat.length === 1 ? order.vat[0]!.rate : null, totalCents: order.shippingCents }] : [])
   ]
-  const pdf = await renderInvoice(tx, { kind: 'invoice', number, date: now, order, seller, dutch, rows, vat: order.vat, totalCents: order.totalCents })
-  return keep(ctx, tx, { number, kind: 'invoice', orderId: order.id, credits: null, totalCents: order.totalCents, vatCents: order.vatCents, fileKey: fileKeyOf(number), createdAt: now }, pdf)
+  const record = await issueRecord(ctx, tx, order, 'invoice', now, number => renderInvoice(tx, { kind: 'invoice', number, date: now, order, seller, dutch, rows, vat: order.vat, totalCents: order.totalCents }))
+  return keep(tx, { number: record.number, kind: 'invoice', orderId: order.id, credits: null, totalCents: order.totalCents, vatCents: order.vatCents, fiscalRecordId: record.id, createdAt: now }, record.body)
 }
 
 /**
@@ -72,21 +75,13 @@ export async function issueCredit(ctx: ServiceContext, tx: DbOrTx, order: OrderR
   // Only a paid order is refunded, and it got its invoice when it was paid.
   const [original] = await tx.select({ number: commerceInvoices.number }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, order.id), eq(commerceInvoices.kind, 'invoice')))
   if (!original) throw new Error(`Order ${order.number} is refunded but has no invoice`)
-  const number = await nextInvoiceNumber(ctx, tx, now)
   const dutch = await isDutch(tx, order)
   const vat = shareOf(order.vat, amountCents, order.totalCents).map(line => ({ rate: line.rate, grossCents: -line.grossCents, vatCents: -line.vatCents }))
   const vatCents = totalVat(vat)
   const title = dutch ? `Terugbetaling, bestelling ${order.number}` : `Refund, order ${order.number}`
   const rows: TableRow[] = vat.map(line => ({ title: vat.length > 1 ? `${title} (${formatRate(line.rate, dutch)})` : title, quantity: 1, unitCents: line.grossCents, rate: order.reverseCharge ? 0 : line.rate, totalCents: line.grossCents }))
-  const pdf = await renderInvoice(tx, { kind: 'credit', number, date: now, order, seller, dutch, rows, vat, totalCents: -amountCents, credits: original.number })
-  const issued = await keep(ctx, tx, { number, kind: 'credit', orderId: order.id, credits: original.number, totalCents: -amountCents, vatCents, fileKey: fileKeyOf(number), createdAt: now }, pdf)
-  return issued!
-}
-
-async function keep(ctx: ServiceContext, tx: DbOrTx, values: typeof commerceInvoices.$inferInsert, pdf: Uint8Array): Promise<IssuedInvoice> {
-  const [row] = await tx.insert(commerceInvoices).values(values).returning()
-  await pluginFiles(withDb(ctx, tx)).put(values.fileKey, pdf, { contentType: 'application/pdf' })
-  return { row: row!, pdf }
+  const record = await issueRecord(ctx, tx, order, 'credit', now, number => renderInvoice(tx, { kind: 'credit', number, date: now, order, seller, dutch, rows, vat, totalCents: -amountCents, credits: original.number }))
+  return keep(tx, { number: record.number, kind: 'credit', orderId: order.id, credits: original.number, totalCents: -amountCents, vatCents, fiscalRecordId: record.id, createdAt: now }, record.body)
 }
 
 /** `vat` scaled to `amountCents` of `totalCents`, each rate rounded, the last taking what rounding left. */
@@ -114,7 +109,7 @@ export function invoiceAttachment(issued: IssuedInvoice, dutch: boolean): EmailA
 export async function issuedInvoiceOf(ctx: ServiceContext, invoiceId: string): Promise<IssuedInvoice> {
   const [row] = await ctx.db.select().from(commerceInvoices).where(eq(commerceInvoices.id, invoiceId))
   if (!row) throw new Error('The invoice to attach is gone')
-  const file = await pluginFiles(ctx).get(row.fileKey)
+  const file = row.fiscalRecordId ? await fiscalRecordFile(ctx, row.fiscalRecordId) : null
   if (!file) throw new Error(`The file of invoice ${row.number} is gone`)
   return { row, pdf: file.body }
 }
@@ -125,7 +120,7 @@ export async function invoiceFile(ctx: ServiceContext, orderId: string, invoiceI
   const [order, invoice] = [normalizeUuid(orderId), normalizeUuid(invoiceId)]
   const [row] = order && invoice ? await ctx.db.select().from(commerceInvoices).where(and(eq(commerceInvoices.id, invoice), eq(commerceInvoices.orderId, order))) : []
   if (!row) throw notFound('Invoice not found')
-  const file = await pluginFiles(ctx).get(row.fileKey)
+  const file = row.fiscalRecordId ? await fiscalRecordFile(ctx, row.fiscalRecordId) : null
   if (!file) throw notFound('The invoice\'s file is no longer kept')
   return { number: row.number, kind: row.kind, pdf: file.body }
 }

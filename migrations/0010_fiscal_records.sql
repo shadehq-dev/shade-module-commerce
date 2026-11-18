@@ -1,0 +1,2 @@
+ALTER TABLE "commerce_invoices" ADD COLUMN "fiscal_record_id" uuid;--> statement-breakpoint
+ALTER TABLE "commerce_invoices" ADD CONSTRAINT "commerce_invoices_fiscal_record_id_fiscal_records_id_fk" FOREIGN KEY ("fiscal_record_id") REFERENCES "public"."fiscal_records"("id") ON DELETE set null ON UPDATE no action;
