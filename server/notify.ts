@@ -1,4 +1,4 @@
-import { composePluginEmail, languageGroups, messages, readSiteSettings, sendEmail, type Messages, type PluginJob, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { accountsWithRole, composePluginEmail, languageGroups, messages, readSiteSettings, sendEmail, siteUrl, type Messages, type PluginJob, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { formatVatRate } from '../shared/format.ts'
 import { formatMoney, formattingLocale } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
@@ -7,6 +7,7 @@ import type { Order } from '../shared/schema.ts'
 import { trackingOf } from '../shared/tracking.ts'
 import { invoiceAttachment, issuedInvoiceOf, type IssuedInvoice } from './invoices.ts'
 import { ORDER_EMAIL_JOB, type OrderEmail } from './order-emails.ts'
+import { getPayment } from './payments.ts'
 import { orderForEmail } from './service.ts'
 import { pageLocale, shopSettings } from './settings.ts'
 
@@ -128,6 +129,67 @@ export async function notifyShipped(ctx: ServiceContext, order: Order, orderLoca
   })
 }
 
+/**
+ * An order for an organisation waits for approval (M4d): its approvers are told, in the order's language, each but the
+ * buyer (never their own order). When the buyer is its only approver, or it has none, the shop is told instead: the team
+ * approves it on the Orders screen. Throws when it cannot be sent.
+ */
+export async function notifyAwaitingApproval(ctx: ServiceContext, order: Order, orderLocale: string | null): Promise<void> {
+  const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
+  const approvers = order.organisationId ? (await accountsWithRole(ctx, 'approver', order.organisationId)).filter(one => one.email !== order.email) : []
+  const total = (locale: string) => formatMoney(eur(order.totalCents), locale)
+  const values = { number: order.number, organisation: order.organisationName ?? '', buyer: order.name, siteName: site.siteName }
+  if (approvers.length) {
+    const words = await messages(ctx, orderLocale)
+    const locale = formattingLocale(orderLocale ?? site.languages.default)
+    await sendEmail(ctx, {
+      to: approvers.map(one => one.email),
+      subject: words.t('notify.approval.waitingSubject', { ...values, total: total(locale) }),
+      text: [
+        words.t('notify.approval.waiting', { ...values, total: total(locale) }), '',
+        ...order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(eur(line.totalCents), locale)}`), '',
+        words.t('notify.approval.where', { url: await siteUrl(ctx, '', orderLocale ?? undefined) })
+      ].join('\n'),
+      ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
+    })
+    return
+  }
+  for (const { language, to } of await languageGroups(ctx.db, settings.notify)) {
+    const [words, locale] = await Promise.all([messages(ctx, language), pageLocale(ctx, language)])
+    await sendEmail(ctx, {
+      to,
+      subject: words.t('notify.approval.waitingSubject', { ...values, total: total(locale) }),
+      text: [words.t('notify.approval.waiting', { ...values, total: total(locale) }), '', words.t('notify.approval.team')].join('\n'),
+      replyTo: order.email
+    })
+  }
+}
+
+/** The buyer's email that their order was approved, with the link to pay it. Throws when it cannot be sent. */
+export async function notifyApproved(ctx: ServiceContext, order: Order, orderLocale: string | null): Promise<void> {
+  const [site, settings, words] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx), messages(ctx, orderLocale)])
+  const payment = order.paymentId ? await getPayment(ctx, order.paymentId) : null
+  // Paid meanwhile (by the approver), or its payment ended: the order page says how it stands.
+  const link = payment?.checkoutUrl && payment.status === 'open' ? payment.checkoutUrl : `${await siteUrl(ctx, settings.confirmationPath, orderLocale ?? undefined)}?order=${order.id}`
+  await sendEmail(ctx, {
+    to: [order.email],
+    subject: words.t('notify.approval.approvedSubject', { number: order.number, siteName: site.siteName }),
+    text: [words.t('notify.greeting', { name: order.name }), '', words.t('notify.approval.approved', { number: order.number, organisation: order.organisationName ?? '' }), '', link, '', words.t('notify.regards', { siteName: site.siteName })].join('\n'),
+    ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
+  })
+}
+
+/** The buyer's email that their order was rejected, and why. Throws when it cannot be sent. */
+export async function notifyRejected(ctx: ServiceContext, order: Order, orderLocale: string | null): Promise<void> {
+  const [site, settings, words] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx), messages(ctx, orderLocale)])
+  await sendEmail(ctx, {
+    to: [order.email],
+    subject: words.t('notify.approval.rejectedSubject', { number: order.number, siteName: site.siteName }),
+    text: [words.t('notify.greeting', { name: order.name }), '', words.t('notify.approval.rejected', { number: order.number, organisation: order.organisationName ?? '' }), '', order.rejectionReason ?? '', '', words.t('notify.regards', { siteName: site.siteName })].join('\n'),
+    ...(settings.notify[0] ? { replyTo: settings.notify[0] } : {})
+  })
+}
+
 /** Writes and sends one queued order email, as the plugin's own actor; a throw tries it again later. */
 export async function sendOrderEmail(ctx: ServiceContext, email: OrderEmail): Promise<void> {
   const found = await orderForEmail(ctx, email.orderId)
@@ -137,6 +199,9 @@ export async function sendOrderEmail(ctx: ServiceContext, email: OrderEmail): Pr
   if (email.kind === 'paid') await notifyPaid(ctx, order, locale, email.invoiceId ? await issuedInvoiceOf(ctx, email.invoiceId) : null)
   else if (email.kind === 'paid-shop') await notifyPaidShop(ctx, order, email.paidAfterCancel)
   else if (email.kind === 'refunded') await notifyRefunded(ctx, order, locale, await issuedInvoiceOf(ctx, email.creditId))
+  else if (email.kind === 'awaiting-approval') await notifyAwaitingApproval(ctx, order, locale)
+  else if (email.kind === 'approved') await notifyApproved(ctx, order, locale)
+  else if (email.kind === 'rejected') await notifyRejected(ctx, order, locale)
   else await notifyShipped(ctx, order, locale)
 }
 

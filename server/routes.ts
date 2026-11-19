@@ -1,10 +1,10 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, MyProfileAnswer, MyProfileInput, OrganisationAddressInput, OrganisationAddressesAnswer, OrganisationCheckoutInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput } from '../shared/schema.ts'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, MyProfileAnswer, MyProfileInput, OrganisationAddressInput, OrganisationAddressesAnswer, OrganisationCheckoutAnswer, OrganisationCheckoutInput, OrganisationShopSettings, ApproveOrderAnswer, RejectOrderInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput } from '../shared/schema.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart.ts'
 import { invoiceFile } from './invoices.ts'
 import { deleteMyProfile, myProfile, saveMyProfile } from './profile.ts'
-import { checkoutForOrganisation, deleteOrganisationAddress, organisationAddresses, organisationOrders, organisationPanel, saveOrganisationAddress } from './organisations.ts'
-import { contactOrders, getOrder, listOrders, myOrders, orderStatus, ordersToShip, refundOrder, setOrderTracking, toShipCount, updateOrderStatus } from './service.ts'
+import { approveForOrganisation, checkoutForOrganisation, deleteOrganisationAddress, organisationAddresses, organisationOrders, organisationPanel, organisationShopSettings, rejectForOrganisation, saveOrganisationAddress, saveOrganisationShopSettings, saveOrganisationShopSettingsByTeam } from './organisations.ts'
+import { approveOrder, contactOrders, getOrder, rejectOrder, listOrders, myOrders, orderStatus, ordersToShip, refundOrder, setOrderTracking, toShipCount, updateOrderStatus } from './service.ts'
 import { listStock, setStock } from './stock.ts'
 
 /**
@@ -167,12 +167,51 @@ export const routes: PluginRoute[] = [
     auth: { account: 'organisation-orders.place' },
     idempotent: true,
     rateLimit: { limit: 10, windowMs: 60_000, key: 'account' },
-    doc: { summary: 'Places the order of a cart for the organisation, to one of its addresses, and gives the address to pay at', body: OrganisationCheckoutInput },
-    answer: CartCheckoutAnswer,
+    doc: { summary: 'Places the order of a cart for the organisation, to one of its addresses, and gives the address to pay at (none while it waits for approval)', body: OrganisationCheckoutInput },
+    answer: OrganisationCheckoutAnswer,
     handler: (ctx, request) => {
       const key = request.headers['idempotency-key']
       if (!key) throw validation('Idempotency-Key header is required')
       return checkoutForOrganisation(ctx, request.account, request.params.organisation ?? '', request.body, { idempotencyKey: key, ip: request.ip })
+    }
+  },
+
+  // Approvals (M4d): the organisation's approval amount, and its approvers' decisions.
+  {
+    method: 'GET',
+    path: '/my/organisations/:organisation/settings',
+    auth: 'account',
+    doc: { summary: 'The organisation\'s shop settings: the amount above which its orders wait for an approver' },
+    answer: OrganisationShopSettings,
+    handler: (ctx, request) => organisationShopSettings(ctx, request.account, request.params.organisation ?? '')
+  },
+  {
+    method: 'PUT',
+    path: '/my/organisations/:organisation/settings',
+    auth: 'account',
+    rateLimit: { limit: 20, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Sets the organisation\'s approval amount (its owners and managers)', body: OrganisationShopSettings },
+    answer: OrganisationShopSettings,
+    handler: (ctx, request) => saveOrganisationShopSettings(ctx, request.account, request.params.organisation ?? '', request.body)
+  },
+  {
+    method: 'POST',
+    path: '/my/organisations/:organisation/orders/:order/approve',
+    auth: { account: 'organisation-orders.approve' },
+    rateLimit: { limit: 30, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Approves one of the organisation\'s orders that waits, never one\'s own, and gives the address to pay at' },
+    answer: ApproveOrderAnswer,
+    handler: (ctx, request) => approveForOrganisation(ctx, request.account, request.params.organisation ?? '', request.params.order ?? '')
+  },
+  {
+    method: 'POST',
+    path: '/my/organisations/:organisation/orders/:order/reject',
+    auth: { account: 'organisation-orders.approve' },
+    rateLimit: { limit: 30, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Rejects one of the organisation\'s orders that waits, saying why', body: RejectOrderInput },
+    handler: async (ctx, request) => {
+      await rejectForOrganisation(ctx, request.account, request.params.organisation ?? '', request.params.order ?? '', request.body)
+      return { rejected: true }
     }
   },
 
@@ -185,6 +224,10 @@ export const routes: PluginRoute[] = [
   { method: 'GET', path: '/contacts/:id/orders', handler: (ctx, request) => contactOrders(ctx, request.params.id ?? '') },
   // An organisation's orders and addresses, for its panel on SHADE's Organisations screen (SHADE decision 0054 point 8).
   { method: 'GET', path: '/organisations/:id', handler: (ctx, request) => organisationPanel(ctx, request.params.id ?? '') },
+  { method: 'PUT', path: '/organisations/:id/settings', handler: (ctx, request) => saveOrganisationShopSettingsByTeam(ctx, request.params.id ?? '', request.body) },
+  // The team decides on an order that waits for approval (M4d), also when the buyer is the organisation's only approver.
+  { method: 'POST', path: '/orders/:id/approve', handler: (ctx, request) => approveOrder(ctx, request.params.id ?? '', { team: true }) },
+  { method: 'POST', path: '/orders/:id/reject', handler: (ctx, request) => rejectOrder(ctx, request.params.id ?? '', { team: true }, request.body) },
   {
     method: 'PATCH',
     path: '/orders/:id/status',

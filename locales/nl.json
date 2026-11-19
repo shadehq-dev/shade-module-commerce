@@ -98,6 +98,7 @@
     },
     "myOrders": {
       "status": {
+        "awaitingApproval": "Wacht op goedkeuring",
         "pending": "Wacht op betaling",
         "paid": "Betaald",
         "fulfilled": "Verzonden",
@@ -181,6 +182,16 @@
       "body": "We hebben je bestelling {number} verzonden naar:",
       "carrier": "Verzonden met {carrier}, trackingnummer {number}.",
       "track": "Volg je pakket: {url}"
+    },
+    "approval": {
+      "waitingSubject": "Bestelling {number} voor {organisation} wacht op je goedkeuring ({total})",
+      "waiting": "{buyer} bestelde voor {organisation} bij {siteName}: bestelling {number}, {total}. Dat is boven het bedrag dat de organisatie zelf goedkeurt, dus ze wacht op een goedkeurder voor ze wordt betaald.",
+      "where": "Log in op de site om haar goed of af te keuren: {url}",
+      "team": "Niemand anders bij de organisatie kan haar goedkeuren (de inkoper is de enige goedkeurder, of er is er geen). Keur haar goed of af op het scherm Bestellingen.",
+      "approvedSubject": "Bestelling {number} bij {siteName} is goedgekeurd",
+      "approved": "Je bestelling {number} voor {organisation} is goedgekeurd. Betaal haar met deze link:",
+      "rejectedSubject": "Bestelling {number} bij {siteName} is niet goedgekeurd",
+      "rejected": "Je bestelling {number} voor {organisation} is niet goedgekeurd en daarom geannuleerd. De opgegeven reden:"
     }
   },
   "emails": {

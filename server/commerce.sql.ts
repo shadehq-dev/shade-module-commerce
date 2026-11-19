@@ -9,7 +9,7 @@ import type { VatLine } from './vat.ts'
  * never edited as content, never versioned, never published.
  */
 
-export const orderStatusEnum = pgEnum('commerce_order_status', ['pending', 'paid', 'failed', 'expired', 'fulfilled', 'cancelled', 'refunded'])
+export const orderStatusEnum = pgEnum('commerce_order_status', ['awaiting-approval', 'pending', 'paid', 'failed', 'expired', 'fulfilled', 'cancelled', 'refunded'])
 
 export const commerceOrders = pgTable('commerce_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -29,6 +29,10 @@ export const commerceOrders = pgTable('commerce_orders', {
   organisationId: organisationReference('organisation_id', { keep: true }),
   /** The organisation's name when it was ordered, as the order keeps its address. */
   organisationName: text('organisation_name'),
+  /** When it was approved, for an order that waited for an approver (M4d). */
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  /** Why an approver or the team rejected it (M4d). */
+  rejectionReason: text('rejection_reason'),
   name: text('name').notNull(),
   shippingAddress: jsonb('shipping_address').$type<Address>().notNull(),
   locale: text('locale'),
@@ -180,4 +184,17 @@ export const commerceOrganisationAddresses = pgTable('commerce_organisation_addr
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date())
 }, t => [
   index('commerce_organisation_addresses_organisation_id_idx').on(t.organisationId)
+])
+
+/**
+ * An organisation's own settings in the shop (SHADE decision 0054, M4d): above `approval_above_cents` (with VAT) an order
+ * for it waits for one of its approvers. Set by its owners and managers on the site, or by the team. It goes with the
+ * organisation.
+ */
+export const commerceOrganisationSettings = pgTable('commerce_organisation_settings', {
+  organisationId: organisationReference('organisation_id').primaryKey(),
+  approvalAboveCents: integer('approval_above_cents'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date())
+}, t => [
+  check('commerce_organisation_settings_amount_check', sql`${t.approvalAboveCents} is null or ${t.approvalAboveCents} >= 0`)
 ])

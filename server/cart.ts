@@ -167,5 +167,7 @@ export async function checkoutCart(ctx: ServiceContext, raw: unknown, meta: { id
     ...(input.isBusiness && input.company && input.vatNumber ? { business: { company: input.company, vatNumber: input.vatNumber } } : {})
   }, meta)
   await removeCart(ctx.db, cart.id)
+  // Only an order for an organisation waits for approval; a cart's checkout always starts its payment.
+  if (!result.checkoutUrl) throw new Error('A cart’s checkout started no payment')
   return { order: result.orderId, number: result.orderNumber, pay: result.checkoutUrl }
 }

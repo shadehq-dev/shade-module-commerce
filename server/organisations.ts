@@ -2,10 +2,10 @@ import { and, asc, count, desc, eq } from 'drizzle-orm'
 import { assertCan, conflict, forbidden, normalizeUuid, notFound, organisationsOf, ownedByOrganisation, parseInput, unauthorized, type PluginAccount, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
-import { MyOrdersQuery, OrganisationAddressInput, OrganisationCheckoutInput, type OrderStatus, type OrganisationAddress } from '../shared/schema.ts'
+import { MyOrdersQuery, OrganisationAddressInput, OrganisationCheckoutInput, OrganisationShopSettings, type Order, type OrderStatus, type OrganisationAddress } from '../shared/schema.ts'
 import { cartToCheck, removeCart } from './cart.ts'
-import { commerceOrders, commerceOrganisationAddresses } from './commerce.sql.ts'
-import { checkout } from './service.ts'
+import { commerceOrders, commerceOrganisationAddresses, commerceOrganisationSettings } from './commerce.sql.ts'
+import { approveOrder, checkout, rejectOrder } from './service.ts'
 import { pageLocale } from './settings.ts'
 
 /*
@@ -19,6 +19,7 @@ import { pageLocale } from './settings.ts'
 /** The abilities of the roles per organisation (`plugin.ts`). */
 export const ORGANISATION_ABILITIES = {
   readOrders: 'organisation-orders.read',
+  approveOrders: 'organisation-orders.approve',
   placeOrders: 'organisation-orders.place',
   manageAddresses: 'organisation-addresses.manage'
 } as const
@@ -27,7 +28,7 @@ export const ORGANISATION_ABILITIES = {
  * The organisation, when the signed-in account belongs to it and one of its roles there gives the ability; FORBIDDEN
  * otherwise (the same for an organisation it is not in). UNAUTHORIZED without an account.
  */
-async function organisationFor(ctx: ServiceContext, account: PluginAccount | undefined, organisationId: string, ability: string): Promise<{ id: string, name: string }> {
+async function organisationFor(ctx: ServiceContext, account: PluginAccount | undefined, organisationId: string, ability: string): Promise<{ id: string, name: string, rank: string }> {
   if (!account?.id) throw unauthorized('Sign in first')
   const id = normalizeUuid(organisationId)
   const organisation = id ? (await organisationsOf(ctx, account)).find(one => one.id === id) : undefined
@@ -98,9 +99,10 @@ export async function organisationOrders(ctx: ServiceContext, account: PluginAcc
 /**
  * A buyer checks out a cart for their organisation (`checkout`'s prices, VAT, stock and payment): to one of its
  * addresses, as the organisation (its name as the business, with its VAT number when given), with the buyer's own
- * confirmed address as who ordered. The order keeps the organisation and its name. Idempotent by the request's key.
+ * confirmed address as who ordered. The order keeps the organisation and its name. Above the organisation's approval
+ * amount it waits for an approver (M4d): no payment yet (`pay` null). Idempotent by the request's key.
  */
-export async function checkoutForOrganisation(ctx: ServiceContext, account: PluginAccount | undefined, organisationId: string, raw: unknown, meta: { idempotencyKey: string, ip: string | null }): Promise<{ order: string, number: string, pay: string }> {
+export async function checkoutForOrganisation(ctx: ServiceContext, account: PluginAccount | undefined, organisationId: string, raw: unknown, meta: { idempotencyKey: string, ip: string | null }): Promise<{ order: string, number: string, pay: string | null, awaitingApproval: boolean }> {
   const organisation = await organisationFor(ctx, account, organisationId, ORGANISATION_ABILITIES.placeOrders)
   const input = parseInput(OrganisationCheckoutInput, raw)
   const addressId = normalizeUuid(input.address)
@@ -118,9 +120,9 @@ export async function checkoutForOrganisation(ctx: ServiceContext, account: Plug
     ...(input.locale ? { locale: input.locale } : {}),
     ...(input.consent ? { terms: input.consent } : {}),
     ...(input.vatNumber ? { business: { company: organisation.name, vatNumber: input.vatNumber } } : {})
-  }, { ...meta, organisation })
+  }, { ...meta, organisation: { id: organisation.id, name: organisation.name, approvalAboveCents: (await approvalAbove(ctx, organisation.id)) } })
   await removeCart(ctx.db, cart.id)
-  return { order: result.orderId, number: result.orderNumber, pay: result.checkoutUrl }
+  return { order: result.orderId, number: result.orderNumber, pay: result.checkoutUrl, awaitingApproval: result.checkoutUrl === null }
 }
 
 // ─── the team: the organisation's panel on SHADE's Organisations screen ────────────────────────
@@ -132,10 +134,10 @@ const PANEL_ORDERS = 20
  * newest 20 orders with how many there are, and every address. Permission `commerce.orders.read`; an id that is no
  * organisation's has none.
  */
-export async function organisationPanel(ctx: ServiceContext, organisationId: string): Promise<{ count: number, orders: { id: string, number: string, status: OrderStatus, totalCents: number, createdAt: string }[], addresses: OrganisationAddress[] }> {
+export async function organisationPanel(ctx: ServiceContext, organisationId: string): Promise<{ count: number, orders: { id: string, number: string, status: OrderStatus, totalCents: number, createdAt: string }[], addresses: OrganisationAddress[], approvalAboveCents: number | null }> {
   assertCan(ctx.actor, 'commerce.orders.read')
   const id = normalizeUuid(organisationId)
-  if (!id) return { count: 0, orders: [], addresses: [] }
+  if (!id) return { count: 0, orders: [], addresses: [], approvalAboveCents: null }
   const theirs = eq(commerceOrders.organisationId, id)
   const [rows, [total], addresses] = await Promise.all([
     ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, status: commerceOrders.status, totalCents: commerceOrders.totalCents, createdAt: commerceOrders.createdAt })
@@ -143,5 +145,62 @@ export async function organisationPanel(ctx: ServiceContext, organisationId: str
     ctx.db.select({ value: count() }).from(commerceOrders).where(theirs),
     ctx.db.select().from(commerceOrganisationAddresses).where(eq(commerceOrganisationAddresses.organisationId, id)).orderBy(asc(commerceOrganisationAddresses.label))
   ])
-  return { count: total?.value ?? 0, orders: rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString() })), addresses: addresses.map(toAddress) }
+  return { count: total?.value ?? 0, orders: rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString() })), addresses: addresses.map(toAddress), approvalAboveCents: await approvalAbove(ctx, id) }
+}
+
+// ─── approvals (M4d) ────────────────────────────────────────────────────────────────────────────
+
+/** The organisation's approval amount (with VAT, in cents), or null when none of its orders wait. */
+async function approvalAbove(ctx: ServiceContext, organisationId: string): Promise<number | null> {
+  const [row] = await ctx.db.select({ cents: commerceOrganisationSettings.approvalAboveCents }).from(commerceOrganisationSettings)
+    .where(eq(commerceOrganisationSettings.organisationId, organisationId))
+  return row?.cents ?? null
+}
+
+async function writeApprovalAbove(ctx: ServiceContext, organisationId: string, raw: unknown): Promise<{ approvalAboveCents: number | null }> {
+  const { approvalAboveCents } = parseInput(OrganisationShopSettings, raw)
+  await ctx.db.insert(commerceOrganisationSettings).values({ organisationId, approvalAboveCents })
+    .onConflictDoUpdate({ target: commerceOrganisationSettings.organisationId, set: { approvalAboveCents, updatedAt: new Date() } })
+  return { approvalAboveCents }
+}
+
+/** The organisation's shop settings, for the account's organisations: any member reads them. FORBIDDEN outside it. */
+export async function organisationShopSettings(ctx: ServiceContext, account: PluginAccount | undefined, organisationId: string): Promise<{ approvalAboveCents: number | null }> {
+  if (!account?.id) throw unauthorized('Sign in first')
+  const id = normalizeUuid(organisationId)
+  const organisation = id ? (await organisationsOf(ctx, account)).find(one => one.id === id) : undefined
+  if (!organisation) throw forbidden('Your roles in this organisation do not allow this')
+  return { approvalAboveCents: await approvalAbove(ctx, organisation.id) }
+}
+
+/**
+ * Sets the organisation's approval amount (null: no order waits): its owners and managers on the site, by their place
+ * in it (not a role). FORBIDDEN for anyone else.
+ */
+export async function saveOrganisationShopSettings(ctx: ServiceContext, account: PluginAccount | undefined, organisationId: string, raw: unknown): Promise<{ approvalAboveCents: number | null }> {
+  if (!account?.id) throw unauthorized('Sign in first')
+  const id = normalizeUuid(organisationId)
+  const organisation = id ? (await organisationsOf(ctx, account)).find(one => one.id === id) : undefined
+  if (!organisation || (organisation.rank !== 'owner' && organisation.rank !== 'manager')) throw forbidden('Only the organisation’s owners and managers change this')
+  return writeApprovalAbove(ctx, organisation.id, raw)
+}
+
+/** The team sets an organisation's approval amount. Permission `commerce.orders.manage`. */
+export async function saveOrganisationShopSettingsByTeam(ctx: ServiceContext, organisationId: string, raw: unknown): Promise<{ approvalAboveCents: number | null }> {
+  assertCan(ctx.actor, 'commerce.orders.manage')
+  const id = normalizeUuid(organisationId)
+  if (!id) throw notFound('Organisation not found')
+  return writeApprovalAbove(ctx, id, raw)
+}
+
+/** An approver of the organisation approves one of its waiting orders, never their own (`approveOrder`). */
+export async function approveForOrganisation(ctx: ServiceContext, account: PluginAccount | undefined, organisationId: string, orderId: string): Promise<{ order: string, pay: string }> {
+  const organisation = await organisationFor(ctx, account, organisationId, ORGANISATION_ABILITIES.approveOrders)
+  return approveOrder(ctx, orderId, { account: account!.id, email: account!.email, organisationId: organisation.id })
+}
+
+/** An approver of the organisation rejects one of its waiting orders, saying why (`rejectOrder`). */
+export async function rejectForOrganisation(ctx: ServiceContext, account: PluginAccount | undefined, organisationId: string, orderId: string, raw: unknown): Promise<Order> {
+  const organisation = await organisationFor(ctx, account, organisationId, ORGANISATION_ABILITIES.approveOrders)
+  return rejectOrder(ctx, orderId, { account: account!.id, email: account!.email, organisationId: organisation.id }, raw)
 }

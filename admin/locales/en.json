@@ -65,7 +65,16 @@
       "trackingNumber": "Tracking number",
       "saveTracking": "Save tracking",
       "trackingSaved": "Tracking saved",
-      "forOrganisation": "Ordered for the organisation {organisation}"
+      "forOrganisation": "Ordered for the organisation {organisation}",
+      "approve": "Approve",
+      "approveTitle": "Approve order {number}?",
+      "approveDescription": "Its payment starts and the buyer gets the link to pay by email. This cannot be undone.",
+      "approvedDone": "Order approved",
+      "reject": "Reject",
+      "rejectReason": "Reason for the buyer",
+      "rejectedDone": "Order rejected",
+      "waitsForApproval": "This order for an organisation waits for one of its approvers. Decide here when the buyer is its only approver.",
+      "rejectedBecause": "Rejected: {reason}"
     },
     "stock": {
       "intro": "How many of each product are in stock. Only products with “Track stock” on a variant are listed; reserved units are held for orders being paid.",
@@ -82,6 +91,7 @@
       }
     },
     "status": {
+      "awaiting-approval": "Waiting for approval",
       "all": "All",
       "pending": "Pending",
       "paid": "Paid",
@@ -139,7 +149,9 @@
       "termsTextsHelp": "What the Cart block shows by the terms box, per language of the site (nl, en…). The text the customer accepted is kept with the order. Without any: \"Ik ga akkoord met de algemene voorwaarden.\" and \"I agree to the terms and conditions.\"",
       "addTermsText": "Add a language",
       "termsLanguage": "Language (code)",
-      "termsText": "Text"
+      "termsText": "Text",
+      "approvalHours": "Hours an order waits for approval",
+      "approvalHoursHelp": "An order for an organisation above its approval amount waits this long for one of its approvers, its stock held, before it lapses."
     },
     "retention": {
       "carts": "Carts",
@@ -245,7 +257,13 @@
     "organisationPanel": {
       "title": "Orders",
       "none": "No orders for this organisation.",
-      "addresses": "Delivery addresses"
+      "addresses": "Delivery addresses",
+      "approvalAbove": "Orders wait for approval above",
+      "approvalAboveHelp": "In euros, with VAT. Empty: no order waits.",
+      "approvalSave": "Save",
+      "approvalSaved": "Approval amount saved",
+      "approvalFailed": "Could not save the approval amount",
+      "approvalAboveIs": "Orders above {amount} wait for an approver."
     }
   }
 }

@@ -15,13 +15,32 @@ const props: PluginOrganisationPanelProps = defineProps<{ organisation: { readon
 const { t, locale } = useI18n()
 
 interface OrganisationPanel {
+  approvalAboveCents: number | null
   count: number
   orders: { id: string, number: string, status: OrderStatus, totalCents: number, createdAt: string }[]
   addresses: OrganisationAddress[]
 }
 const { data, status, error, refresh } = await useFetch<OrganisationPanel>(() => `/api/plugins/commerce/organisations/${props.organisation.id}`, {
-  default: () => ({ count: 0, orders: [], addresses: [] })
+  default: () => ({ approvalAboveCents: null, count: 0, orders: [], addresses: [] })
 })
+
+// The organisation's approval amount (M4d): orders above it wait for one of its approvers. Empty: none wait.
+const can = useCan()
+const toast = useToast()
+const approvalEuros = ref<number | null>(null)
+watch(() => data.value.approvalAboveCents, (cents) => {
+  approvalEuros.value = cents === null ? null : cents / 100
+}, { immediate: true })
+async function saveApproval() {
+  const euros = approvalEuros.value
+  try {
+    await $fetch<{ approvalAboveCents: number | null }>(`/api/plugins/commerce/organisations/${props.organisation.id}/settings` as string, { method: 'PUT', body: { approvalAboveCents: euros === null || Number.isNaN(euros) ? null : Math.round(euros * 100) } })
+    toast.add({ title: t('commerce.organisationPanel.approvalSaved'), color: 'success' })
+    await refresh()
+  } catch (error) {
+    toast.add({ title: t('commerce.organisationPanel.approvalFailed'), description: apiErrorMessage(error), color: 'error' })
+  }
+}
 const placed = (iso: string) => new Date(iso).toLocaleDateString(locale.value, { dateStyle: 'medium' })
 const orders = computed(() => data.value.orders.map(order => ({
   key: order.id,
@@ -41,6 +60,15 @@ const addresses = computed(() => data.value.addresses.map(address => ({
 
 <template>
   <div class="flex flex-col gap-4">
+    <form v-if="can('commerce.orders.manage')" class="flex flex-wrap items-end gap-2" data-testid="commerce-organisation-approval" @submit.prevent="saveApproval">
+      <UFormField :label="t('commerce.organisationPanel.approvalAbove')" :description="t('commerce.organisationPanel.approvalAboveHelp')">
+        <UInputNumber v-model="approvalEuros" :min="0" :step="1" class="w-40" />
+      </UFormField>
+      <UButton type="submit" color="neutral" variant="outline" :label="t('commerce.organisationPanel.approvalSave')" />
+    </form>
+    <p v-else-if="data.approvalAboveCents !== null" class="text-sm text-muted">
+      {{ t('commerce.organisationPanel.approvalAboveIs', { amount: formatMoney(eur(data.approvalAboveCents), locale) }) }}
+    </p>
     <ContactPanelList
       :items="orders"
       :pending="status === 'pending'"

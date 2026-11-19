@@ -112,6 +112,16 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   data source `organisation-addresses` (found by the person's organisations, kept as the organisation's). The team's
   panel on SHADE's Organisations screen: `admin/OrganisationOrders.vue` (`GET /organisations/:id`, `organisationPanel`,
   `commerce.orders.read`). Migration `0012_organisations.sql`. Tested in `test/server/organisations.test.ts`.
+- Approvals (M4d): `commerce_organisation_settings.approval_above_cents` (with VAT; set by the organisation's owners
+  and managers by their place from `organisationsOf`, or by the team); `approver` (includes viewer,
+  `organisation-orders.approve`, `givenByRank: 'owner'`). Above the amount `checkout` places the order as
+  `awaiting-approval` (no payment, holds until the shop's `approvalHours`, 72 by default; the unpaid cap counts it) and
+  queues the `awaiting-approval` email: the organisation's approvers but the buyer (`accountsWithRole`), else the
+  shop's notify list for the team. `approveOrder` (an approver of that organisation, never on their own order, or the
+  team with `commerce.orders.manage`) moves it to `pending`, extends its holds to the reservation from now
+  (`extendGroup`), starts the payment (`startOrderPayment`, shared with checkout) and emails the buyer the link;
+  `rejectOrder` cancels it with a reason, releases its stock and emails the buyer. `releaseExpiredReservations` expires
+  waiting orders past their hours too. Migration `0013_approvals.sql`.
 - Stock reservations are SHADE's holds (decision 0055 point 7.5, batch E1b; `server/stock.ts`): one hold per tracked
   SKU of an order (resource `sku:<SKU>`, `skuResource`) in the order's group (`order:<id>`, `orderGroup`), until the
   order's `expires_at` (`reservationMinutes`). Reserved = the SKU's holds counting now (`reservedOf`, SHADE's

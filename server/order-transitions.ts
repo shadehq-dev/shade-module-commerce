@@ -6,6 +6,8 @@ import { commerceOrders } from './commerce.sql.ts'
  * Where an order's status may go, from each status: the one table every write of `orders.status` follows, on SHADE's
  * lifecycle guard (decision 0055 point 7.10), whose `move` writes a status only where the order is still in one it may
  * come from, with the audit entry and the event in the same transaction.
+ * - `awaiting-approval` (an order for an organisation above its approval amount, SHADE decision 0054) is approved
+ *   (`pending`, its payment starts), rejected (`cancelled`) or left unanswered until it lapses (`expired`).
  * - `pending` ends by payment (`paid`), by the payment failing (`failed`), the reservation lapsing (`expired`) or the
  *   business cancelling it (`cancelled`).
  * - A late payment makes an ended order `paid` again (`expired`, `failed`, `cancelled`): the money is taken.
@@ -13,6 +15,7 @@ import { commerceOrders } from './commerce.sql.ts'
  * - `refunded` is final.
  */
 export const ORDER_TRANSITIONS = {
+  'awaiting-approval': ['pending', 'cancelled', 'expired'],
   pending: ['paid', 'failed', 'expired', 'cancelled'],
   paid: ['fulfilled', 'refunded'],
   failed: ['paid'],

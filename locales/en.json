@@ -98,6 +98,7 @@
     },
     "myOrders": {
       "status": {
+        "awaitingApproval": "Waiting for approval",
         "pending": "Waiting for payment",
         "paid": "Paid",
         "fulfilled": "Shipped",
@@ -181,6 +182,16 @@
       "body": "We have shipped your order {number} to:",
       "carrier": "Sent with {carrier}, tracking number {number}.",
       "track": "Track your parcel: {url}"
+    },
+    "approval": {
+      "waitingSubject": "Order {number} for {organisation} waits for your approval ({total})",
+      "waiting": "{buyer} ordered for {organisation} at {siteName}: order {number}, {total}. It is above the amount the organisation approves itself, so it waits for an approver before it is paid.",
+      "where": "Sign in on the site to approve or reject it: {url}",
+      "team": "Nobody else at the organisation can approve it (the buyer is its only approver, or it has none). Approve or reject it on the Orders screen.",
+      "approvedSubject": "Order {number} at {siteName} is approved",
+      "approved": "Your order {number} for {organisation} is approved. Pay it with this link:",
+      "rejectedSubject": "Order {number} at {siteName} is not approved",
+      "rejected": "Your order {number} for {organisation} was not approved, so it is cancelled. The reason given:"
     }
   },
   "emails": {

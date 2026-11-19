@@ -11,7 +11,8 @@ import {
   commerceCarts,
   commerceInvoices,
   commerceProfiles,
-  commerceOrganisationAddresses
+  commerceOrganisationAddresses,
+  commerceOrganisationSettings
 } from './server/commerce.sql.ts'
 import { collectionTables } from './server/collections.generated.sql.ts'
 import { productsSource } from './server/products.ts'
@@ -92,12 +93,14 @@ export default definePlugin({
     profile: { table: 'commerce_profiles', column: 'account_id' },
     roles: {
       viewer: { scope: 'organisation', can: ['organisation-orders.read'], givenByRank: 'manager' },
-      buyer: { scope: 'organisation', includes: ['viewer'], can: ['organisation-orders.place', 'organisation-addresses.manage'], givenByRank: 'manager' }
+      buyer: { scope: 'organisation', includes: ['viewer'], can: ['organisation-orders.place', 'organisation-addresses.manage'], givenByRank: 'manager' },
+      // Approves the organisation's orders above its approval amount (M4d): given by its owners only.
+      approver: { scope: 'organisation', includes: ['viewer'], can: ['organisation-orders.approve'], givenByRank: 'owner' }
     }
   },
 
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceCarts, commerceInvoices, commerceProfiles, commerceOrganisationAddresses },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceCarts, commerceInvoices, commerceProfiles, commerceOrganisationAddresses, commerceOrganisationSettings },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
@@ -242,7 +245,7 @@ export default definePlugin({
       key: 'organisation-addresses',
       label: 'commerce.privacy.organisationAddresses',
       keepReason: 'commerce.privacy.organisationAddressesKept',
-      tables: [commerceOrganisationAddresses],
+      tables: [commerceOrganisationAddresses, commerceOrganisationSettings],
       find: async (ctx, email) => (await ctx.db.select().from(commerceOrganisationAddresses).where(ownedByOrganisation(commerceOrganisationAddresses.organisationId, { email })))
         .map(row => ({ label: row.label, name: row.name, address: row.address }))
     },

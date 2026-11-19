@@ -58,7 +58,7 @@ watch(selectedId, () => {
 const trackingBody = () => carrier.value.trim() || trackingNumber.value.trim() ? { carrier: carrier.value, trackingNumber: trackingNumber.value } : {}
 const busy = ref(false)
 
-const statusItems = computed(() => (['all', 'pending', 'paid', 'fulfilled', 'failed', 'expired', 'cancelled', 'refunded'] as const)
+const statusItems = computed(() => (['all', 'awaiting-approval', 'pending', 'paid', 'fulfilled', 'failed', 'expired', 'cancelled', 'refunded'] as const)
   .map(value => ({ label: t(`commerce.status.${value}`), value })))
 /** The status filter when it is on, as a chip that takes it off (ListFilters). */
 const activeFilters = computed(() => status.value === 'all' ? [] : [{ label: `${t('commerce.orders.columns.status')}: ${t(`commerce.status.${status.value}`)}`, clear: () => (status.value = 'all') }])
@@ -140,6 +140,25 @@ async function setStatus(order: Order, next: 'fulfilled' | 'cancelled') {
     () => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/status` as string, { method: 'PATCH', body: { status: next, ...(next === 'fulfilled' ? trackingBody() : {}) } }),
     t(next === 'fulfilled' ? 'commerce.orders.shippedDone' : 'commerce.orders.cancelledDone')
   )
+}
+
+/**
+ * Approves an order for an organisation that waits (M4d): its payment starts and the buyer gets the link. The team
+ * decides when the buyer is the organisation's only approver, or as a fallback.
+ */
+async function approve(order: Order) {
+  const ok = await confirm({ title: t('commerce.orders.approveTitle', { number: order.number }), description: t('commerce.orders.approveDescription'), confirmLabel: t('commerce.orders.approve') })
+  if (!ok) return
+  await act(() => $fetch<{ order: string, pay: string }>(`/api/plugins/commerce/orders/${order.id}/approve` as string, { method: 'POST' }), t('commerce.orders.approvedDone'))
+}
+
+/** Rejects a waiting order, with the reason the buyer is told. */
+const rejectReason = ref('')
+async function reject(order: Order) {
+  const reason = rejectReason.value.trim()
+  if (!reason) return
+  await act(() => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/reject` as string, { method: 'POST', body: { reason } }), t('commerce.orders.rejectedDone'))
+  rejectReason.value = ''
 }
 
 /** Sets or corrects the carrier and tracking number of a shipped order (SH3); the customer's order page shows them. */
@@ -352,6 +371,26 @@ async function reloadStock() {
                 @click="saveTracking(selected)"
               />
             </div>
+            <div v-if="selected.status === 'awaiting-approval' && can('commerce.orders.manage')" class="flex flex-wrap items-end gap-2" data-testid="commerce-approval">
+              <p class="w-full text-sm text-muted">
+                {{ t('commerce.orders.waitsForApproval') }}
+              </p>
+              <UButton :label="t('commerce.orders.approve')" :loading="busy" @click="approve(selected)" />
+              <UFormField :label="t('commerce.orders.rejectReason')" class="flex-1">
+                <UInput v-model="rejectReason" :maxlength="500" class="w-full" />
+              </UFormField>
+              <UButton
+                :label="t('commerce.orders.reject')"
+                color="neutral"
+                variant="outline"
+                :loading="busy"
+                :disabled="!rejectReason.trim()"
+                @click="reject(selected)"
+              />
+            </div>
+            <p v-if="selected.rejectionReason" class="text-sm text-muted" data-testid="commerce-rejected">
+              {{ t('commerce.orders.rejectedBecause', { reason: selected.rejectionReason }) }}
+            </p>
             <div v-if="can('commerce.orders.manage') || can('commerce.orders.refund')" class="flex flex-wrap gap-2">
               <UButton
                 v-if="selected.status === 'paid' && can('commerce.orders.manage')"

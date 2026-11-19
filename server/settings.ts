@@ -36,6 +36,8 @@ export async function shopSettings(ctx: ServiceContext) {
     byWeight: values.shippingWeights.map(row => ({ fromGrams: row.fromGrams, cents: row.cents })).sort((a, b) => a.fromGrams - b.fromGrams),
     freeShippingFromCents: values.freeShippingFromCents,
     reservationMinutes: values.reservationMinutes,
+    /** How long an order for an organisation waits for an approver before it lapses (M4d). */
+    approvalHours: values.approvalHours,
     /** Slug of the page that shows the order's status, where Mollie sends the customer back. */
     confirmationPath: values.confirmationPath?.trim() || 'bestelling',
     notify: values.notify,

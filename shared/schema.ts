@@ -6,6 +6,11 @@ export const Currency = z.enum(['EUR'])
 export type Currency = z.infer<typeof Currency>
 
 export const OrderStatus = z.enum([
+  /**
+   * Ordered for an organisation above its approval amount (SHADE decision 0054, M4d): waits for one of its approvers,
+   * stock held, no payment yet. Approved it becomes `pending`; rejected `cancelled`; unanswered in time `expired`.
+   */
+  'awaiting-approval',
   /** Created at checkout, payment not completed. Stock is reserved. */
   'pending',
   'paid',
@@ -62,8 +67,8 @@ export interface CheckoutResult {
   orderId: string
   /** Order number shown to the customer, e.g. `2026-000123`. */
   orderNumber: string
-  /** Redirect the browser here (the provider's hosted checkout). */
-  checkoutUrl: string
+  /** Redirect the browser here (the provider's hosted checkout); null while an order for an organisation waits for approval. */
+  checkoutUrl: string | null
 }
 
 export const OrderLine = z.object({
@@ -103,6 +108,12 @@ export const Order = z.object({
   company: z.string().nullable(),
   /** The organisation a buyer ordered for (SHADE decision 0054), as it was named then; null for a person's own order. */
   organisationName: z.string().nullable(),
+  /** That organisation, while it exists. */
+  organisationId: Id.nullable(),
+  /** When an approver (or the team) approved it, for an order that waited for approval. */
+  approvedAt: Timestamp.nullable(),
+  /** Why it was rejected, when an approver (or the team) did. */
+  rejectionReason: z.string().nullable(),
   vatNumber: z.string().nullable(),
   refundedCents: z.number().int(),
   /** The terms the customer accepted at checkout, if the cart asked. */
@@ -320,3 +331,19 @@ export const OrganisationCheckoutInput = z.strictObject({
   locale: z.string().regex(/^[a-z]{2}$/).optional()
 })
 export type OrganisationCheckoutInput = z.infer<typeof OrganisationCheckoutInput>
+
+/** An organisation's own settings in the shop (M4d): orders above this amount (with VAT, in cents) wait for an approver; null: none wait. */
+export const OrganisationShopSettings = z.strictObject({
+  approvalAboveCents: z.number().int().min(0).max(100_000_000).nullable()
+})
+export type OrganisationShopSettings = z.infer<typeof OrganisationShopSettings>
+
+/** Rejecting an order that waits for approval: why, told to the buyer. */
+export const RejectOrderInput = z.strictObject({ reason: z.string().trim().min(1).max(500) })
+export type RejectOrderInput = z.infer<typeof RejectOrderInput>
+
+/** What ordering for an organisation answers: the address to pay at, or none while the order waits for approval. */
+export const OrganisationCheckoutAnswer = z.object({ order: z.string(), number: z.string(), pay: z.string().nullable(), awaitingApproval: z.boolean() })
+
+/** What approving answers: the address to pay at (the approver may pay at once; the buyer gets it by email too). */
+export const ApproveOrderAnswer = z.object({ order: z.string(), pay: z.string() })

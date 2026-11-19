@@ -43,6 +43,8 @@ export const SETTINGS_FIELDS = [
   },
   { kind: 'money', name: 'freeShippingFromCents', section: 'commerce.settings.sections.shipping', label: 'commerce.settings.freeShippingFromCents', help: 'commerce.settings.freeShippingFromCentsHelp', min: 0, max: 10_000_000, defaultValue: 0 },
   { kind: 'number', name: 'reservationMinutes', section: 'commerce.settings.sections.orders', label: 'commerce.settings.reservationMinutes', help: 'commerce.settings.reservationMinutesHelp', min: 5, max: 1440, defaultValue: 10 },
+  // How long an order for an organisation waits for its approver, its stock held, before it lapses (SHADE decision 0054, M4d).
+  { kind: 'number', name: 'approvalHours', section: 'commerce.settings.sections.orders', label: 'commerce.settings.approvalHours', help: 'commerce.settings.approvalHoursHelp', min: 1, max: 720, defaultValue: 72 },
   { kind: 'text', name: 'confirmationPath', section: 'commerce.settings.sections.orders', label: 'commerce.settings.confirmationPath', help: 'commerce.settings.confirmationPathHelp', maxLength: 200 },
   { kind: 'emails', name: 'notify', section: 'commerce.settings.sections.orders', label: 'commerce.settings.notify', help: 'commerce.settings.notifyHelp', max: 20 },
   { kind: 'toggle', name: 'oss', section: 'commerce.settings.sections.orders', label: 'commerce.settings.oss', help: 'commerce.settings.ossHelp', defaultValue: false },

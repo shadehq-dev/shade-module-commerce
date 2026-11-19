@@ -5,6 +5,7 @@ import { assertTransition, canMove, ORDER_TRANSITIONS, sourcesOf } from '../../s
 describe('order transitions', () => {
   it('allows the moves the shop makes', () => {
     const moves: [string, string][] = [
+      ['awaiting-approval', 'pending'], ['awaiting-approval', 'cancelled'], ['awaiting-approval', 'expired'],
       ['pending', 'paid'], ['pending', 'failed'], ['pending', 'expired'], ['pending', 'cancelled'],
       ['expired', 'paid'], ['failed', 'paid'], ['cancelled', 'paid'],
       ['paid', 'fulfilled'], ['paid', 'refunded'], ['fulfilled', 'refunded']
@@ -24,6 +25,6 @@ describe('order transitions', () => {
   it('names the statuses an order may move to a status from', () => {
     expect(sourcesOf('paid').sort()).toEqual(['cancelled', 'expired', 'failed', 'pending'])
     expect(sourcesOf('failed')).toEqual(['pending'])
-    expect(sourcesOf('pending')).toEqual([])
+    expect(sourcesOf('pending')).toEqual(['awaiting-approval'])
   })
 })

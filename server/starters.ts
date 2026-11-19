@@ -420,6 +420,7 @@ const orderStatus = {
 
 /** What an order's status says to its customer. */
 const MY_STATUS: [string, string[], StarterWords][] = [
+  ['awaiting-approval', ['awaiting-approval'], t('starters.myOrders.status.awaitingApproval')],
   ['pending', ['pending'], t('starters.myOrders.status.pending')],
   ['paid', ['paid'], t('starters.myOrders.status.paid')],
   ['fulfilled', ['fulfilled'], t('starters.myOrders.status.fulfilled')],

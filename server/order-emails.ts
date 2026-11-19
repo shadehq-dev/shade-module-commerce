@@ -20,6 +20,12 @@ export type OrderEmail =
   | { kind: 'refunded', orderId: string, creditId: string }
   /** The customer's "on its way" email. */
   | { kind: 'shipped', orderId: string }
+  /** An order for an organisation waits: its approvers are told, or the shop when nobody else can approve (M4d). */
+  | { kind: 'awaiting-approval', orderId: string }
+  /** The buyer's email that their order was approved, with the link to pay. */
+  | { kind: 'approved', orderId: string }
+  /** The buyer's email that their order was rejected, and why. */
+  | { kind: 'rejected', orderId: string }
 
 /** Queues one order email in the change's transaction `tx`. */
 export async function queueOrderEmail(ctx: ServiceContext, tx: DbOrTx, email: OrderEmail): Promise<void> {

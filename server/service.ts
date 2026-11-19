@@ -9,7 +9,9 @@ import {
   conflict,
   contactEmail,
   emit,
+  extendGroup,
   findOrAddContact,
+  forbidden,
   groupHolds,
   heldCount,
   hold,
@@ -43,7 +45,7 @@ import {
   type ShadeEvent
 } from '@shadestack/plugin-sdk/server'
 import { acceptedText, addMoney } from '@shadestack/plugin-sdk/shared'
-import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
+import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, RejectOrderInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { trackingOf, type Tracking } from '../shared/tracking.ts'
 import { commerceOrderLines, commerceOrders, commerceStock } from './commerce.sql.ts'
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
@@ -180,6 +182,9 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
     company: row.company,
     vatNumber: row.vatNumber,
     organisationName: row.organisationName,
+    organisationId: row.organisationId,
+    approvedAt: toIsoOrNull(row.approvedAt),
+    rejectionReason: row.rejectionReason,
     terms: row.terms ?? null,
     refundedCents: row.refundedCents,
     oversold: row.oversold,
@@ -211,15 +216,17 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
  * - Then the payments plugin starts Mollie's checkout. If that fails, the order is marked failed and the
  *   stock released.
  * - `organisation`: the organisation a buyer orders for (SHADE decision 0054), checked by the caller; never from a
- *   public request's body.
+ *   public request's body. Above its `approvalAboveCents` (with VAT) the order waits for one of its approvers
+ *   (`awaiting-approval`, M4d): its stock held for the shop's *approval hours*, no payment yet, its approvers told.
  */
-export async function checkout(ctx: ServiceContext, input: z.input<typeof CheckoutInput>, meta: { idempotencyKey: string, ip?: string | null, organisation?: { id: string, name: string } }, now = new Date()): Promise<CheckoutResult> {
+export async function checkout(ctx: ServiceContext, input: z.input<typeof CheckoutInput>, meta: { idempotencyKey: string, ip?: string | null, organisation?: { id: string, name: string, approvalAboveCents: number | null } }, now = new Date()): Promise<CheckoutResult> {
   const parsed = parseInput(CheckoutInput, input)
   const [existing] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, meta.idempotencyKey))
   if (existing?.paymentId) {
     const payment = await getPayment(ctx, existing.paymentId)
     if (payment.checkoutUrl) return { orderId: existing.id, orderNumber: existing.number, checkoutUrl: payment.checkoutUrl }
   }
+  if (existing?.status === 'awaiting-approval') return { orderId: existing.id, orderNumber: existing.number, checkoutUrl: null }
   if (existing) throw conflict('This checkout did not go through. Please start again.')
 
   const settings = await shopSettings(ctx)
@@ -263,7 +270,10 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx, now) }
   )
   const { subtotalCents, shippingCents, vat } = charged
-  const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)
+  const totalCents = addMoney(eur(subtotalCents), eur(shippingCents)).amount
+  const above = meta.organisation?.approvalAboveCents
+  const awaitingApproval = above !== null && above !== undefined && totalCents > above
+  const expiresAt = new Date(now.getTime() + (awaitingApproval ? settings.approvalHours * 3_600_000 : settings.reservationMinutes * 60_000))
   // The address's key for this cap alone (SHADE's visitor keys): it matches no other plugin's or purpose's key.
   const ipHash = visitorKey(ctx, 'commerce.unpaid', meta.ip)
 
@@ -296,12 +306,13 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       contactId,
       organisationId: meta.organisation?.id ?? null,
       organisationName: meta.organisation?.name ?? null,
+      status: awaitingApproval ? 'awaiting-approval' as const : 'pending' as const,
       name: parsed.name,
       shippingAddress: parsed.shippingAddress,
       locale: parsed.locale ?? null,
       subtotalCents,
       shippingCents,
-      totalCents: addMoney(eur(subtotalCents), eur(shippingCents)).amount,
+      totalCents,
       vatCents: totalVat(vat),
       vat,
       vatCountry: charged.export || (settings.oss && !reverseCharge) ? country : HOME_COUNTRY,
@@ -335,9 +346,22 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
     }
     await recordAudit(tx, ctx, { action: 'commerce.checkout', targetType: 'commerce-order', targetId: created!.id, summary: `Order ${created!.number} placed`, meta: { totalCents: created!.totalCents } })
     await sendOrderEvent(ctx, tx, 'order.created', created!)
+    // Its approvers are told it waits, once this commits (M4d).
+    if (awaitingApproval) await queueOrderEmail(ctx, tx, { kind: 'awaiting-approval', orderId: created!.id })
     return created!
   })
 
+  if (awaitingApproval) return { orderId: order.id, orderNumber: order.number, checkoutUrl: null }
+  return { orderId: order.id, orderNumber: order.number, checkoutUrl: await startOrderPayment(ctx, order, now) }
+}
+
+/**
+ * Starts an order's payment at the payments plugin (Mollie's hosted checkout) and keeps its id on the order: at checkout,
+ * or when an order that waited is approved. If that fails, the order is marked failed and its stock released, and the
+ * error is thrown.
+ */
+export async function startOrderPayment(ctx: ServiceContext, order: OrderRow, now: Date): Promise<string> {
+  const settings = await shopSettings(ctx)
   try {
     const site = await readSiteSettings(ctx.db)
     const { paymentId, checkoutUrl } = await startPayment(ctx, {
@@ -345,12 +369,12 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       amount: euros(order.totalCents),
       description: `${site.siteName} ${order.number}`.slice(0, 255),
       // Back to the order page in the language the customer ordered in (`/en/…` for another language than the default).
-      redirectUrl: `${await siteUrl(ctx, settings.confirmationPath, parsed.locale)}?order=${order.id}`,
-      ...(parsed.locale ? { locale: parsed.locale.slice(0, 2) } : {}),
+      redirectUrl: `${await siteUrl(ctx, settings.confirmationPath, order.locale ?? undefined)}?order=${order.id}`,
+      ...(order.locale ? { locale: order.locale.slice(0, 2) } : {}),
       idempotencyKey: `order:${order.id}`
     })
     await ctx.db.update(commerceOrders).set({ paymentId }).where(eq(commerceOrders.id, order.id))
-    return { orderId: order.id, orderNumber: order.number, checkoutUrl }
+    return checkoutUrl
   } catch (error) {
     await inTransaction(ctx, async (inTx) => {
       const tx = inTx.db
@@ -529,7 +553,8 @@ const RESERVATIONS_PER_RUN = 100
  * (each a transaction of its own), so a backlog is worked off run by run. Idempotent.
  */
 export async function releaseExpiredReservations(ctx: ServiceContext, now: Date = new Date(), limit = RESERVATIONS_PER_RUN): Promise<{ released: number }> {
-  const due = await ctx.db.select({ id: commerceOrders.id }).from(commerceOrders).where(and(eq(commerceOrders.status, 'pending'), lt(commerceOrders.expiresAt, now)))
+  // Waiting for payment, or for an approver past the shop's approval hours (M4d).
+  const due = await ctx.db.select({ id: commerceOrders.id }).from(commerceOrders).where(and(inArray(commerceOrders.status, ['pending', 'awaiting-approval']), lt(commerceOrders.expiresAt, now)))
     .orderBy(asc(commerceOrders.expiresAt), asc(commerceOrders.id)).limit(limit)
   let released = 0
   for (const { id } of due) {
@@ -539,7 +564,7 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
       if (!order || !canMove(order.status, 'expired')) return false
       await releaseReservations(inTx, id, now)
       await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, id), 'expired', {
-        audit: { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: `Order ${order.number} expired unpaid; its stock was released` },
+        audit: { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: order.status === 'awaiting-approval' ? `Order ${order.number} expired waiting for approval; its stock was released` : `Order ${order.number} expired unpaid; its stock was released` },
         event: row => orderEvent(tx, 'order.cancelled', row)
       })
       released++
@@ -715,4 +740,73 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
 export async function orderForEmail(ctx: ServiceContext, id: string): Promise<{ order: Order, locale: string | null } | null> {
   const [row] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.id, id))
   return row ? { order: await toOrder(ctx, row), locale: row.locale } : null
+}
+
+// ─── approvals (SHADE decision 0054, M4d) ───────────────────────────────────────────────────────
+
+/**
+ * Who decides on an order that waits for approval: an approver of its organisation, whose role there the caller checked
+ * (`server/organisations.ts`), never on their own order; or the team (`commerce.orders.manage`), also when the buyer is
+ * the organisation's only approver.
+ */
+export type ApprovalBy = { account: string, email: string, organisationId: string } | { team: true }
+
+/** The waiting order, locked: NOT_FOUND for none or another organisation's, CONFLICT once it no longer waits, FORBIDDEN for one's own. */
+async function waitingOrder(tx: DbOrTx, id: string, by: ApprovalBy): Promise<OrderRow> {
+  const order = await orderRow(tx, id, { lock: true })
+  if ('account' in by) {
+    if (order.organisationId !== by.organisationId) throw notFound('Order not found')
+    const [buyer] = await tx.select({ email: contactEmail(commerceOrders.contactId) }).from(commerceOrders).where(eq(commerceOrders.id, order.id))
+    if (buyer?.email === by.email.trim().toLowerCase()) throw forbidden('An approver never decides on their own order')
+  }
+  if (order.status !== 'awaiting-approval') throw conflict('This order does not wait for approval')
+  return order
+}
+
+const approverOf = (by: ApprovalBy) => ('account' in by ? { account: by.account } : { team: true })
+
+/**
+ * Approves an order that waits (M4d): it becomes `pending`, its stock held for the shop's reservation from now
+ * (`extendGroup`), its payment starts, and the buyer gets the link by email. Answers the link, so the approver may pay
+ * at once. Audited.
+ */
+export async function approveOrder(ctx: ServiceContext, id: string, by: ApprovalBy, now = new Date()): Promise<{ order: string, pay: string }> {
+  if ('team' in by) assertCan(ctx.actor, 'commerce.orders.manage')
+  const settings = await shopSettings(ctx)
+  const approved = await inTransaction(ctx, async (inTx) => {
+    const order = await waitingOrder(inTx.db, id, by)
+    const expiresAt = new Date(now.getTime() + settings.reservationMinutes * 60_000)
+    await extendGroup(inTx, orderGroup(order.id), expiresAt, now)
+    const row = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), 'pending', {
+      set: { approvedAt: now, expiresAt },
+      audit: { action: 'commerce.orders.approve', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} approved${'team' in by ? ' by the team' : ''}`, meta: approverOf(by) }
+    })
+    if (!row) throw conflict('This order does not wait for approval')
+    return row
+  })
+  await orderChanged(ctx, approved.id)
+  const pay = await startOrderPayment(ctx, approved, now)
+  await inTransaction(ctx, inTx => queueOrderEmail(inTx, inTx.db, { kind: 'approved', orderId: approved.id }))
+  return { order: approved.id, pay }
+}
+
+/** Rejects an order that waits (M4d), saying why: it is cancelled, its stock released, and the buyer told. Audited. */
+export async function rejectOrder(ctx: ServiceContext, id: string, by: ApprovalBy, input: unknown, now = new Date()): Promise<Order> {
+  if ('team' in by) assertCan(ctx.actor, 'commerce.orders.manage')
+  const { reason } = parseInput(RejectOrderInput, input)
+  const rejected = await inTransaction(ctx, async (inTx) => {
+    const tx = inTx.db
+    const order = await waitingOrder(tx, id, by)
+    const row = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), 'cancelled', {
+      set: { rejectionReason: reason },
+      audit: { action: 'commerce.orders.reject', targetType: 'commerce-order', targetId: order.id, summary: `Order ${order.number} rejected${'team' in by ? ' by the team' : ''}`, meta: approverOf(by) },
+      event: row => orderEvent(tx, 'order.cancelled', row)
+    })
+    if (!row) throw conflict('This order does not wait for approval')
+    await releaseReservations(inTx, order.id, now)
+    await queueOrderEmail(inTx, tx, { kind: 'rejected', orderId: order.id })
+    return row
+  })
+  await orderChanged(ctx, rejected.id)
+  return toOrder(ctx, rejected)
 }

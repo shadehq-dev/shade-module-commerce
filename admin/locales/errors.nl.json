@@ -26,5 +26,9 @@
   "This VAT number is not valid in VIES": "Dit btw-nummer is niet geldig volgens VIES",
   "Your roles in this organisation do not allow this": "Je rollen in deze organisatie staan dit niet toe",
   "Address not found": "Adres niet gevonden",
-  "An organisation keeps at most 50 addresses": "Een organisatie heeft hoogstens 50 adressen"
+  "An organisation keeps at most 50 addresses": "Een organisatie heeft hoogstens 50 adressen",
+  "This order does not wait for approval": "Deze bestelling wacht niet op goedkeuring",
+  "An approver never decides on their own order": "Een goedkeurder beslist nooit over een eigen bestelling",
+  "Only the organisation’s owners and managers change this": "Alleen de eigenaren en beheerders van de organisatie wijzigen dit",
+  "Organisation not found": "Organisatie niet gevonden"
 }

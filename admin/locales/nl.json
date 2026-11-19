@@ -65,7 +65,16 @@
       "trackingNumber": "Trackingnummer",
       "saveTracking": "Tracking opslaan",
       "trackingSaved": "Tracking opgeslagen",
-      "forOrganisation": "Besteld voor de organisatie {organisation}"
+      "forOrganisation": "Besteld voor de organisatie {organisation}",
+      "approve": "Goedkeuren",
+      "approveTitle": "Bestelling {number} goedkeuren?",
+      "approveDescription": "De betaling start en de inkoper krijgt de betaallink per e-mail. Dit kan niet ongedaan worden gemaakt.",
+      "approvedDone": "Bestelling goedgekeurd",
+      "reject": "Afkeuren",
+      "rejectReason": "Reden voor de inkoper",
+      "rejectedDone": "Bestelling afgekeurd",
+      "waitsForApproval": "Deze bestelling voor een organisatie wacht op een van haar goedkeurders. Beslis hier als de inkoper haar enige goedkeurder is.",
+      "rejectedBecause": "Afgekeurd: {reason}"
     },
     "stock": {
       "intro": "Hoeveel er van elk product op voorraad is. Alleen producten met „Voorraad bijhouden” bij een variant staan hier; gereserveerde stuks zijn voor bestellingen die worden betaald.",
@@ -82,6 +91,7 @@
       }
     },
     "status": {
+      "awaiting-approval": "Wacht op goedkeuring",
       "all": "Alle",
       "pending": "Wacht op betaling",
       "paid": "Betaald",
@@ -139,7 +149,9 @@
       "termsTextsHelp": "Wat het Winkelwagen-blok bij het vinkje voor de voorwaarden toont, per taal van de site (nl, en…). De tekst waarmee de klant akkoord ging, wordt bij de bestelling bewaard. Zonder: \"Ik ga akkoord met de algemene voorwaarden.\" en \"I agree to the terms and conditions.\"",
       "addTermsText": "Taal toevoegen",
       "termsLanguage": "Taal (code)",
-      "termsText": "Tekst"
+      "termsText": "Tekst",
+      "approvalHours": "Uren dat een bestelling op goedkeuring wacht",
+      "approvalHoursHelp": "Een bestelling voor een organisatie boven haar goedkeuringsbedrag wacht zo lang op een van haar goedkeurders, met de voorraad vastgehouden, voor ze vervalt."
     },
     "retention": {
       "carts": "Winkelwagens",
@@ -245,7 +257,13 @@
     "organisationPanel": {
       "title": "Bestellingen",
       "none": "Geen bestellingen voor deze organisatie.",
-      "addresses": "Afleveradressen"
+      "addresses": "Afleveradressen",
+      "approvalAbove": "Bestellingen wachten op goedkeuring boven",
+      "approvalAboveHelp": "In euro, inclusief btw. Leeg: geen bestelling wacht.",
+      "approvalSave": "Opslaan",
+      "approvalSaved": "Goedkeuringsbedrag opgeslagen",
+      "approvalFailed": "Kon het goedkeuringsbedrag niet opslaan",
+      "approvalAboveIs": "Bestellingen boven {amount} wachten op een goedkeurder."
     }
   }
 }
