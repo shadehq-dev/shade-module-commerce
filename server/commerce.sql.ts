@@ -1,4 +1,4 @@
-import { contactReference, fiscalRecordReference, teamMemberReference, accountReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/plugin-sdk/server'
+import { contactReference, fiscalRecordReference, organisationReference, teamMemberReference, accountReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema.ts'
@@ -21,6 +21,14 @@ export const commerceOrders = pgTable('commerce_orders', {
    * Kept with the order while the law keeps it (on delete restrict).
    */
   contactId: contactReference('contact_id').notNull(),
+  /**
+   * The organisation it was ordered for (SHADE decision 0054), by one of its buyers; null for a person's own order. Kept
+   * while the law keeps the order: when the organisation is deleted the column becomes null and `organisationName`
+   * still says whose it was.
+   */
+  organisationId: organisationReference('organisation_id', { keep: true }),
+  /** The organisation's name when it was ordered, as the order keeps its address. */
+  organisationName: text('organisation_name'),
   name: text('name').notNull(),
   shippingAddress: jsonb('shipping_address').$type<Address>().notNull(),
   locale: text('locale'),
@@ -65,6 +73,9 @@ export const commerceOrders = pgTable('commerce_orders', {
   index('commerce_orders_created_at_idx').on(t.createdAt),
   // Orders are found by contact: a signed-in visitor's own orders, privacy and the People screen.
   index('commerce_orders_contact_id_idx').on(t.contactId),
+  // An organisation's orders: its viewers' list on the site and its panel on SHADE's Organisations screen.
+  index('commerce_orders_organisation_id_idx').on(t.organisationId),
+  check('commerce_orders_organisation_check', sql`(${t.organisationId} is null) or (${t.organisationName} is not null)`),
   check('commerce_orders_amounts_check', sql`${t.totalCents} = ${t.subtotalCents} + ${t.shippingCents} and ${t.refundedCents} <= ${t.totalCents}`),
   // A paid order says when it was paid, whichever status it came from (the state machines audit, S2).
   check('commerce_orders_paid_check', sql`${t.status} <> 'paid' or ${t.paidAt} is not null`),
@@ -152,3 +163,21 @@ export const commerceProfiles = pgTable('commerce_profiles', {
   shippingAddress: jsonb('shipping_address').$type<Address>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 })
+
+/**
+ * An organisation's delivery addresses (SHADE decision 0054): its buyers choose one when they order for it, and keep
+ * them. They belong to the organisation and go with it (on delete cascade), never with one person.
+ */
+export const commerceOrganisationAddresses = pgTable('commerce_organisation_addresses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organisationId: organisationReference('organisation_id').notNull(),
+  /** How the organisation calls it ("Warehouse Utrecht"). */
+  label: text('label').notNull(),
+  /** Who receives it there. */
+  name: text('name').notNull(),
+  address: jsonb('address').$type<Address>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date())
+}, t => [
+  index('commerce_organisation_addresses_organisation_id_idx').on(t.organisationId)
+])

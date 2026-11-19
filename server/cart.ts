@@ -132,6 +132,23 @@ export async function productForCart(ctx: ServiceContext, raw: { slug?: unknown,
 }
 
 /**
+ * A cart's lines that are still for sale, as viewCart shows them: a product taken off sale since it was added is not
+ * the customer's to remove. VALIDATION for an empty, unknown or removed cart.
+ */
+export async function cartToCheck(db: DbOrTx, id: string): Promise<{ cart: { id: string }, lines: Line[] }> {
+  const cart = await readCart(db, id)
+  const variants = await publishedVariants(db, (cart?.lines ?? []).map(line => line.sku))
+  const lines = (cart?.lines ?? []).filter(line => variants.has(line.sku))
+  if (!cart || !lines.length) throw validation('Invalid input', [{ path: 'cart', message: 'The cart is empty' }])
+  return { cart, lines }
+}
+
+/** Removes a cart once its order is placed. */
+export async function removeCart(db: DbOrTx, id: string): Promise<void> {
+  await db.delete(commerceCarts).where(eq(commerceCarts.id, id))
+}
+
+/**
  * Checks out a cart with its form (`CartCheckoutInput`), as `checkout` does with lines: the same prices, VAT, stock
  * reservation and payment; the cart is removed once its order is placed. A filled-in honeypot or an empty cart is
  * refused (VALIDATION). Idempotent by the request's key.
@@ -139,11 +156,7 @@ export async function productForCart(ctx: ServiceContext, raw: { slug?: unknown,
 export async function checkoutCart(ctx: ServiceContext, raw: unknown, meta: { idempotencyKey: string, ip: string | null }): Promise<{ order: string, number: string, pay: string }> {
   const input = parseInput(CartCheckoutInput, raw)
   if (input.website) throw validation('Invalid input', [{ path: 'website', message: 'Leave this field empty' }])
-  const cart = await readCart(ctx.db, input.cart)
-  // Only what is still for sale, as viewCart shows it: a product taken off sale since it was added is not the customer's to remove.
-  const variants = await publishedVariants(ctx.db, (cart?.lines ?? []).map(line => line.sku))
-  const lines = (cart?.lines ?? []).filter(line => variants.has(line.sku))
-  if (!cart || !lines.length) throw validation('Invalid input', [{ path: 'cart', message: 'The cart is empty' }])
+  const { cart, lines } = await cartToCheck(ctx.db, input.cart)
   const result: CheckoutResult = await checkout(ctx, {
     lines,
     email: input.email,
@@ -153,6 +166,6 @@ export async function checkoutCart(ctx: ServiceContext, raw: unknown, meta: { id
     ...(input.consent ? { terms: input.consent } : {}),
     ...(input.isBusiness && input.company && input.vatNumber ? { business: { company: input.company, vatNumber: input.vatNumber } } : {})
   }, meta)
-  await ctx.db.delete(commerceCarts).where(eq(commerceCarts.id, cart.id))
+  await removeCart(ctx.db, cart.id)
   return { order: result.orderId, number: result.orderNumber, pay: result.checkoutUrl }
 }

@@ -64,7 +64,8 @@
       "carrier": "Carrier",
       "trackingNumber": "Tracking number",
       "saveTracking": "Save tracking",
-      "trackingSaved": "Tracking saved"
+      "trackingSaved": "Tracking saved",
+      "forOrganisation": "Ordered for the organisation {organisation}"
     },
     "stock": {
       "intro": "How many of each product are in stock. Only products with “Track stock” on a variant are listed; reserved units are held for orders being paid.",
@@ -152,7 +153,9 @@
       "orders": "Orders",
       "ordersKept": "Kept: paid orders are bookkeeping records, which the law requires keeping for seven years. They are deleted after that. Orders never paid are deleted; one still waiting for its payment stays until it lapses.",
       "invoices": "Invoices",
-      "emails": "Order emails waiting to be sent: only which order and which email, never what it says"
+      "emails": "Order emails waiting to be sent: only which order and which email, never what it says",
+      "organisationAddresses": "Delivery addresses of their organisations",
+      "organisationAddressesKept": "Kept: they belong to the organisation, which its buyers keep and use; they go when the organisation is deleted."
     },
     "countries": {
       "NL": "Netherlands",
@@ -238,6 +241,11 @@
     },
     "errors": {
       "tooManyUnpaid": "You have {max} orders waiting for payment. Pay one of them, or wait until they lapse, before ordering again."
+    },
+    "organisationPanel": {
+      "title": "Orders",
+      "none": "No orders for this organisation.",
+      "addresses": "Delivery addresses"
     }
   }
 }

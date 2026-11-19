@@ -1,8 +1,9 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, MyProfileAnswer, MyProfileInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput } from '../shared/schema.ts'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, MyProfileAnswer, MyProfileInput, OrganisationAddressInput, OrganisationAddressesAnswer, OrganisationCheckoutInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput } from '../shared/schema.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from './cart.ts'
 import { invoiceFile } from './invoices.ts'
 import { deleteMyProfile, myProfile, saveMyProfile } from './profile.ts'
+import { checkoutForOrganisation, deleteOrganisationAddress, organisationAddresses, organisationOrders, organisationPanel, saveOrganisationAddress } from './organisations.ts'
 import { contactOrders, getOrder, listOrders, myOrders, orderStatus, ordersToShip, refundOrder, setOrderTracking, toShipCount, updateOrderStatus } from './service.ts'
 import { listStock, setStock } from './stock.ts'
 
@@ -116,6 +117,65 @@ export const routes: PluginRoute[] = [
     handler: (ctx, request) => deleteMyProfile(ctx, request.account)
   },
 
+  // ─── ordering for an organisation (SHADE decision 0054): its viewers and buyers, by their roles there ───
+  {
+    method: 'GET',
+    path: '/my/organisations/:organisation/orders',
+    auth: { account: 'organisation-orders.read' },
+    doc: { summary: 'An organisation\'s orders, newest first, for its viewers and buyers', query: MyOrdersQuery },
+    answer: MyOrdersAnswer,
+    handler: (ctx, request) => organisationOrders(ctx, request.account, request.params.organisation ?? '', request.query)
+  },
+  {
+    method: 'GET',
+    path: '/my/organisations/:organisation/addresses',
+    auth: { account: 'organisation-orders.place' },
+    doc: { summary: 'An organisation\'s delivery addresses, for its buyers' },
+    answer: OrganisationAddressesAnswer,
+    handler: (ctx, request) => organisationAddresses(ctx, request.account, request.params.organisation ?? '')
+  },
+  {
+    method: 'POST',
+    path: '/my/organisations/:organisation/addresses',
+    auth: { account: 'organisation-addresses.manage' },
+    rateLimit: { limit: 30, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Adds a delivery address to the organisation', body: OrganisationAddressInput },
+    answer: OrganisationAddressesAnswer,
+    handler: (ctx, request) => saveOrganisationAddress(ctx, request.account, request.params.organisation ?? '', request.body)
+  },
+  {
+    method: 'PUT',
+    path: '/my/organisations/:organisation/addresses/:address',
+    auth: { account: 'organisation-addresses.manage' },
+    rateLimit: { limit: 30, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Changes one of the organisation\'s delivery addresses', body: OrganisationAddressInput },
+    answer: OrganisationAddressesAnswer,
+    handler: (ctx, request) => saveOrganisationAddress(ctx, request.account, request.params.organisation ?? '', request.body, request.params.address ?? '')
+  },
+  {
+    method: 'DELETE',
+    path: '/my/organisations/:organisation/addresses/:address',
+    auth: { account: 'organisation-addresses.manage' },
+    rateLimit: { limit: 30, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Removes one of the organisation\'s delivery addresses' },
+    answer: OrganisationAddressesAnswer,
+    handler: (ctx, request) => deleteOrganisationAddress(ctx, request.account, request.params.organisation ?? '', request.params.address ?? '')
+  },
+  {
+    method: 'POST',
+    path: '/my/organisations/:organisation/checkout',
+    auth: { account: 'organisation-orders.place' },
+    idempotent: true,
+    rateLimit: { limit: 10, windowMs: 60_000, key: 'account' },
+    doc: { summary: 'Places the order of a cart for the organisation, to one of its addresses, and gives the address to pay at', body: OrganisationCheckoutInput },
+    answer: CartCheckoutAnswer,
+    handler: (ctx, request) => {
+      const key = request.headers['idempotency-key']
+      if (!key) throw validation('Idempotency-Key header is required')
+      return checkoutForOrganisation(ctx, request.account, request.params.organisation ?? '', request.body, { idempotencyKey: key, ip: request.ip })
+    }
+  },
+
   // ─── the business ───
   { method: 'GET', path: '/orders', handler: (ctx, request) => listOrders(ctx, parseInput(OrderListQuery, request.query)) },
   { method: 'GET', path: '/orders/to-ship-count', handler: ctx => toShipCount(ctx) },
@@ -123,6 +183,8 @@ export const routes: PluginRoute[] = [
   { method: 'GET', path: '/orders/:id', handler: (ctx, request) => getOrder(ctx, request.params.id ?? '') },
   // A contact's orders, for its panel on SHADE's People screen (SHADE decision 0053 point 6.5).
   { method: 'GET', path: '/contacts/:id/orders', handler: (ctx, request) => contactOrders(ctx, request.params.id ?? '') },
+  // An organisation's orders and addresses, for its panel on SHADE's Organisations screen (SHADE decision 0054 point 8).
+  { method: 'GET', path: '/organisations/:id', handler: (ctx, request) => organisationPanel(ctx, request.params.id ?? '') },
   {
     method: 'PATCH',
     path: '/orders/:id/status',

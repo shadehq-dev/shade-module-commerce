@@ -23,5 +23,8 @@
   "Only a shipped order has a tracking number": "Alleen een verzonden bestelling heeft een trackingnummer",
   "Only a paid or shipped order has a tracking number": "Alleen een betaalde of verzonden bestelling heeft een trackingnummer",
   "There are more tracked SKUs than the stock list can show": "Er zijn meer gevolgde SKU's dan de voorraadlijst kan tonen",
-  "This VAT number is not valid in VIES": "Dit btw-nummer is niet geldig volgens VIES"
+  "This VAT number is not valid in VIES": "Dit btw-nummer is niet geldig volgens VIES",
+  "Your roles in this organisation do not allow this": "Je rollen in deze organisatie staan dit niet toe",
+  "Address not found": "Adres niet gevonden",
+  "An organisation keeps at most 50 addresses": "Een organisatie heeft hoogstens 50 adressen"
 }

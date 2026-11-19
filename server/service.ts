@@ -179,6 +179,7 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
     vatNumberCheck: row.vatNumberCheck ?? null,
     company: row.company,
     vatNumber: row.vatNumber,
+    organisationName: row.organisationName,
     terms: row.terms ?? null,
     refundedCents: row.refundedCents,
     oversold: row.oversold,
@@ -209,8 +210,10 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
  *   the next order number is taken.
  * - Then the payments plugin starts Mollie's checkout. If that fails, the order is marked failed and the
  *   stock released.
+ * - `organisation`: the organisation a buyer orders for (SHADE decision 0054), checked by the caller; never from a
+ *   public request's body.
  */
-export async function checkout(ctx: ServiceContext, input: z.input<typeof CheckoutInput>, meta: { idempotencyKey: string, ip?: string | null }, now = new Date()): Promise<CheckoutResult> {
+export async function checkout(ctx: ServiceContext, input: z.input<typeof CheckoutInput>, meta: { idempotencyKey: string, ip?: string | null, organisation?: { id: string, name: string } }, now = new Date()): Promise<CheckoutResult> {
   const parsed = parseInput(CheckoutInput, input)
   const [existing] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, meta.idempotencyKey))
   if (existing?.paymentId) {
@@ -291,6 +294,8 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       id: orderId,
       number,
       contactId,
+      organisationId: meta.organisation?.id ?? null,
+      organisationName: meta.organisation?.name ?? null,
       name: parsed.name,
       shippingAddress: parsed.shippingAddress,
       locale: parsed.locale ?? null,

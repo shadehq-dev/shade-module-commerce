@@ -1,5 +1,5 @@
 import { and, count, eq, gte, inArray, isNull, lt, notExists, sql } from 'drizzle-orm'
-import { contactEmail, definePlugin } from '@shadestack/plugin-sdk/server'
+import { contactEmail, definePlugin, ownedByOrganisation } from '@shadestack/plugin-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions.ts'
 import { categories, products } from './shared/collections.ts'
 import { OrderEventData } from './shared/events.ts'
@@ -10,7 +10,8 @@ import {
   commerceStock,
   commerceCarts,
   commerceInvoices,
-  commerceProfiles
+  commerceProfiles,
+  commerceOrganisationAddresses
 } from './server/commerce.sql.ts'
 import { collectionTables } from './server/collections.generated.sql.ts'
 import { productsSource } from './server/products.ts'
@@ -85,11 +86,18 @@ export default definePlugin({
   publishChecks: { 'commerce-products': uniqueSkus },
 
   // A signed-in customer's delivery details, one row per account (SHADE decision 0011 point 6): SHADE finds, exports
-  // and erases it with the account.
-  accounts: { profile: { table: 'commerce_profiles', column: 'account_id' } },
+  // and erases it with the account. Roles per organisation (SHADE decision 0054, commerce B2B), given there by the
+  // organisation's owners and managers: a viewer reads its orders, a buyer also orders for it and keeps its addresses.
+  accounts: {
+    profile: { table: 'commerce_profiles', column: 'account_id' },
+    roles: {
+      viewer: { scope: 'organisation', can: ['organisation-orders.read'], givenByRank: 'manager' },
+      buyer: { scope: 'organisation', includes: ['viewer'], can: ['organisation-orders.place', 'organisation-addresses.manage'], givenByRank: 'manager' }
+    }
+  },
 
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceCarts, commerceInvoices, commerceProfiles },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceCarts, commerceInvoices, commerceProfiles, commerceOrganisationAddresses },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
@@ -128,6 +136,10 @@ export default definePlugin({
     // What a person ordered, on SHADE's People screen (SHADE decision 0053 point 6.5).
     contactPanels: [
       { id: 'orders', label: 'commerce.contactPanel.title', file: 'admin/ContactOrders.vue', requires: 'commerce.orders.read' }
+    ],
+    // What an organisation ordered and where it ships, on SHADE's Organisations screen (SHADE decision 0054 point 8).
+    organisationPanels: [
+      { id: 'orders', label: 'commerce.organisationPanel.title', file: 'admin/OrganisationOrders.vue', requires: 'commerce.orders.read' }
     ],
     widgets: [
       { id: 'to-ship', label: 'commerce.widgets.toShip', description: 'commerce.widgets.toShipDescription', file: 'admin/ToShipWidget.vue', requires: 'commerce.orders.read', size: 'small', sizes: ['small', 'medium'] }
@@ -224,6 +236,16 @@ export default definePlugin({
   // is counted, not carried out. Orders never paid and over (failed, expired, cancelled) are no such record and go;
   // a pending one waits for its payment, so it stays until it is over.
   personalData: [
+    // An organisation's delivery addresses (SHADE decision 0054): found for the people of the organisation, kept with
+    // it and gone with it, never erased with one person.
+    {
+      key: 'organisation-addresses',
+      label: 'commerce.privacy.organisationAddresses',
+      keepReason: 'commerce.privacy.organisationAddressesKept',
+      tables: [commerceOrganisationAddresses],
+      find: async (ctx, email) => (await ctx.db.select().from(commerceOrganisationAddresses).where(ownedByOrganisation(commerceOrganisationAddresses.organisationId, { email })))
+        .map(row => ({ label: row.label, name: row.name, address: row.address }))
+    },
     {
       key: 'orders',
       label: 'commerce.privacy.orders',

@@ -64,7 +64,8 @@
       "carrier": "Vervoerder",
       "trackingNumber": "Trackingnummer",
       "saveTracking": "Tracking opslaan",
-      "trackingSaved": "Tracking opgeslagen"
+      "trackingSaved": "Tracking opgeslagen",
+      "forOrganisation": "Besteld voor de organisatie {organisation}"
     },
     "stock": {
       "intro": "Hoeveel er van elk product op voorraad is. Alleen producten met „Voorraad bijhouden” bij een variant staan hier; gereserveerde stuks zijn voor bestellingen die worden betaald.",
@@ -152,7 +153,9 @@
       "orders": "Bestellingen",
       "ordersKept": "Bewaard: betaalde bestellingen horen bij de administratie, die de wet zeven jaar laat bewaren. Daarna worden ze verwijderd. Nooit betaalde bestellingen worden verwijderd; een die nog op betaling wacht blijft tot die verloopt.",
       "invoices": "Facturen",
-      "emails": "Bestelmails die nog verstuurd worden: alleen welke bestelling en welke mail, nooit wat erin staat"
+      "emails": "Bestelmails die nog verstuurd worden: alleen welke bestelling en welke mail, nooit wat erin staat",
+      "organisationAddresses": "Afleveradressen van hun organisaties",
+      "organisationAddressesKept": "Bewaard: ze horen bij de organisatie, waarvan de inkopers ze bijhouden en gebruiken; ze verdwijnen als de organisatie wordt verwijderd."
     },
     "countries": {
       "NL": "Nederland",
@@ -238,6 +241,11 @@
     },
     "errors": {
       "tooManyUnpaid": "Je hebt {max} bestellingen die nog op betaling wachten. Betaal er een, of wacht tot ze vervallen, voor je opnieuw bestelt."
+    },
+    "organisationPanel": {
+      "title": "Bestellingen",
+      "none": "Geen bestellingen voor deze organisatie.",
+      "addresses": "Afleveradressen"
     }
   }
 }

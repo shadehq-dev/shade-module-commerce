@@ -101,6 +101,8 @@ export const Order = z.object({
   vatNumberCheck: z.enum(VAT_NUMBER_CHECKS).nullable(),
   /** The business ordered for, when one was given. */
   company: z.string().nullable(),
+  /** The organisation a buyer ordered for (SHADE decision 0054), as it was named then; null for a person's own order. */
+  organisationName: z.string().nullable(),
   vatNumber: z.string().nullable(),
   refundedCents: z.number().int(),
   /** The terms the customer accepted at checkout, if the cart asked. */
@@ -286,3 +288,35 @@ export const MyProfileAnswer = z.object({
   profile: z.object({ name: z.string(), shippingAddress: Address }).nullable()
 })
 export type MyProfileAnswer = z.infer<typeof MyProfileAnswer>
+
+/*
+ * Ordering for an organisation (SHADE decision 0054): its buyers order for it and keep its delivery addresses, its
+ * viewers read its orders. Roles per organisation, given there by its owners and managers.
+ */
+
+/** One of an organisation's delivery addresses. */
+export const OrganisationAddress = z.object({ id: Id, label: z.string(), name: z.string(), address: Address })
+export type OrganisationAddress = z.infer<typeof OrganisationAddress>
+
+/** Saving an organisation's address: what the organisation calls it, who receives it and where. */
+export const OrganisationAddressInput = z.strictObject({
+  label: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(120),
+  address: Address
+})
+export type OrganisationAddressInput = z.infer<typeof OrganisationAddressInput>
+
+export const OrganisationAddressesAnswer = z.object({ addresses: z.array(OrganisationAddress) })
+
+/**
+ * A buyer checks out a cart for their organisation: to one of its addresses, with the organisation's VAT number when it
+ * has one (reverse charge as for any business). The buyer's own confirmed address is who ordered.
+ */
+export const OrganisationCheckoutInput = z.strictObject({
+  cart: Id,
+  address: Id,
+  vatNumber: z.string().trim().max(20).optional(),
+  consent: ConsentText.optional(),
+  locale: z.string().regex(/^[a-z]{2}$/).optional()
+})
+export type OrganisationCheckoutInput = z.infer<typeof OrganisationCheckoutInput>

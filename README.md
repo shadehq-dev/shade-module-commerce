@@ -102,6 +102,16 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   orders gained `vat_number_check`; `0011_holds.sql`: `commerce_reservations`, `commerce_stock.reserved` and
   `commerce_orders.ip_hash` went to SHADE's holds). Database checks keep totals consistent (total = subtotal + shipping,
   refunded ≤ total, line total = unit × quantity, on hand ≥ 0). Products and categories are generated collection tables.
+- Ordering for an organisation (SHADE decision 0054, batch M4c; `server/organisations.ts`): roles per organisation
+  `viewer` (`organisation-orders.read`) and `buyer` (includes viewer; `organisation-orders.place`,
+  `organisation-addresses.manage`), both `givenByRank: 'manager'`. Account routes under `/my/organisations/:organisation/`
+  (orders, addresses, checkout); each checks the organisation is the account's (`organisationsOf`) and that a role
+  there gives the ability. `checkout` takes the organisation in its `meta`, never from a request's body, and the order
+  keeps `organisation_id` (`organisationReference(…, { keep: true })`: null once the organisation is deleted) and
+  `organisation_name`. `commerce_organisation_addresses` (`organisationReference`, cascade) is listed by the personal
+  data source `organisation-addresses` (found by the person's organisations, kept as the organisation's). The team's
+  panel on SHADE's Organisations screen: `admin/OrganisationOrders.vue` (`GET /organisations/:id`, `organisationPanel`,
+  `commerce.orders.read`). Migration `0012_organisations.sql`. Tested in `test/server/organisations.test.ts`.
 - Stock reservations are SHADE's holds (decision 0055 point 7.5, batch E1b; `server/stock.ts`): one hold per tracked
   SKU of an order (resource `sku:<SKU>`, `skuResource`) in the order's group (`order:<id>`, `orderGroup`), until the
   order's `expires_at` (`reservationMinutes`). Reserved = the SKU's holds counting now (`reservedOf`, SHADE's
