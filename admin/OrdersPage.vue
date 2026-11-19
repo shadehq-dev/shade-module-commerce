@@ -9,6 +9,7 @@ import { eur } from '../shared/money'
 import type { Order, OrderStatus } from '../shared/schema'
 import { KNOWN_CARRIERS, trackingOf } from '../shared/tracking'
 import { orderHistory } from './order-history'
+import { ORDER_STATUS_TONES } from './order-status'
 
 /**
  * The shop's orders, at /plugins/commerce/orders: a list (status, search), an order's details beside it with its
@@ -57,16 +58,6 @@ watch(selectedId, () => {
 const trackingBody = () => carrier.value.trim() || trackingNumber.value.trim() ? { carrier: carrier.value, trackingNumber: trackingNumber.value } : {}
 const busy = ref(false)
 
-/** Each state's tone, for `StatusBadge`: one map for the list and the order. */
-const statusTones: Record<OrderStatus, 'neutral' | 'success' | 'error' | 'warning' | 'info'> = {
-  pending: 'warning',
-  paid: 'success',
-  failed: 'error',
-  expired: 'neutral',
-  fulfilled: 'info',
-  cancelled: 'neutral',
-  refunded: 'neutral'
-}
 const statusItems = computed(() => (['all', 'pending', 'paid', 'fulfilled', 'failed', 'expired', 'cancelled', 'refunded'] as const)
   .map(value => ({ label: t(`commerce.status.${value}`), value })))
 /** The status filter when it is on, as a chip that takes it off (ListFilters). */
@@ -88,7 +79,7 @@ const columns = computed(() => [
     ]
   },
   { accessorKey: 'name', header: t('commerce.orders.columns.customer'), meta: wideOnly },
-  { accessorKey: 'status', header: t('commerce.orders.columns.status'), cell: ({ row }: Cell) => h(StatusBadge, { status: row.original.status, tones: statusTones, label: t(`commerce.status.${row.original.status}`) }) },
+  { accessorKey: 'status', header: t('commerce.orders.columns.status'), cell: ({ row }: Cell) => h(StatusBadge, { status: row.original.status, tones: ORDER_STATUS_TONES, label: t(`commerce.status.${row.original.status}`) }) },
   {
     accessorKey: 'totalCents',
     header: t('commerce.orders.columns.total'),
@@ -266,7 +257,7 @@ async function reloadStock() {
             />
             <KeyValue :items="facts" data-testid="commerce-order-facts">
               <template #status>
-                <StatusBadge :status="selected.status" :tones="statusTones" :label="t(`commerce.status.${selected.status}`)" />
+                <StatusBadge :status="selected.status" :tones="ORDER_STATUS_TONES" :label="t(`commerce.status.${selected.status}`)" />
               </template>
               <template #tracking>
                 <span data-testid="commerce-tracking">
