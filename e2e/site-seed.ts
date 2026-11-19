@@ -21,7 +21,7 @@ const text = (value: string) => ({ type: 'doc', content: [{ type: 'paragraph', c
  * page template at /winkel/<slug> with the Add to cart starter bound to the product. The website plugin's site seed,
  * run first, added this plugin's starters and put each on a page of its own (/commerce-product-grid, /commerce-cart,
  * /commerce-order-status, /commerce-my-orders, and My orders on /account too). Ann, SHADE's site visitor, has a shipped
- * order, and the optional users capability is on, as an admin switches it on the Plugins page.
+ * order, and the optional accounts capability is on, as an admin switches it on the Plugins page.
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
   // The payments plugin's key (its secret setting, sealed with the API's vault as the Plugins page seals it) and its network.
@@ -35,8 +35,8 @@ export async function seedSite(ctx: ServiceContext): Promise<void> {
   // Publishing the mug made its stock row (tracked SKUs get one); set what is on hand.
   await ctx.db.insert(commerceStock).values({ sku: 'MOK', onHand: 5 }).onConflictDoUpdate({ target: commerceStock.sku, set: { onHand: 5 } })
 
-  // A visitor's own orders answer only while the users capability is on.
-  await grantCapability(ctx.db, 'commerce', 'users')
+  // A visitor's own orders answer only while the accounts capability is on.
+  await grantCapability(ctx.db, 'commerce', 'accounts')
   const placed = new Date(Date.now() - 7 * 86_400_000)
   const { email, ...annsOrder } = ANNS_ORDER
   await ctx.db.insert(commerceOrders).values({ ...annsOrder, contactId: await findOrAddContact(ctx, { email }), status: 'fulfilled', carrier: 'PostNL', trackingNumber: '3SVBLD0000042', name: 'Ann de Vries', shippingAddress: { line1: 'Kade 1', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL' }, locale: 'nl', subtotalCents: 1250, shippingCents: 495, totalCents: 1745, createdAt: placed, paidAt: placed, expiresAt: placed })

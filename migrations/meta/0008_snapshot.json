@@ -636,8 +636,8 @@
       "name": "commerce_profiles",
       "schema": "",
       "columns": {
-        "user_id": {
-          "name": "user_id",
+        "account_id": {
+          "name": "account_id",
           "type": "uuid",
           "primaryKey": true,
           "notNull": true
@@ -664,12 +664,12 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "commerce_profiles_user_id_users_id_fk": {
-          "name": "commerce_profiles_user_id_users_id_fk",
+        "commerce_profiles_account_id_accounts_id_fk": {
+          "name": "commerce_profiles_account_id_accounts_id_fk",
           "tableFrom": "commerce_profiles",
-          "tableTo": "users",
+          "tableTo": "accounts",
           "columnsFrom": [
-            "user_id"
+            "account_id"
           ],
           "columnsTo": [
             "id"

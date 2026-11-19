@@ -216,8 +216,8 @@ describe('commerce', () => {
     // Ann ordered as a guest; her account's address in other letters finds the orders all the same.
     const ann = { id: crypto.randomUUID(), email: 'Ann@example.org', roles: [] }
     const route = commerce.server!.routes!.find(entry => entry.path === '/my/orders')!
-    expect(route.auth).toBe('user')
-    const answer = await route.handler(ctx(null), { params: {}, query: { locale: 'en' }, body: undefined, headers: {}, ip: null, user: ann }) as { orders: { number: string, status: string, total: string }[] }
+    expect(route.auth).toBe('account')
+    const answer = await route.handler(ctx(null), { params: {}, query: { locale: 'en' }, body: undefined, headers: {}, ip: null, account: ann }) as { orders: { number: string, status: string, total: string }[] }
     expect(answer.orders.map(({ number, status }) => [number, status])).toEqual([[second.orderNumber, 'pending'], [first.orderNumber, 'paid']])
     // In the page's language: English asked, Dutch without one.
     expect(answer.orders[0]!.total).toMatch(/^€\d+\.\d\d$/)
@@ -227,12 +227,12 @@ describe('commerce', () => {
   })
 
   it('keeps a signed-in customer\'s delivery details on their account: their own only, found, exported and erased with it (SHADE decision 0011 point 6)', async () => {
-    const [ann, bob] = await test.db.insert(tables.users).values([
+    const [ann, bob] = await test.db.insert(tables.accounts).values([
       { email: 'ann@example.org', name: 'Ann' },
       { email: 'bob@example.org', name: 'Bob' }
     ]).returning()
     // Confirmed: Better Auth's copy of each account keeps that (SHADE decision 0006).
-    await test.db.insert(tables.userLogins).values([ann!, bob!].map(({ id, email, name }) => ({ id, email, name, emailVerified: true })))
+    await test.db.insert(tables.accountLogins).values([ann!, bob!].map(({ id, email, name }) => ({ id, email, name, emailVerified: true })))
     const asAnn = { id: ann!.id, email: ann!.email, roles: [] }
     const asBob = { id: bob!.id, email: bob!.email, roles: [] }
     expect(await myProfile(ctx(null), asAnn)).toEqual({ profile: null })
@@ -246,15 +246,15 @@ describe('commerce', () => {
     await expect(saveMyProfile(ctx(null), undefined, { name: 'Ann', shippingAddress: address })).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     await expect(myProfile(ctx(null), undefined)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     const routes = commerce.server!.routes!.filter(entry => entry.path === '/my/profile')
-    expect(routes.map(route => [route.method, route.auth])).toEqual([['GET', 'user'], ['PUT', 'user'], ['DELETE', 'user']])
+    expect(routes.map(route => [route.method, route.auth])).toEqual([['GET', 'account'], ['PUT', 'account'], ['DELETE', 'account']])
 
     // SHADE finds and erases it with the account, without a personal data source of the shop's.
     const found = await findPersonalData(ctx(), { email: 'ann@example.org' })
-    expect(found.kinds.find(kind => kind.key === 'user-profiles')?.records).toMatchObject([{ plugin: 'commerce', name: 'Ann de Vries', shippingAddress: moved }])
-    expect((await erasePersonalData(ctx(), { email: 'ann@example.org' })).deleted['user-profiles']).toBe(1)
+    expect(found.kinds.find(kind => kind.key === 'account-profiles')?.records).toMatchObject([{ plugin: 'commerce', name: 'Ann de Vries', shippingAddress: moved }])
+    expect((await erasePersonalData(ctx(), { email: 'ann@example.org' })).deleted['account-profiles']).toBe(1)
     expect(await deleteMyProfile(ctx(null), asBob)).toEqual({ profile: null })
     expect(await test.db.select().from(commerceProfiles)).toEqual([])
-    await test.db.delete(tables.users)
+    await test.db.delete(tables.accounts)
   })
 
   it('takes the stock when paid, once, and emails the customer and the shop', async () => {

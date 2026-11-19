@@ -147,7 +147,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Contacts (SHADE decision 0053 point 6): an order refers to the customer's contact (`contactReference`, found or
   added at checkout with `findOrAddContact`); its address is `contactEmail(contactId)`. The personal data source
   `orders` finds by contact, erases orders never paid and over (failed, expired, cancelled) and keeps the rest;
-  a signed-in user's own orders are `ownedByContact`. The People screen's panel `orders` (`admin/ContactOrders.vue`,
+  a signed-in account's own orders are `ownedByContact`. The People screen's panel `orders` (`admin/ContactOrders.vue`,
   `GET /api/plugins/commerce/contacts/:id/orders`, `commerce.orders.read`) lists a contact's newest 20.
 - Unpaid orders (security review S2): a per-holder quota on SHADE's holds (Dimitri, 18 November 2026). Each order holds
   one place of the resource `orders` (no capacity) in its group, held by its contact (`contact:<id>`, so one email
@@ -165,12 +165,12 @@ API routes (`server/routes.ts`):
 
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
-| `GET /api/v1/user/commerce/cart/view?cart&locale&country&vatNumber` | public, 240/min/IP | A cart's lines and totals in the page's language (`CartAnswer`) |
-| `POST /api/v1/user/commerce/cart/add`, `/cart/set` (`{ cart, sku, quantity }`) | public, 60 and 120/min/IP | A new cart or the same: `{ id, count }` |
-| `POST /api/v1/user/commerce/cart/checkout` | public, idempotent, 10/min/IP, at most 3 unpaid orders per email address and per IP (CONFLICT `commerce.errors.tooManyUnpaid`) | A cart and its form to an order: `{ order, number, pay }` |
-| `GET /api/v1/user/commerce/product?slug&locale` | public, 240/min/IP | A product's variants with prices and whether they can be bought (`ProductAnswer`) |
-| `GET /api/v1/user/commerce/order-status?order` | public, 60/min/IP | Number, status and `tracking` (carrier, number, a known carrier's https page or null; SH3), the order in the address; realtime on `order:<id>`, told after each change of the order's status (`sendRealtimeUpdate`) |
-| `GET /api/v1/user/commerce/my/orders?locale` | visitor (the optional `users` capability on) | `myOrders` → `{ orders }`: the account's own orders, newest first, each with its number, `placed`, `status` and `total` in the page's language |
+| `GET /api/v1/account/commerce/cart/view?cart&locale&country&vatNumber` | public, 240/min/IP | A cart's lines and totals in the page's language (`CartAnswer`) |
+| `POST /api/v1/account/commerce/cart/add`, `/cart/set` (`{ cart, sku, quantity }`) | public, 60 and 120/min/IP | A new cart or the same: `{ id, count }` |
+| `POST /api/v1/account/commerce/cart/checkout` | public, idempotent, 10/min/IP, at most 3 unpaid orders per email address and per IP (CONFLICT `commerce.errors.tooManyUnpaid`) | A cart and its form to an order: `{ order, number, pay }` |
+| `GET /api/v1/account/commerce/product?slug&locale` | public, 240/min/IP | A product's variants with prices and whether they can be bought (`ProductAnswer`) |
+| `GET /api/v1/account/commerce/order-status?order` | public, 60/min/IP | Number, status and `tracking` (carrier, number, a known carrier's https page or null; SH3), the order in the address; realtime on `order:<id>`, told after each change of the order's status (`sendRealtimeUpdate`) |
+| `GET /api/v1/account/commerce/my/orders?locale` | visitor (the optional `users` capability on) | `myOrders` → `{ orders }`: the account's own orders, newest first, each with its number, `placed`, `status` and `total` in the page's language |
 | `GET /api/plugins/commerce/orders` | session | List (page, perPage, search, status) |
 | `GET /api/plugins/commerce/orders/:id` | session | One order |
 | `PATCH /api/plugins/commerce/orders/:id/status` | session | Shipped or cancelled, optional note; shipped may carry `carrier` and `trackingNumber` (both or neither) |
@@ -216,7 +216,7 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number
   of another country refused; the weight surcharge once the parcel reaches a band, and the cart's weights; a
   signed-in visitor's own orders by their account's address (in any letters), newest first, in the page's language,
-  nobody else's, and none without a user; a country outside the shop's shipping countries refused, Czech VAT with
+  nobody else's, and none without an account; a country outside the shop's shipping countries refused, Czech VAT with
   One-Stop-Shop once the shop ships there, and an export to the United States at 0% (a business there too), its
   email saying so.
 - `plugins/commerce/test/shared/shipping.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band

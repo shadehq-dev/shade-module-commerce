@@ -37,7 +37,7 @@ import {
   withDb,
   type DbOrTx,
   type Paginated,
-  type PluginUser,
+  type PluginAccount,
   type PublishCheck,
   type ServiceContext,
   type ShadeEvent
@@ -400,16 +400,16 @@ export async function orderStatus(ctx: ServiceContext, id: string): Promise<{ nu
 const MY_ORDERS = 50
 
 /**
- * The orders placed with the signed-in user's address or by a contact linked to their account (SHADE decision 0053
- * point 6), newest first (the newest 50): an account's address is verified, so they are the user's, whether ordered
+ * The orders placed with the signed-in account's address or by a contact linked to their account (SHADE decision 0053
+ * point 6), newest first (the newest 50): an account's address is verified, so they are the account's, whether ordered
  * signed in or as a guest. Each with its number, when it was placed, its status
- * and its total in the page's language. Without a user it throws UNAUTHORIZED instead of matching every order.
+ * and its total in the page's language. Without an account it throws UNAUTHORIZED instead of matching every order.
  */
-export async function myOrders(ctx: ServiceContext, user: PluginUser | undefined, raw: unknown): Promise<{ orders: { id: string, number: string, placed: string, status: OrderStatus, total: string }[] }> {
-  if (!user?.email) throw unauthorized('Sign in first')
+export async function myOrders(ctx: ServiceContext, account: PluginAccount | undefined, raw: unknown): Promise<{ orders: { id: string, number: string, placed: string, status: OrderStatus, total: string }[] }> {
+  if (!account?.email) throw unauthorized('Sign in first')
   const language = await pageLocale(ctx, parseInput(MyOrdersQuery, raw).locale)
   const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, status: commerceOrders.status, totalCents: commerceOrders.totalCents, createdAt: commerceOrders.createdAt })
-    .from(commerceOrders).where(ownedByContact(commerceOrders.contactId, user))
+    .from(commerceOrders).where(ownedByContact(commerceOrders.contactId, account))
     .orderBy(desc(commerceOrders.createdAt)).limit(MY_ORDERS)
   return { orders: rows.map(row => ({ id: row.id, number: row.number, placed: toIso(row.createdAt), status: row.status, total: formatMoney(eur(row.totalCents), language) })) }
 }

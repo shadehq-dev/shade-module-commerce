@@ -7,8 +7,8 @@ import { contactOrders, getOrder, listOrders, myOrders, orderStatus, ordersToShi
 import { listStock, setStock } from './stock.ts'
 
 /**
- * Thin: parse, call the service, return. Public routes (`auth: 'public'`) and user routes (`auth: 'user'`, SHADE
- * decision 0011) are served at /api/v1/user/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service. The
+ * Thin: parse, call the service, return. Public routes (`auth: 'public'`) and account routes (`auth: 'account'`, SHADE
+ * decision 0011) are served at /api/v1/account/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service. The
  * routes the shop's starter components call (the cart on the server, a product's variants, an order's status) say
  * what they answer (SHADE decision 0014): SHADE sends only that.
  */
@@ -83,37 +83,37 @@ export const routes: PluginRoute[] = [
   {
     method: 'GET',
     path: '/my/orders',
-    auth: 'user',
-    doc: { summary: 'The user\'s own orders, newest first, with their totals in the page\'s language', query: MyOrdersQuery },
+    auth: 'account',
+    doc: { summary: 'The account\'s own orders, newest first, with their totals in the page\'s language', query: MyOrdersQuery },
     answer: MyOrdersAnswer,
-    handler: (ctx, request) => myOrders(ctx, request.user, request.query)
+    handler: (ctx, request) => myOrders(ctx, request.account, request.query)
   },
   // A signed-in visitor's delivery details, kept on their account (SHADE decision 0011 point 6, the profile table).
   {
     method: 'GET',
     path: '/my/profile',
-    auth: 'user',
-    doc: { summary: 'The user\'s saved name and delivery address, or null' },
+    auth: 'account',
+    doc: { summary: 'The account\'s saved name and delivery address, or null' },
     answer: MyProfileAnswer,
-    handler: (ctx, request) => myProfile(ctx, request.user)
+    handler: (ctx, request) => myProfile(ctx, request.account)
   },
   {
     method: 'PUT',
     path: '/my/profile',
-    auth: 'user',
-    rateLimit: { limit: 20, windowMs: 10 * 60_000, key: 'user' },
-    doc: { summary: 'Saves the user\'s name and delivery address', body: MyProfileInput },
+    auth: 'account',
+    rateLimit: { limit: 20, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Saves the account\'s name and delivery address', body: MyProfileInput },
     answer: MyProfileAnswer,
-    handler: (ctx, request) => saveMyProfile(ctx, request.user, request.body)
+    handler: (ctx, request) => saveMyProfile(ctx, request.account, request.body)
   },
   {
     method: 'DELETE',
     path: '/my/profile',
-    auth: 'user',
-    rateLimit: { limit: 20, windowMs: 10 * 60_000, key: 'user' },
-    doc: { summary: 'Forgets the user\'s saved name and delivery address' },
+    auth: 'account',
+    rateLimit: { limit: 20, windowMs: 10 * 60_000, key: 'account' },
+    doc: { summary: 'Forgets the account\'s saved name and delivery address' },
     answer: MyProfileAnswer,
-    handler: (ctx, request) => deleteMyProfile(ctx, request.user)
+    handler: (ctx, request) => deleteMyProfile(ctx, request.account)
   },
 
   // ─── the business ───

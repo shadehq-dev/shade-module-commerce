@@ -44,8 +44,8 @@ export default definePlugin({
   // What it may do (SHADE decision 0008): its public routes, releasing expired reservations on a schedule, payment
   // events from the payments plugin, order confirmations by email and the orders' personal data. Payments and email are
   // set up before it can be switched on (the payments plugin's own key first, which it requires).
-  // Customers order without an account, so it works with users' accounts off; a visitor's own orders (`/my/orders`)
-  // and saved delivery details (`/my/profile`) answer only while the optional users capability is on.
+  // Customers order without an account, so it works with accounts' accounts off; a visitor's own orders (`/my/orders`)
+  // and saved delivery details (`/my/profile`) answer only while the optional accounts capability is on.
   capabilities: {
     http: {},
     schedule: {},
@@ -53,7 +53,7 @@ export default definePlugin({
     subscribe: {},
     email: {},
     personalData: {},
-    users: { need: 'optional' },
+    accounts: { need: 'optional' },
     // Its dashboard module (decision 0009 point 22): the orders to ship.
     adminPlaces: {},
     // Its team roles: shop manager, order handler and stock clerk (plugin roles).
@@ -86,7 +86,7 @@ export default definePlugin({
 
   // A signed-in customer's delivery details, one row per account (SHADE decision 0011 point 6): SHADE finds, exports
   // and erases it with the account.
-  users: { profile: { table: 'commerce_profiles', column: 'user_id' } },
+  accounts: { profile: { table: 'commerce_profiles', column: 'account_id' } },
 
   db: {
     tables: { commerceOrders, commerceOrderLines, commerceStock, commerceCarts, commerceInvoices, commerceProfiles },

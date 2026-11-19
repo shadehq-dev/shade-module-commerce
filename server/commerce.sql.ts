@@ -1,4 +1,4 @@
-import { contactReference, fiscalRecordReference, teamMemberReference, userReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/plugin-sdk/server'
+import { contactReference, fiscalRecordReference, teamMemberReference, accountReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { Address } from '../shared/schema.ts'
@@ -147,7 +147,7 @@ export const commerceInvoices = pgTable('commerce_invoices', {
  * so no personal data source lists it.
  */
 export const commerceProfiles = pgTable('commerce_profiles', {
-  userId: userReference('user_id').primaryKey(),
+  accountId: accountReference('account_id').primaryKey(),
   name: text('name').notNull(),
   shippingAddress: jsonb('shipping_address').$type<Address>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
