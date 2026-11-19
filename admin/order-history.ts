@@ -1,4 +1,4 @@
-import type { Order } from '../shared/schema'
+import type { Order } from '../shared/schema.ts'
 
 /**
  * What happened to an order, for the orders screen's `Timeline` (admin patterns, AP2): placed, paid, each invoice and
