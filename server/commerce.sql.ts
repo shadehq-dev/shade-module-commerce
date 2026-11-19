@@ -54,6 +54,7 @@ export const commerceOrders = pgTable('commerce_orders', {
   vatNumberCheck: text('vat_number_check').$type<VatNumberCheckedBy>(),
   company: text('company'),
   vatNumber: text('vat_number'),
+  kvkNumber: text('kvk_number'),
   /** The terms the customer accepted at checkout (the checkbox's text and when), if the cart asked (known issue 2.8). */
   terms: jsonb('terms').$type<GivenConsent>(),
   refundedCents: integer('refunded_cents').notNull().default(0),

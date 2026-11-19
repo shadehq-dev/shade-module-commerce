@@ -32,6 +32,20 @@ const set = (state: string, value: StarterExpression) => ({ action: 'setState', 
 const input = (id: string, name: string, extra: Record<string, unknown> = {}): TreeNode =>
   el(id, 'input', [], Object.fromEntries(Object.entries({ name, ...extra }).map(([key, value]) => [key, literal(value)])))
 
+/**
+ * The states the shop's cart shares with the lookup blocks of other plugins (the Dutch services plugin's address and
+ * company lookups): kept for the browser's session only, since a typed address is personal, and cleared when the order
+ * is placed. A block fills them in; the cart's fields show them and change them as the visitor types.
+ */
+export const SHARED_STATES = ['addrStreet', 'addrNumber', 'addrPostcode', 'addrTown', 'bizName', 'bizKvk'] as const
+
+/** A form field showing one of the shared states, and writing to it as the visitor types. */
+const sharedInput = (id: string, name: string, state: typeof SHARED_STATES[number], extra: Record<string, unknown> = {}): TreeNode =>
+  el(id, 'input', [], {
+    ...Object.fromEntries(Object.entries({ name, ...extra }).map(([key, value]) => [key, literal(value)])),
+    value: bound(path('state', state))
+  }, [on('input', set(state, path('event', 'value')))])
+
 const introProps = {
   headline: { type: 'text', label: t('starters.common.headline') },
   intro: { type: 'text', label: t('starters.common.intro') }
@@ -206,6 +220,7 @@ const cart = {
           placed: { type: 'answer', route: { plugin: 'commerce', method: 'POST', route: '/cart/checkout' }, initial: literal(null) },
           cart: { type: 'text', kept: true, initial: literal('') },
           order: { type: 'text', kept: true, initial: literal('') },
+          ...Object.fromEntries(SHARED_STATES.map(state => [state, { type: 'text', kept: 'session', initial: literal('') }])),
           country: { type: 'text', initial: literal('NL') },
           vat: { type: 'text', initial: literal('') },
           business: { type: 'boolean', initial: literal(false) },
@@ -265,10 +280,11 @@ const cart = {
               el('cart-details', 'h3', [words('cart-details-text', t('starters.cart.details'))]),
               labelledField('cart-name', t('starters.cart.name'), input('cart-name-control', 'fullName', { required: true, maxlength: 120, autocomplete: 'name' })),
               labelledField('cart-email', t('starters.cart.email'), input('cart-email-control', 'email', { type: 'email', required: true, maxlength: 254, autocomplete: 'email' })),
-              labelledField('cart-line1', t('starters.cart.line1'), input('cart-line1-control', 'line1', { required: true, maxlength: 200, autocomplete: 'address-line1' })),
+              labelledField('cart-line1', t('starters.cart.line1'), sharedInput('cart-line1-control', 'line1', 'addrStreet', { required: true, maxlength: 200, autocomplete: 'address-line1' })),
+              labelledField('cart-house-number', t('starters.cart.houseNumber'), sharedInput('cart-house-number-control', 'houseNumber', 'addrNumber', { required: true, maxlength: 10 })),
               labelledField('cart-line2', t('starters.cart.line2'), input('cart-line2-control', 'line2', { maxlength: 200, autocomplete: 'address-line2' })),
-              labelledField('cart-postal', t('starters.cart.postal'), input('cart-postal-control', 'postalCode', { required: true, maxlength: 20, autocomplete: 'postal-code' })),
-              labelledField('cart-city', t('starters.cart.city'), input('cart-city-control', 'city', { required: true, maxlength: 100, autocomplete: 'address-level2' })),
+              labelledField('cart-postal', t('starters.cart.postal'), sharedInput('cart-postal-control', 'postalCode', 'addrPostcode', { required: true, maxlength: 20, autocomplete: 'postal-code' })),
+              labelledField('cart-city', t('starters.cart.city'), sharedInput('cart-city-control', 'city', 'addrTown', { required: true, maxlength: 100, autocomplete: 'address-level2' })),
               labelledField('cart-country', t('starters.cart.country'), el('cart-country-control', 'select', [
                 each('cart-countries', path('state', 'view', 'countries'), 'country', path('country', 'code'), [
                   el('cart-country-option', 'option', [show('cart-country-option-text', path('country', 'name'))], { value: bound(path('country', 'code')) })
@@ -280,7 +296,8 @@ const cart = {
                   el('cart-business-words', 'span', [words('cart-business-text', t('starters.cart.business'))])
                 ]),
                 when('cart-business-fields', path('state', 'business'), [
-                  labelledField('cart-company', t('starters.cart.company'), input('cart-company-control', 'company', { maxlength: 200, autocomplete: 'organization' })),
+                  labelledField('cart-company', t('starters.cart.company'), sharedInput('cart-company-control', 'company', 'bizName', { maxlength: 200, autocomplete: 'organization' })),
+                  labelledField('cart-kvk-number', t('starters.cart.kvkNumber'), sharedInput('cart-kvk-number-control', 'kvkNumber', 'bizKvk', { maxlength: 8 })),
                   labelledField('cart-vat-number', t('starters.cart.vatNumber'), el('cart-vat-number-control', 'input', [], { name: literal('vatNumber'), maxlength: literal(20) }, [on('change', set('vat', path('event', 'value')), viewCart)]))
                 ])
               ]),
@@ -305,6 +322,8 @@ const cart = {
               // The order for the order page; the cart is gone once its order is placed.
               set('order', binary('??', path('state', 'placed', 'order'), lit(''))),
               set('cart', lit('')),
+              // What was typed or looked up is personal: gone with the order.
+              ...SHARED_STATES.map(state => set(state, lit(''))),
               { action: 'navigate', to: bound(binary('??', path('state', 'placed', 'pay'), lit('/'))) }
             )])
           ])
@@ -331,7 +350,7 @@ const cart = {
     'cart-line-quantity-control': style({ ...themeControl(), 'width': rem(5) }),
     'cart-line-remove-button': style(themeButton(false)),
     'cart-form': style(stack('space-3')),
-    ...fieldStyles('cart-name', 'cart-email', 'cart-line1', 'cart-line2', 'cart-postal', 'cart-city', 'cart-country', 'cart-company', 'cart-vat-number'),
+    ...fieldStyles('cart-name', 'cart-email', 'cart-line1', 'cart-house-number', 'cart-line2', 'cart-postal', 'cart-city', 'cart-country', 'cart-company', 'cart-kvk-number', 'cart-vat-number'),
     'cart-business': style({ 'display': kw('flex'), 'align-items': kw('start'), 'column-gap': v('space-2') }),
     'cart-terms': style({ 'display': kw('flex'), 'align-items': kw('start'), 'column-gap': v('space-2') }),
     'cart-honeypot': hidden,

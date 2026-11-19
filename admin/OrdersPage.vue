@@ -317,6 +317,9 @@ async function reloadStock() {
                   · {{ selected.vatNumber }}
                 </template>
               </li>
+              <li v-if="selected.kvkNumber" class="text-muted" data-testid="commerce-kvk-number">
+                {{ t('commerce.orders.kvkNumber', { number: selected.kvkNumber }) }}
+              </li>
               <li v-if="selected.organisationName" class="text-muted" data-testid="commerce-organisation">
                 {{ t('commerce.orders.forOrganisation', { organisation: selected.organisationName }) }}
               </li>

@@ -136,6 +136,11 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   no prices, no personal data), retention `carts` (30 days after the last change); `shared/schema.ts`'s
   `CartChangeInput`, `CartViewQuery`, `CartCheckoutInput` (flat fields, `fullName`, a ticked `consent` as the terms;
   `CartAnswer.termsText` is the setting `termsTexts` in the page's language, `textFor` in `server/settings.ts`)
+  and, since batch NL1b, a separate `houseNumber` (the order's `line1` is street and number together) and a business's
+  `kvkNumber` (the column `commerce_orders.kvk_number`, shown in the admin). The cart starter's address and company
+  fields show six `kept: 'session'` states (`SHARED_STATES` in `server/starters.ts`: `addrStreet`, `addrNumber`,
+  `addrPostcode`, `addrTown`, `bizName`, `bizKvk`) that the Dutch services plugin's lookup blocks fill in, and clears
+  them when the order is placed
   and the answers the routes declare (`CartAnswer`, `CartChangeAnswer`, `ProductAnswer`, `CartCheckoutAnswer`,
   `OrderStatusAnswer`, `MyOrdersAnswer`, SHADE decision 0014).
 - `server/starters.ts`: the Product grid, Add to cart, Cart, Order status and My orders (for the account page)

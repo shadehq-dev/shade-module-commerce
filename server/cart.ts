@@ -161,10 +161,10 @@ export async function checkoutCart(ctx: ServiceContext, raw: unknown, meta: { id
     lines,
     email: input.email,
     name: input.fullName,
-    shippingAddress: { line1: input.line1, ...(input.line2 ? { line2: input.line2 } : {}), postalCode: input.postalCode, city: input.city, country: input.country },
+    shippingAddress: { line1: input.houseNumber ? `${input.line1} ${input.houseNumber}` : input.line1, ...(input.line2 ? { line2: input.line2 } : {}), postalCode: input.postalCode, city: input.city, country: input.country },
     ...(input.locale ? { locale: input.locale } : {}),
     ...(input.consent ? { terms: input.consent } : {}),
-    ...(input.isBusiness && input.company && input.vatNumber ? { business: { company: input.company, vatNumber: input.vatNumber } } : {})
+    ...(input.isBusiness && input.company && input.vatNumber ? { business: { company: input.company, vatNumber: input.vatNumber, ...(input.kvkNumber ? { kvkNumber: input.kvkNumber } : {}) } } : {})
   }, meta)
   await removeCart(ctx.db, cart.id)
   // Only an order for an organisation waits for approval; a cart's checkout always starts its payment.

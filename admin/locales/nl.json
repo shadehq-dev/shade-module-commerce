@@ -56,6 +56,7 @@
       "payment": "Mollie-betaling",
       "refundReason": "Reden (optioneel, de klant ziet die)",
       "reverseCharge": "Btw verlegd: {company}, btw-nummer {vatNumber}",
+      "kvkNumber": "KvK-nummer {number}",
       "vatCountry": "Btw van {country} (One-Stop-Shop)",
       "export": "Export buiten de EU naar {country}: 0% btw",
       "invoice": "Factuur {number}",

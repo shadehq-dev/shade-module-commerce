@@ -145,6 +145,17 @@ describe('commerce', () => {
       await expect(checkoutCart(ctx(null), form, { idempotencyKey: 'cart-2', ip: null })).rejects.toMatchObject({ code: 'VALIDATION' })
     })
 
+    it('puts a separate house number after the street, and keeps a KvK number given for a business with the order', async () => {
+      const form = { fullName: 'Ann de Vries', email: 'ann@example.org', line1: 'Voorbeeldstraat', houseNumber: '12', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL', locale: 'nl', website: '' }
+      const first = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
+      await checkoutCart(ctx(null), { ...form, cart: first.id, isBusiness: true, company: 'Voorbeeld B.V.', vatNumber: 'NL123456789B01', kvkNumber: '12345678' }, { idempotencyKey: 'cart-kvk', ip: null })
+      const second = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
+      await checkoutCart(ctx(null), { ...form, cart: second.id, houseNumber: '', isBusiness: true, company: 'Voorbeeld B.V.', vatNumber: 'NL123456789B01', kvkNumber: '' }, { idempotencyKey: 'cart-nokvk', ip: null })
+      const rows = await test.db.select().from(commerceOrders).orderBy(commerceOrders.createdAt)
+      expect(rows.map(row => [row.shippingAddress.line1, row.company, row.kvkNumber])).toEqual([['Voorbeeldstraat 12', 'Voorbeeld B.V.', '12345678'], ['Voorbeeldstraat', 'Voorbeeld B.V.', null]])
+      await expect(checkoutCart(ctx(null), { ...form, cart: first.id, kvkNumber: '123' }, { idempotencyKey: 'cart-bad', ip: null })).rejects.toMatchObject({ code: 'VALIDATION' })
+    })
+
     it('checks out what is still for sale when a product left the sale, and refuses a cart with nothing left', async () => {
       const cart = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
       const gone = await changeCart(ctx(null), { cart: '', sku: 'POS-S' }, true)

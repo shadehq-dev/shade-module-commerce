@@ -125,6 +125,7 @@ async function orderEvent(tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: R
     shippingAddress: row.shippingAddress,
     company: row.company,
     vatNumber: row.vatNumber,
+    kvkNumber: row.kvkNumber,
     subtotal: eur(row.subtotalCents),
     shipping: eur(row.shippingCents),
     total: eur(row.totalCents),
@@ -181,6 +182,7 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
     vatNumberCheck: row.vatNumberCheck ?? null,
     company: row.company,
     vatNumber: row.vatNumber,
+    kvkNumber: row.kvkNumber,
     organisationName: row.organisationName,
     organisationId: row.organisationId,
     approvedAt: toIsoOrNull(row.approvedAt),
@@ -320,6 +322,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       vatNumberCheck: vatNumberCheck?.checkedBy ?? null,
       company: parsed.business?.company ?? null,
       vatNumber: vatNumber ?? null,
+      kvkNumber: parsed.business?.kvkNumber ?? null,
       // The terms the customer ticked, and when (known issue 2.8).
       terms: terms ? { text: terms, at: now.toISOString() } : null,
       idempotencyKey: meta.idempotencyKey,

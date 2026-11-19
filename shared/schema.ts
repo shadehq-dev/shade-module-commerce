@@ -58,7 +58,9 @@ export const CheckoutInput = z.object({
   /** Ordering for a business (decision 0018): its name and VAT number. Reverse charge when the shop allows it. */
   business: z.object({
     company: z.string().trim().min(1).max(200),
-    vatNumber: z.string().trim().min(4).max(20)
+    vatNumber: z.string().trim().min(4).max(20),
+    /** The company's number in the Dutch trade register (KvK), when the buyer looked it up: eight digits. */
+    kvkNumber: z.string().regex(/^\d{8}$/).optional()
   }).optional()
 })
 export type CheckoutInput = z.infer<typeof CheckoutInput>
@@ -115,6 +117,8 @@ export const Order = z.object({
   /** Why it was rejected, when an approver (or the team) did. */
   rejectionReason: z.string().nullable(),
   vatNumber: z.string().nullable(),
+  /** The business's KvK number, when the buyer gave one. */
+  kvkNumber: z.string().nullable(),
   refundedCents: z.number().int(),
   /** The terms the customer accepted at checkout, if the cart asked. */
   terms: GivenConsent.nullable(),
@@ -215,6 +219,8 @@ export const CartCheckoutInput = z.object({
   fullName: z.string().trim().min(1).max(120),
   email: z.email().max(254),
   line1: z.string().trim().min(1).max(200),
+  /** The house number, when the form asks for it apart: the order's address line starts with the street and ends with it. */
+  houseNumber: z.string().trim().max(10).optional(),
   line2: z.string().trim().max(200).optional(),
   postalCode: z.string().trim().min(1).max(20),
   city: z.string().trim().min(1).max(100),
@@ -222,6 +228,8 @@ export const CartCheckoutInput = z.object({
   isBusiness: z.boolean().optional(),
   company: z.string().trim().max(200).optional(),
   vatNumber: z.string().trim().max(20).optional(),
+  /** The business's KvK number, or nothing: eight digits. */
+  kvkNumber: z.string().trim().regex(/^(\d{8})?$/).optional(),
   consent: ConsentText.optional(),
   locale: z.string().regex(/^[a-z]{2}$/).optional(),
   website: z.string().max(500).optional()

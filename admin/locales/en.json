@@ -56,6 +56,7 @@
       "payment": "Mollie payment",
       "refundReason": "Reason (optional, the customer sees it)",
       "reverseCharge": "VAT reverse-charged: {company}, VAT number {vatNumber}",
+      "kvkNumber": "KvK number {number}",
       "vatCountry": "VAT of {country} (One-Stop-Shop)",
       "export": "Export outside the EU to {country}: 0% VAT",
       "invoice": "Invoice {number}",
