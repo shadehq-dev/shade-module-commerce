@@ -125,10 +125,6 @@ export class PdfDocument {
     return this
   }
 
-  get pageCount(): number {
-    return this.pages.length
-  }
-
   private get page(): string[] {
     if (!this.pages.length) this.addPage()
     return this.pages.at(-1)!

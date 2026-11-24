@@ -43,4 +43,3 @@ export const OrderEventData = z.looseObject({
   /** `order.refunded`: what this refund gave back. */
   amount: Money.optional()
 })
-export type OrderEventData = z.infer<typeof OrderEventData>

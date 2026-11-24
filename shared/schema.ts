@@ -3,7 +3,6 @@ import * as z from 'zod'
 import { EU_COUNTRIES, SHIPPING_COUNTRY_CHOICES, type EuCountry } from './countries.ts'
 
 export const Currency = z.enum(['EUR'])
-export type Currency = z.infer<typeof Currency>
 
 export const OrderStatus = z.enum([
   /**
@@ -29,7 +28,6 @@ export const CartLine = z.object({
   sku: z.string().trim().min(1).max(64),
   quantity: z.number().int().min(1).max(99)
 })
-export type CartLine = z.infer<typeof CartLine>
 
 /** A country a shop may ship to; checkout and the cart also check that this shop does (its *Shipping countries*). */
 const ShipTo = z.enum(SHIPPING_COUNTRY_CHOICES, { message: 'The shop does not ship to this country' })
@@ -63,7 +61,6 @@ export const CheckoutInput = z.object({
     kvkNumber: z.string().regex(/^\d{8}$/).optional()
   }).optional()
 })
-export type CheckoutInput = z.infer<typeof CheckoutInput>
 
 export interface CheckoutResult {
   orderId: string
@@ -84,7 +81,6 @@ export const OrderLine = z.object({
   /** The VAT rate charged on the line (the product's category at the rate in force); prices include it. */
   vatRate: z.number()
 })
-export type OrderLine = z.infer<typeof OrderLine>
 
 export const Order = z.object({
   id: Id,
@@ -142,7 +138,6 @@ export type Order = z.infer<typeof Order>
 export const OrderListQuery = ListQuery.extend({
   status: OrderStatus.optional()
 })
-export type OrderListQuery = z.infer<typeof OrderListQuery>
 
 /**
  * A carrier's name (SH3): PostNL, DHL, DPD, UPS and GLS get a tracking link (`KNOWN_CARRIERS`), any other is shown by
@@ -155,7 +150,6 @@ export const TrackingNumber = z.string().transform(value => value.replace(/\s+/g
 
 /** An order's carrier and tracking number (SH3), set together. */
 export const TrackingInput = z.object({ carrier: Carrier, trackingNumber: TrackingNumber })
-export type TrackingInput = z.infer<typeof TrackingInput>
 
 export const UpdateOrderStatusInput = z.object({
   /** Manual transitions only: paid → fulfilled, pending|paid → cancelled. Payment states come from the provider. */
@@ -166,7 +160,6 @@ export const UpdateOrderStatusInput = z.object({
   trackingNumber: TrackingNumber.optional()
 }).refine(input => (input.carrier === undefined) === (input.trackingNumber === undefined), { message: 'Give the carrier and the tracking number together', path: ['trackingNumber'] })
   .refine(input => input.status === 'fulfilled' || input.carrier === undefined, { message: 'Only a shipped order has a tracking number', path: ['carrier'] })
-export type UpdateOrderStatusInput = z.infer<typeof UpdateOrderStatusInput>
 
 export const RefundInput = z.object({
   /** Partial refunds allowed; default the remaining amount. */
@@ -174,14 +167,12 @@ export const RefundInput = z.object({
   /** Passed on to the payments service, which keeps at most 255 characters. */
   reason: z.string().trim().max(255).optional()
 })
-export type RefundInput = z.infer<typeof RefundInput>
 
 export const SetStockInput = z.object({
   onHand: z.number().int().min(0).max(1_000_000),
   /** The count this one replaces, as the screen read it: CONFLICT when it changed meanwhile (an order was paid). */
   expectedOnHand: z.number().int().min(0)
 })
-export type SetStockInput = z.infer<typeof SetStockInput>
 
 /** Public stock signal for product pages — never exact counts beyond "low". */
 export interface StockLevel {
@@ -200,7 +191,6 @@ export const CartChangeInput = z.object({
   sku: z.string().trim().min(1).max(64),
   quantity: z.coerce.number().int().min(0).max(99).default(1)
 })
-export type CartChangeInput = z.infer<typeof CartChangeInput>
 
 /** What a cart is shown with: the page's language, and the delivery country and VAT number its totals depend on. */
 export const CartViewQuery = z.object({
@@ -234,7 +224,6 @@ export const CartCheckoutInput = z.object({
   locale: z.string().regex(/^[a-z]{2}$/).optional(),
   website: z.string().max(500).optional()
 })
-export type CartCheckoutInput = z.infer<typeof CartCheckoutInput>
 
 /** What a cart change answers: the cart's id (new or the same) and how many items it holds. */
 export const CartChangeAnswer = z.object({ id: z.string(), count: z.number() })
@@ -300,7 +289,6 @@ export const MyProfileInput = z.object({
   name: z.string().trim().min(1).max(120),
   shippingAddress: Address
 })
-export type MyProfileInput = z.infer<typeof MyProfileInput>
 
 /** What `/my/profile` answers: the signed-in visitor's saved delivery details, or null when they saved none. */
 export const MyProfileAnswer = z.object({
@@ -323,7 +311,6 @@ export const OrganisationAddressInput = z.strictObject({
   name: z.string().trim().min(1).max(120),
   address: Address
 })
-export type OrganisationAddressInput = z.infer<typeof OrganisationAddressInput>
 
 export const OrganisationAddressesAnswer = z.object({ addresses: z.array(OrganisationAddress) })
 
@@ -338,17 +325,14 @@ export const OrganisationCheckoutInput = z.strictObject({
   consent: ConsentText.optional(),
   locale: z.string().regex(/^[a-z]{2}$/).optional()
 })
-export type OrganisationCheckoutInput = z.infer<typeof OrganisationCheckoutInput>
 
 /** An organisation's own settings in the shop (M4d): orders above this amount (with VAT, in cents) wait for an approver; null: none wait. */
 export const OrganisationShopSettings = z.strictObject({
   approvalAboveCents: z.number().int().min(0).max(100_000_000).nullable()
 })
-export type OrganisationShopSettings = z.infer<typeof OrganisationShopSettings>
 
 /** Rejecting an order that waits for approval: why, told to the buyer. */
 export const RejectOrderInput = z.strictObject({ reason: z.string().trim().min(1).max(500) })
-export type RejectOrderInput = z.infer<typeof RejectOrderInput>
 
 /** What ordering for an organisation answers: the address to pay at, or none while the order waits for approval. */
 export const OrganisationCheckoutAnswer = z.object({ order: z.string(), number: z.string(), pay: z.string().nullable(), awaitingApproval: z.boolean() })
