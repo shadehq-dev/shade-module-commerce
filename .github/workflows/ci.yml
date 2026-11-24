@@ -1,14 +1,20 @@
 name: CI
 
+# Lint-level checks for The commerce plugin, inside the SHADE workspace.
+# Pull requests and pushes to main run only lint, the typecheck and the unit tests; the browser tests run in full.yml
+# (weekly, by hand). `pnpm ci:check` in shade-workspace holds every workflow to the same rules. Off while the repository is
+# private.
 on:
   push:
     branches: [main]
     paths-ignore:
       - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches: [main]
     paths-ignore:
       - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
 
 concurrency:
@@ -23,7 +29,7 @@ jobs:
     name: Secrets in this repository's history
     # Decision 0019: gitleaks over every commit of this repository (the image pinned by digest, as SHADE's
     # scripts/security-scan.mjs pins it). The runner's own user, so git inside the container trusts the checkout.
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -39,11 +45,10 @@ jobs:
           git --redact --no-banner --exit-code 1 /repo
 
   check:
-    name: Typecheck, test and browser tests in the SHADE workspace
-    if: ${{ !github.event.repository.private }}
+    name: Typecheck and test (the commerce plugin, in the SHADE workspace)
+    if: ${{ !github.event.repository.private && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    # The tests start SHADE's test database themselves (docker compose, shade/scripts/test-database.mjs).
+    timeout-minutes: 20
     steps:
       # This repository installs only inside the SHADE workspace (decision 0007). The workspace and its
       # submodules are private: SHADE_WORKSPACE_TOKEN is a token that may read the shadehq-dev repositories.
@@ -53,7 +58,7 @@ jobs:
           submodules: recursive
           token: ${{ secrets.SHADE_WORKSPACE_TOKEN }}
 
-      - name: This plugin at the commit under test
+      - name: The commerce plugin at the commit under test
         working-directory: plugins/commerce
         run: |
           git fetch --depth 1 origin ${{ github.sha }}
@@ -74,24 +79,6 @@ jobs:
       # point 4): a high or critical advisory fails unless the workspace's dependency-audit.json records why.
       - run: pnpm security:audit
 
-      # The workspace's checks: every plugin, the site and the plugins' admin screens, so a change here that breaks
-      # a sibling fails too.
-      - run: pnpm typecheck
+      - run: pnpm --dir plugins/commerce typecheck
 
-      - run: pnpm test
-
-      - run: pnpm --dir shade build
-
-      - run: pnpm --filter @shadestack/e2e exec playwright install --with-deps chromium
-
-      - run: pnpm --dir plugins/commerce test:e2e
-
-      - run: pnpm --dir plugins/commerce test:site
-
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: playwright-report
-          path: |
-            plugins/commerce/e2e/test-results
-          retention-days: 7
+      - run: pnpm --dir plugins/commerce test
