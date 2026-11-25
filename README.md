@@ -304,4 +304,4 @@ Facts the guide used to give, kept here for developers.
 
 Apache-2.0, like SHADE: see `LICENSE` and `NOTICE`.
 
-RG Digital made the name SHADE and its logo. See [TRADEMARKS.md](https://github.com/shadehq-dev/shade/blob/main/TRADEMARKS.md).
+RG Digital made the name SHADE and its logo. See [BRAND.md](https://github.com/shadehq-dev/shade/blob/main/BRAND.md).
