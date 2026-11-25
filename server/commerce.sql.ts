@@ -1,6 +1,7 @@
 import { contactReference, fiscalRecordReference, organisationReference, teamMemberReference, accountReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/plugin-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import type { PromotionKind, PromotionScope, PromotionTrigger } from '../shared/promotions.ts'
 import type { Address } from '../shared/schema.ts'
 import type { VatLine } from './vat.ts'
 
@@ -98,11 +99,17 @@ export const commerceOrderLines = pgTable('commerce_order_lines', {
   unitCents: integer('unit_cents').notNull(),
   quantity: integer('quantity').notNull(),
   totalCents: integer('total_cents').notNull(),
+  /**
+   * What the order's promotions took off this line (SH1), as charged like `unitCents`: the line is charged
+   * `totalCents − discountCents`, and its VAT is worked out on that.
+   */
+  discountCents: integer('discount_cents').notNull().default(0),
   /** The VAT rate charged (21, 9, 0, or another country's with One-Stop-Shop such as 5.5); prices include it. */
   vatRate: numeric('vat_rate', { precision: 4, scale: 1, mode: 'number' }).notNull().default(21)
 }, t => [
   index('commerce_order_lines_order_idx').on(t.orderId, t.position),
-  check('commerce_order_lines_check', sql`${t.quantity} > 0 and ${t.totalCents} = ${t.unitCents} * ${t.quantity}`)
+  check('commerce_order_lines_check', sql`${t.quantity} > 0 and ${t.totalCents} = ${t.unitCents} * ${t.quantity}`),
+  check('commerce_order_lines_discount_check', sql`${t.discountCents} >= 0 and ${t.discountCents} <= ${t.totalCents}`)
 ])
 
 /**
@@ -125,6 +132,8 @@ export const commerceStock = pgTable('commerce_stock', {
 export const commerceCarts = pgTable('commerce_carts', {
   id: uuid('id').primaryKey().defaultRandom(),
   lines: jsonb('lines').$type<{ sku: string, quantity: number }[]>().notNull().default([]),
+  /** A discount code the visitor entered (SH1), checked when entered and again when the cart is shown and checked out. */
+  code: text('code'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 }, t => [index('commerce_carts_updated_idx').on(t.updatedAt)])
@@ -198,4 +207,82 @@ export const commerceOrganisationSettings = pgTable('commerce_organisation_setti
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date())
 }, t => [
   check('commerce_organisation_settings_amount_check', sql`${t.approvalAboveCents} is null or ${t.approvalAboveCents} >= 0`)
+])
+
+export const promotionKindEnum = pgEnum('commerce_promotion_kind', ['percent', 'amount', 'free-shipping'])
+export const promotionTriggerEnum = pgEnum('commerce_promotion_trigger', ['automatic', 'code'])
+export const promotionScopeEnum = pgEnum('commerce_promotion_scope', ['all', 'categories', 'skus'])
+
+/**
+ * The shop's promotions (SH1): automatic ones, and those that need a code (its codes are SHADE's codes, decision 0055
+ * point 7.8, with the promotion as their subject). Settings of the shop, not content: never versioned or published.
+ * One that started is ended, not deleted, so the lowest price of the last 30 days can still count it; retention removes
+ * those that ended long ago.
+ */
+export const commercePromotions = pgTable('commerce_promotions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  kind: promotionKindEnum('kind').$type<PromotionKind>().notNull(),
+  trigger: promotionTriggerEnum('trigger').$type<PromotionTrigger>().notNull(),
+  percent: integer('percent'),
+  amountCents: integer('amount_cents'),
+  scope: promotionScopeEnum('scope').$type<PromotionScope>().notNull().default('all'),
+  categoryIds: jsonb('category_ids').$type<string[]>().notNull().default([]),
+  skus: jsonb('skus').$type<string[]>().notNull().default([]),
+  minimumCents: integer('minimum_cents'),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  combines: boolean('combines').notNull().default(false),
+  /** How many codes were issued for it (they are kept only as hashes, in SHADE's codes). */
+  codesIssued: integer('codes_issued').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+  updatedBy: teamMemberReference('updated_by')
+}, t => [
+  index('commerce_promotions_running_idx').on(t.trigger, t.startsAt, t.endsAt),
+  check('commerce_promotions_kind_check', sql`(${t.kind} <> 'percent' or ${t.percent} between 1 and 100) and (${t.kind} <> 'amount' or ${t.amountCents} > 0)`),
+  check('commerce_promotions_dates_check', sql`${t.endsAt} is null or ${t.endsAt} > ${t.startsAt}`)
+])
+
+/**
+ * Each SKU's published price over time (SH1), for the EU's rule on announcing a reduction: the lowest price of the 30
+ * days before it. A period opens when a product is published with a new price for the SKU, and closes when the next
+ * one opens or the SKU leaves the product. Prices include VAT.
+ */
+export const commercePriceHistory = pgTable('commerce_price_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sku: text('sku').notNull(),
+  /** The product that sold it then (no foreign key: the history outlives a deleted product). */
+  productId: uuid('product_id').notNull(),
+  priceCents: integer('price_cents').notNull(),
+  from: timestamp('from', { withTimezone: true }).notNull(),
+  to: timestamp('to', { withTimezone: true })
+}, t => [
+  index('commerce_price_history_sku_idx').on(t.sku, t.from),
+  index('commerce_price_history_product_idx').on(t.productId).where(sql`${t.to} is null`),
+  // One open period per SKU: its price now.
+  uniqueIndex('commerce_price_history_open_idx').on(t.sku).where(sql`${t.to} is null`),
+  check('commerce_price_history_check', sql`${t.priceCents} >= 0 and (${t.to} is null or ${t.to} >= ${t.from})`)
+])
+
+/**
+ * The discounts an order got (SH1): one row per promotion that took something off, with the code typed for it. A
+ * code's use is kept here, per order (never per person), as long as the order. Amounts are off the prices including
+ * VAT; the order's lines carry them as charged.
+ */
+export const commerceOrderDiscounts = pgTable('commerce_order_discounts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id').notNull().references(() => commerceOrders.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  /** The promotion; null once retention removed it (the name stays). */
+  promotionId: uuid('promotion_id').references(() => commercePromotions.id, { onDelete: 'set null' }),
+  name: text('name').notNull(),
+  kind: promotionKindEnum('kind').$type<PromotionKind>().notNull(),
+  code: text('code'),
+  goodsCents: integer('goods_cents').notNull().default(0),
+  shippingCents: integer('shipping_cents').notNull().default(0)
+}, t => [
+  index('commerce_order_discounts_order_idx').on(t.orderId, t.position),
+  index('commerce_order_discounts_promotion_idx').on(t.promotionId),
+  check('commerce_order_discounts_check', sql`${t.goodsCents} >= 0 and ${t.shippingCents} >= 0`)
 ])

@@ -35,7 +35,8 @@
       "propAdded": "Text after adding",
       "propCartPage": "Cart page",
       "defaultButton": "Add to cart",
-      "defaultAdded": "Added."
+      "defaultAdded": "Added.",
+      "was": "Lowest price of the last 30 days: "
     },
     "cart": {
       "label": "Cart and checkout",
@@ -80,7 +81,9 @@
       "defaultHeadline": "Your cart",
       "defaultIntro": "",
       "defaultEmpty": "Your cart is empty.",
-      "defaultCheckout": "Check out"
+      "defaultCheckout": "Check out",
+      "code": "Discount code",
+      "codeApply": "Apply"
     },
     "orderStatus": {
       "label": "Order status",
@@ -121,7 +124,12 @@
   },
   "cart": {
     "free": "free",
-    "terms": "I agree to the terms and conditions."
+    "terms": "I agree to the terms and conditions.",
+    "codeRefused": "This code does not work.",
+    "codeGone": "The code in your cart no longer works.",
+    "codeMinimum": "Your code applies from a higher amount.",
+    "codeScope": "Your code is not for these products.",
+    "codeBetter": "The running promotion takes more off, so your code is not used."
   },
   "products": {
     "from": "from {price}"
@@ -153,10 +161,12 @@
     "reverseCharge": "VAT reverse charged: the customer owes the VAT (article 196 of the VAT Directive). Customer's VAT number: {vatNumber}.",
     "export": "Export outside the EU: 0% VAT (article 146 of the VAT Directive), delivered in {country}.",
     "refunded": "The amount is refunded to the account you paid with.",
-    "paid": "This invoice has been paid. Thank you for your order."
+    "paid": "This invoice has been paid. Thank you for your order.",
+    "discount": "Discount: {names}"
   },
   "notify": {
     "totals": {
+      "discount": "Discount ({names}): {amount}",
       "shipping": "Shipping: {amount}",
       "total": "Total: {amount}",
       "vat": "including VAT {rate}: {amount}",

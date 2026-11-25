@@ -1,6 +1,6 @@
 import { assertCan, attachmentContent, fiscalRecordFile, issueFiscalRecord, mainLocation, messages, normalizeUuid, notFound, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type Messages, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import { commerceInvoices, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
+import { commerceInvoices, commerceOrderDiscounts, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf.ts'
 import { scaleMoney } from '@shadestack/plugin-sdk/shared'
 import { totalVat, type VatLine } from './vat.ts'
@@ -56,11 +56,15 @@ export async function issueInvoice(ctx: ServiceContext, tx: DbOrTx, order: Order
   const [existing] = await tx.select({ id: commerceInvoices.id }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, order.id), eq(commerceInvoices.kind, 'invoice')))
   if (existing) return null
   const lines = await tx.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, order.id)).orderBy(asc(commerceOrderLines.position))
+  const discounts = await tx.select({ name: commerceOrderDiscounts.name, code: commerceOrderDiscounts.code, goodsCents: commerceOrderDiscounts.goodsCents }).from(commerceOrderDiscounts).where(eq(commerceOrderDiscounts.orderId, order.id)).orderBy(asc(commerceOrderDiscounts.position))
   // On the transaction: the payment's may hold the only connection.
   const words = await messages(withDb(ctx, tx), order.locale)
+  const locale = await localeOf(tx, order)
   const rows: TableRow[] = [
     // A line's rate is the rate charged (the delivery country's with One-Stop-Shop, 0 for a reverse-charge sale).
     ...lines.map(line => ({ title: line.title, quantity: line.quantity, unitCents: line.unitCents, rate: line.vatRate, totalCents: line.totalCents })),
+    // The discounts (SH1), one row per rate, negative: the VAT above is on what is charged after them.
+    ...discountRows(lines, discounts, words, locale),
     // Shipping follows the goods: their one rate, or split in proportion over theirs (shown per rate below).
     ...(order.shippingCents ? [{ title: words.t('invoice.shipping'), quantity: 1, unitCents: order.shippingCents, rate: order.reverseCharge ? 0 : order.vat.length === 1 ? order.vat[0]!.rate : null, totalCents: order.shippingCents }] : [])
   ]
@@ -84,6 +88,19 @@ export async function issueCredit(ctx: ServiceContext, tx: DbOrTx, order: OrderR
   const rows: TableRow[] = vat.map(line => ({ title: vat.length > 1 ? `${title} (${formatRate(line.rate, words, locale)})` : title, quantity: 1, unitCents: line.grossCents, rate: order.reverseCharge ? 0 : line.rate, totalCents: line.grossCents }))
   const record = await issueRecord(ctx, tx, order, 'credit', now, number => renderInvoice(tx, { kind: 'credit', number, date: now, order, seller, words, rows, vat, totalCents: -amountCents, credits: original.number }))
   return keep(tx, { number: record.number, kind: 'credit', orderId: order.id, credits: original.number, totalCents: -amountCents, vatCents, fiscalRecordId: record.id, createdAt: now }, record.body)
+}
+
+/**
+ * The discount rows of an invoice (SH1): what the lines' discounts take off, per VAT rate as charged, named after the
+ * promotions that gave them (with a code's code).
+ */
+function discountRows(lines: readonly { discountCents: number, vatRate: number }[], discounts: readonly { name: string, code: string | null, goodsCents: number }[], words: Messages, locale: string): TableRow[] {
+  const byRate = new Map<number, number>()
+  for (const line of lines) if (line.discountCents) byRate.set(line.vatRate, (byRate.get(line.vatRate) ?? 0) + line.discountCents)
+  if (!byRate.size) return []
+  const names = discounts.filter(discount => discount.goodsCents).map(discount => (discount.code ? `${discount.name} (${discount.code})` : discount.name)).join(', ')
+  const title = words.t('invoice.discount', { names })
+  return [...byRate].map(([rate, cents]) => ({ title: byRate.size > 1 ? `${title}, ${formatRate(rate, words, locale)}` : title, quantity: 1, unitCents: -cents, rate, totalCents: -cents }))
 }
 
 /** `vat` scaled to `amountCents` of `totalCents`, each rate rounded, the last taking what rounding left. */

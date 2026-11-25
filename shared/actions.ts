@@ -4,6 +4,8 @@ export const COMMERCE_ACTIONS = {
   'commerce.orders.manage': [],
   'commerce.orders.refund': [],
   'commerce.stock.manage': [],
+  /** Make, change and end the shop's promotions, and issue their codes (SH1): the shop manager's, not the editors'. */
+  'commerce.promotions.manage': [],
   /** Read the shop's numbers through the AI's tools (SH4): orders to ship, sales, low stock; never who ordered. */
   'commerce.read': []
 } as const
@@ -14,6 +16,7 @@ declare module '@shadestack/plugin-sdk/shared' {
     'commerce.orders.manage': true
     'commerce.orders.refund': true
     'commerce.stock.manage': true
+    'commerce.promotions.manage': true
     'commerce.read': true
   }
 }

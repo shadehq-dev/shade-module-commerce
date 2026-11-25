@@ -76,7 +76,8 @@ const grid = {
                 { ...when('grid-link-if', not(call('isEmpty', path('product', 'path'))), [el('grid-link', 'a', [show('grid-link-text', path('product', 'title'))], { href: bound(path('product', 'path')) })]), else: [show('grid-plain-text', path('product', 'title'))] } as TreeNode
               ]),
               el('grid-price', 'p', [
-                when('grid-was-if', not(call('isEmpty', path('product', 'compareAt'))), [el('grid-was', 's', [show('grid-was-text', path('product', 'compareAt'))]), words('grid-was-gap', t('starters.grid.gap'))]),
+                // On a reduction: the lowest price of the 30 days before it, struck through (SH1).
+                when('grid-was-if', not(call('isEmpty', path('product', 'was'))), [el('grid-was', 's', [show('grid-was-text', path('product', 'was'))]), words('grid-was-gap', t('starters.grid.gap'))]),
                 show('grid-price-text', path('product', 'price'))
               ])
             ])
@@ -151,7 +152,11 @@ const addToCart = {
               ]),
               when('add-single', not(asFlag(path('state', 'product', 'choose'))), [
                 el('add-sku', 'input', [], { type: literal('hidden'), name: literal('sku'), value: bound(binary('??', path('state', 'product', 'sku'), lit(''))) }),
-                el('add-price', 'p', [show('add-price-text', binary('??', path('state', 'product', 'price'), lit('')))])
+                el('add-price', 'p', [show('add-price-text', binary('??', path('state', 'product', 'price'), lit('')))]),
+                // On a reduction: the lowest price of the 30 days before it, said in words (SH1).
+                when('add-was-if', not(call('isEmpty', binary('??', path('state', 'product', 'was'), lit('')))), [
+                  el('add-was', 'p', [words('add-was-label', t('starters.addToCart.was')), show('add-was-text', path('state', 'product', 'was'))])
+                ])
               ]),
               labelledField('add-quantity', t('starters.addToCart.quantity'), input('add-quantity-control', 'quantity', { type: 'number', min: '1', max: '99', value: '1', required: true })),
               el('add-submit', 'button', [show('add-submit-text', path('props', 'buttonLabel'))], { type: literal('submit') }),
@@ -218,6 +223,9 @@ const cart = {
         state: {
           view: { type: 'answer', route: { plugin: 'commerce', method: 'GET', route: '/cart/view' }, initial: literal(null) },
           placed: { type: 'answer', route: { plugin: 'commerce', method: 'POST', route: '/cart/checkout' }, initial: literal(null) },
+          coded: { type: 'answer', route: { plugin: 'commerce', method: 'POST', route: '/cart/code' }, initial: literal(null) },
+          code: { type: 'text', initial: literal('') },
+          coding: { type: 'text', initial: literal('') },
           cart: { type: 'text', kept: true, initial: literal('') },
           order: { type: 'text', kept: true, initial: literal('') },
           ...Object.fromEntries(SHARED_STATES.map(state => [state, { type: 'text', kept: 'session', initial: literal('') }])),
@@ -262,6 +270,10 @@ const cart = {
               ]),
               el('cart-foot', 'tfoot', [
                 el('cart-subtotal', 'tr', [cell('cart-subtotal-label', 'th', [words('cart-subtotal-text', t('starters.cart.subtotal'))], { scope: literal('row'), colspan: literal(2) }), cell('cart-subtotal-amount', 'td', [show('cart-subtotal-value', binary('??', path('state', 'view', 'subtotal'), lit('')))], { colspan: literal(2) })]),
+                // The promotions that apply (SH1), each with what it takes off.
+                each('cart-discounts', path('state', 'view', 'discounts'), 'discount', path('discount', 'name'), [
+                  el('cart-discount-row', 'tr', [cell('cart-discount-label', 'th', [show('cart-discount-name', path('discount', 'name'))], { scope: literal('row'), colspan: literal(2) }), cell('cart-discount-amount', 'td', [show('cart-discount-value', path('discount', 'amount'))], { colspan: literal(2) })])
+                ]),
                 el('cart-shipping', 'tr', [cell('cart-shipping-label', 'th', [words('cart-shipping-text', t('starters.cart.shipping'))], { scope: literal('row'), colspan: literal(2) }), cell('cart-shipping-amount', 'td', [show('cart-shipping-value', binary('??', path('state', 'view', 'shipping'), lit('')))], { colspan: literal(2) })]),
                 el('cart-total', 'tr', [cell('cart-total-label', 'th', [words('cart-total-text', t('starters.cart.total'))], { scope: literal('row'), colspan: literal(2) }), cell('cart-total-amount', 'td', [show('cart-total-value', binary('??', path('state', 'view', 'total'), lit('')))], { colspan: literal(2) })]),
                 each('cart-vat', path('state', 'view', 'vat'), 'vat', path('vat', 'rate'), [
@@ -276,6 +288,17 @@ const cart = {
               refused: t('starters.cart.changeRefused'),
               failed: t('starters.cart.changeFailed')
             }),
+            // A discount code (SH1): its own small form, tried at `POST /cart/code`, then the cart again.
+            el('cart-code-form', 'form', [
+              labelledField('cart-code', t('starters.cart.code'), el('cart-code-control', 'input', [], { name: literal('code'), maxlength: literal(40), autocomplete: literal('off') }, [on('input', set('code', path('event', 'value')))])),
+              el('cart-code-apply', 'button', [words('cart-code-apply-text', t('starters.cart.codeApply'))], { type: literal('submit') }),
+              when('cart-code-answer-if', not(call('isEmpty', binary('??', path('state', 'coded', 'message'), lit('')))), [el('cart-code-answer', 'p', [show('cart-code-answer-text', path('state', 'coded', 'message'))], { role: literal('status') })]),
+              when('cart-code-message-if', not(call('isEmpty', binary('??', path('state', 'view', 'codeMessage'), lit('')))), [el('cart-code-message', 'p', [show('cart-code-message-text', path('state', 'view', 'codeMessage'))], { role: literal('status') })]),
+              outcomes('cart-code-status', 'coding', { failed: t('starters.cart.changeFailed') })
+            ], undefined, [on('submit',
+              route('POST', '/cart/code', { body: { cart: path('state', 'cart'), code: path('state', 'code'), locale: path('page', 'language') }, result: 'coded', status: 'coding' }),
+              viewCart
+            )]),
             el('cart-form', 'form', [
               el('cart-details', 'h3', [words('cart-details-text', t('starters.cart.details'))]),
               labelledField('cart-name', t('starters.cart.name'), input('cart-name-control', 'fullName', { required: true, maxlength: 120, autocomplete: 'name' })),
@@ -350,6 +373,12 @@ const cart = {
     'cart-line-quantity-control': style({ ...themeControl(), 'width': rem(5) }),
     'cart-line-remove-button': style(themeButton(false)),
     'cart-form': style(stack('space-3')),
+    'cart-code-form': style({ 'display': kw('flex'), 'flex-wrap': kw('wrap'), 'align-items': kw('end'), 'column-gap': v('space-2'), 'row-gap': v('space-2') }),
+    'cart-code': style(stack('space-1')),
+    'cart-code-control': style(themeControl()),
+    'cart-code-apply': style(themeButton(false)),
+    'cart-code-answer': style({ 'flex-basis': pct(100) }),
+    'cart-code-message': style({ 'flex-basis': pct(100) }),
     ...fieldStyles('cart-name', 'cart-email', 'cart-line1', 'cart-house-number', 'cart-line2', 'cart-postal', 'cart-city', 'cart-country', 'cart-company', 'cart-kvk-number', 'cart-vat-number'),
     'cart-business': style({ 'display': kw('flex'), 'align-items': kw('start'), 'column-gap': v('space-2') }),
     'cart-terms': style({ 'display': kw('flex'), 'align-items': kw('start'), 'column-gap': v('space-2') }),

@@ -837,18 +837,6 @@ describe('commerce', () => {
     expect(await ordersToShip(ctx())).toEqual({ count: 0, items: [] })
   })
 
-  it('shows the compare-at price of the cheapest variant', async () => {
-    const sale = await createEntry(ctx(), 'commerce-products', { data: { title: 'Aanbieding', slug: 'aanbieding', variants: [{ sku: 'SALE', label: '', priceCents: 1000, compareAtCents: 1500 }] } })
-    await publishEntry(ctx(), 'commerce-products', sale.id, {})
-    const plain = await createEntry(ctx(), 'commerce-products', { data: { title: 'Aa gewoon', slug: 'aa-gewoon', variants: [{ sku: 'PLAIN', label: '', priceCents: 1000 }] } })
-    await publishEntry(ctx(), 'commerce-products', plain.id, {})
-    const items = await resolveDataSource(ctx(), 'commerce.products', { sort: 'title', limit: 100 }, { locale: 'nl' })
-    const sold = items.find(item => item.data.title === 'Aanbieding')!.data
-    expect(sold.price).toMatch(/^€\s10,00$/)
-    expect(sold.compareAt).toMatch(/^€\s15,00$/)
-    expect(items.find(item => item.data.title === 'Aa gewoon')?.data.compareAt).toBe('')
-  })
-
   it('charges a country its own shipping when the shop sets one', async () => {
     await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingCountries: [{ country: 'NL' }, { country: 'BE', cents: 995 }] })
     try {

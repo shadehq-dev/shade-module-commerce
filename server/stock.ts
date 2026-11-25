@@ -27,6 +27,8 @@ export async function reservedOf(ctx: ServiceContext, skus: readonly string[], a
 /** A published variant: what can be bought, at what price. */
 export interface Variant {
   productId: string
+  /** The product's category, for promotions on categories. */
+  categoryId: string | null
   sku: string
   title: string
   priceCents: number
@@ -41,6 +43,7 @@ export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Pr
   if (!skus.length) return new Map()
   const rows = await db.select({
     productId: commerceProducts.id,
+    categoryId: commerceProductsVersions.categoryId,
     title: commerceProductsVersions.title,
     sku: commerceProductsVersionsVariants.sku,
     label: commerceProductsVersionsVariants.label,
@@ -55,6 +58,7 @@ export async function publishedVariants(db: DbOrTx, skus: readonly string[]): Pr
     .where(and(isNotNull(commerceProducts.publishedVersionId), inArray(commerceProductsVersionsVariants.sku, [...skus])))
   return new Map(rows.filter(row => row.sku && row.priceCents !== null).map(row => [row.sku!, {
     productId: row.productId,
+    categoryId: row.categoryId,
     sku: row.sku!,
     title: row.label ? `${row.title ?? ''} — ${row.label}` : row.title ?? '',
     priceCents: row.priceCents!,

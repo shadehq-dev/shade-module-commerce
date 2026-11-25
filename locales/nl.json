@@ -35,7 +35,8 @@
       "propAdded": "Tekst na toevoegen",
       "propCartPage": "Winkelwagenpagina",
       "defaultButton": "In winkelwagen",
-      "defaultAdded": "Toegevoegd."
+      "defaultAdded": "Toegevoegd.",
+      "was": "Laagste prijs van de afgelopen 30 dagen: "
     },
     "cart": {
       "label": "Winkelwagen en afrekenen",
@@ -80,7 +81,9 @@
       "defaultHeadline": "Je winkelwagen",
       "defaultIntro": "",
       "defaultEmpty": "Je winkelwagen is leeg.",
-      "defaultCheckout": "Afrekenen"
+      "defaultCheckout": "Afrekenen",
+      "code": "Kortingscode",
+      "codeApply": "Toepassen"
     },
     "orderStatus": {
       "label": "Status van de bestelling",
@@ -121,7 +124,12 @@
   },
   "cart": {
     "free": "gratis",
-    "terms": "Ik ga akkoord met de algemene voorwaarden."
+    "terms": "Ik ga akkoord met de algemene voorwaarden.",
+    "codeRefused": "Deze code werkt niet.",
+    "codeGone": "De code in je winkelwagen werkt niet meer.",
+    "codeMinimum": "Je code geldt vanaf een hoger bedrag.",
+    "codeScope": "Je code geldt niet voor deze producten.",
+    "codeBetter": "De lopende actie geeft meer korting, dus je code wordt niet gebruikt."
   },
   "products": {
     "from": "vanaf {price}"
@@ -153,10 +161,12 @@
     "reverseCharge": "Btw verlegd: de afnemer is de btw verschuldigd (artikel 196 Btw-richtlijn). Btw-nummer afnemer: {vatNumber}.",
     "export": "Export buiten de EU: 0% btw (artikel 146 Btw-richtlijn), geleverd in {country}.",
     "refunded": "Het bedrag wordt teruggestort op de rekening waarmee je betaalde.",
-    "paid": "Deze factuur is al betaald. Bedankt voor je bestelling."
+    "paid": "Deze factuur is al betaald. Bedankt voor je bestelling.",
+    "discount": "Korting: {names}"
   },
   "notify": {
     "totals": {
+      "discount": "Korting ({names}): {amount}",
       "shipping": "Verzending: {amount}",
       "total": "Totaal: {amount}",
       "vat": "waarvan btw {rate}: {amount}",

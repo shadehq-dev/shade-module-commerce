@@ -5,7 +5,8 @@
       "description": "Producten, een winkelwagen en afrekenen met Mollie, bestellingen en voorraad."
     },
     "sidebar": {
-      "orders": "Bestellingen"
+      "orders": "Bestellingen",
+      "promotions": "Acties"
     },
     "tabs": {
       "orders": "Bestellingen",
@@ -75,7 +76,9 @@
       "rejectReason": "Reden voor de inkoper",
       "rejectedDone": "Bestelling afgekeurd",
       "waitsForApproval": "Deze bestelling voor een organisatie wacht op een van haar goedkeurders. Beslis hier als de inkoper haar enige goedkeurder is.",
-      "rejectedBecause": "Afgekeurd: {reason}"
+      "rejectedBecause": "Afgekeurd: {reason}",
+      "discount": "Korting: {name}",
+      "discountCode": "Korting: {name} (code {code})"
     },
     "stock": {
       "intro": "Hoeveel er van elk product op voorraad is. Alleen producten met „Voorraad bijhouden” bij een variant staan hier; gereserveerde stuks zijn voor bestellingen die worden betaald.",
@@ -160,7 +163,11 @@
       "orders": "Bestellingen",
       "ordersHelp": "Bestellingen horen bij de administratie. De Nederlandse wet vraagt ze zeven jaar te bewaren, en dat is de standaard voor Nederlandse omgevingen.",
       "unpaidOrders": "Nooit betaalde bestellingen",
-      "unpaidOrdersHelp": "Mislukt, verlopen of geannuleerd voor de betaling. Bestellingen die nog op hun betaling wachten blijven bewaard."
+      "unpaidOrdersHelp": "Mislukt, verlopen of geannuleerd voor de betaling. Bestellingen die nog op hun betaling wachten blijven bewaard.",
+      "promotions": "Afgelopen acties",
+      "promotionsHelp": "Acties die zo lang geleden zijn afgelopen. Hun bestellingen houden de naam en de bedragen. Nooit minder dan 31 dagen: de laagste prijs van de afgelopen 30 dagen telt ze mee.",
+      "priceHistory": "Eerdere prijzen",
+      "priceHistoryHelp": "De eerdere prijzen van elk product, voor de laagste prijs van de afgelopen 30 dagen die bij een korting staat. Nooit minder dan 31 dagen."
     },
     "privacy": {
       "orders": "Bestellingen",
@@ -265,6 +272,90 @@
       "approvalSaved": "Goedkeuringsbedrag opgeslagen",
       "approvalFailed": "Kon het goedkeuringsbedrag niet opslaan",
       "approvalAboveIs": "Bestellingen boven {amount} wachten op een goedkeurder."
+    },
+    "promotions": {
+      "title": "Acties",
+      "intro": "Kortingen die de winkel vanzelf geeft zolang ze lopen, of met een code bij het afrekenen. Een klant krijgt per product de automatische actie die het meest afhaalt; een code komt daar alleen bij als hij combineert, anders geldt de grootste van de twee.",
+      "new": "Nieuwe actie",
+      "empty": "Nog geen acties",
+      "columns": {
+        "name": "Naam",
+        "gives": "Geeft",
+        "trigger": "Geldt",
+        "state": "Status",
+        "orders": "Bestellingen"
+      },
+      "kinds": {
+        "percent": "Percentage korting",
+        "amount": "Bedrag van de bestelling af",
+        "free-shipping": "Gratis verzending"
+      },
+      "triggers": {
+        "automatic": "Automatisch",
+        "code": "Met een code"
+      },
+      "scopes": {
+        "all": "Alle producten",
+        "categories": "Sommige categorieën",
+        "skus": "Sommige SKU's"
+      },
+      "states": {
+        "scheduled": "Gepland",
+        "running": "Loopt",
+        "ended": "Afgelopen"
+      },
+      "percentOff": "{percent}% korting",
+      "amountOff": "{amount} korting",
+      "codesIssued": "Codes uitgegeven",
+      "created": "Gemaakt",
+      "lockedHelp": "Deze actie is begonnen: alleen het einde kan nog veranderen, zodat de prijzen en bestellingen die ze gaf blijven zoals ze waren.",
+      "fields": {
+        "name": "Naam",
+        "nameHelp": "Klanten zien die in de winkelwagen en op hun factuur.",
+        "trigger": "Geldt",
+        "kind": "Geeft",
+        "percent": "Percentage korting",
+        "amount": "Bedrag korting (incl. btw)",
+        "amountHelp": "Verdeeld over de producten in de bestelling waarvoor ze geldt, naar hun prijs.",
+        "scope": "Voor",
+        "categories": "Categorieën",
+        "skus": "SKU's",
+        "skusHelp": "Gescheiden door komma's.",
+        "minimum": "Minimum (incl. btw)",
+        "minimumHelp": "Wat de producten waarvoor ze geldt samen moeten kosten. Leeg: geen minimum.",
+        "startsAt": "Begint",
+        "endsAt": "Eindigt",
+        "endsAtHelp": "Leeg: tot je haar beëindigt.",
+        "combines": "Combineert met automatische acties",
+        "combinesHelp": "Uit: de klant krijgt de grootste van de code en de automatische acties."
+      },
+      "save": "Opslaan",
+      "made": "Actie gemaakt",
+      "saved": "Actie opgeslagen",
+      "end": "Nu beëindigen",
+      "endTitle": "{name} nu beëindigen?",
+      "endDescription": "Ze geldt meteen niet meer, en haar codes werken niet meer. Dit kan niet ongedaan worden.",
+      "ended": "Actie beëindigd",
+      "delete": "Verwijderen",
+      "deleteTitle": "{name} verwijderen?",
+      "deleteDescription": "Ze is nog niet begonnen, dus niets heeft haar nog gebruikt.",
+      "deleted": "Actie verwijderd",
+      "actionFailed": "Dat is niet gelukt",
+      "codes": "Codes",
+      "codesHelp": "Een willekeurige code is 10 tekens. Alleen een vingerafdruk van een code wordt bewaard, dus je ziet hem één keer, nu: kopieer of download hem voor je deze pagina verlaat.",
+      "codeShared": "Eén code voor veel klanten",
+      "codeSingle": "Codes die elk één keer werken",
+      "codeUses": "Aantal keer te gebruiken",
+      "codeCount": "Aantal codes",
+      "issue": "Codes uitgeven",
+      "codesDone": "Codes uitgegeven",
+      "shownOnce": "Deze codes zie je alleen nu.",
+      "copy": "Kopiëren",
+      "copied": "Codes gekopieerd",
+      "download": "CSV downloaden",
+      "doneWithCodes": "Ik heb ze bewaard",
+      "codeText": "Eigen tekst (optioneel)",
+      "codeTextHelp": "4 tot 32 letters en cijfers, zoals ZOMER25. Leeg: een willekeurige code."
     }
   }
 }

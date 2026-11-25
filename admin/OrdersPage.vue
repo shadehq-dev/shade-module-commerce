@@ -303,6 +303,11 @@ async function reloadStock() {
                 <span>{{ line.quantity }} × {{ line.title }}</span>
                 <span>{{ formatted(line.totalCents) }}</span>
               </li>
+              <!-- The promotions it got (SH1), with a code's code: what each took off, including VAT. -->
+              <li v-for="discount in selected.discounts" :key="discount.name" class="flex justify-between text-muted" data-testid="commerce-discount">
+                <span>{{ discount.code ? t('commerce.orders.discountCode', { name: discount.name, code: discount.code }) : t('commerce.orders.discount', { name: discount.name }) }}</span>
+                <span>{{ formatted(-(discount.goodsCents + discount.shippingCents)) }}</span>
+              </li>
               <li class="flex justify-between text-muted">
                 <span>{{ t('commerce.orders.shipping') }}</span><span>{{ formatted(selected.shippingCents) }}</span>
               </li>

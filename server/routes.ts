@@ -1,6 +1,7 @@
 import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
-import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, MyProfileAnswer, MyProfileInput, OrganisationAddressInput, OrganisationAddressesAnswer, OrganisationCheckoutAnswer, OrganisationCheckoutInput, OrganisationShopSettings, ApproveOrderAnswer, RejectOrderInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput } from '../shared/schema.ts'
-import { changeCart, checkoutCart, productForCart, viewCart } from './cart.ts'
+import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartCodeAnswer, CartCodeInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, MyProfileAnswer, MyProfileInput, OrganisationAddressInput, OrganisationAddressesAnswer, OrganisationCheckoutAnswer, OrganisationCheckoutInput, OrganisationShopSettings, ApproveOrderAnswer, RejectOrderInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput } from '../shared/schema.ts'
+import { changeCart, checkoutCart, productForCart, setCartCode, viewCart } from './cart.ts'
+import { createPromotion, deletePromotion, endPromotion, issueCodes, listPromotions, updatePromotion } from './promotions.ts'
 import { invoiceFile } from './invoices.ts'
 import { deleteMyProfile, myProfile, saveMyProfile } from './profile.ts'
 import { approveForOrganisation, checkoutForOrganisation, deleteOrganisationAddress, organisationAddresses, organisationOrders, organisationPanel, organisationShopSettings, rejectForOrganisation, saveOrganisationAddress, saveOrganisationShopSettings, saveOrganisationShopSettingsByTeam } from './organisations.ts'
@@ -55,6 +56,16 @@ export const routes: PluginRoute[] = [
       if (!key) throw validation('Idempotency-Key header is required')
       return checkoutCart(ctx, request.body, { idempotencyKey: key, ip: request.ip })
     }
+  },
+  {
+    // Where discount codes are tried (SH1): a code is 50 random bits, and this route allows ten tries a minute per address.
+    method: 'POST',
+    path: '/cart/code',
+    auth: 'public',
+    rateLimit: { limit: 10, windowMs: 60_000, key: 'ip' },
+    doc: { summary: 'Puts a discount code in a cart, or takes it out with an empty one', body: CartCodeInput },
+    answer: CartCodeAnswer,
+    handler: (ctx, request) => setCartCode(ctx, request.body)
   },
   {
     method: 'GET',
@@ -216,6 +227,13 @@ export const routes: PluginRoute[] = [
   },
 
   // ─── the business ───
+  // ─── promotions (SH1): `commerce.promotions.manage`, checked in the service ───
+  { method: 'GET', path: '/promotions', handler: ctx => listPromotions(ctx) },
+  { method: 'POST', path: '/promotions', handler: (ctx, request) => createPromotion(ctx, request.body) },
+  { method: 'PUT', path: '/promotions/:id', handler: (ctx, request) => updatePromotion(ctx, request.params.id ?? '', request.body) },
+  { method: 'POST', path: '/promotions/:id/end', handler: (ctx, request) => endPromotion(ctx, request.params.id ?? '') },
+  { method: 'DELETE', path: '/promotions/:id', handler: (ctx, request) => deletePromotion(ctx, request.params.id ?? '') },
+  { method: 'POST', path: '/promotions/:id/codes', handler: (ctx, request) => issueCodes(ctx, request.params.id ?? '', request.body) },
   { method: 'GET', path: '/orders', handler: (ctx, request) => listOrders(ctx, parseInput(OrderListQuery, request.query)) },
   { method: 'GET', path: '/orders/to-ship-count', handler: ctx => toShipCount(ctx) },
   { method: 'GET', path: '/orders/to-ship', handler: ctx => ordersToShip(ctx) },

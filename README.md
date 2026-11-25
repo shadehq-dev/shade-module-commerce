@@ -62,8 +62,9 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
   routes, the payments plugin it requires and the payment events it hears (`on`), admin page with its badge, permissions, guards, publish check, job). See
   [plugins](https://docs.shadehq.dev/developers/plugins).
-- Permissions: `shared/actions.ts` (`commerce.orders.read`, `.manage`, `.refund`, `commerce.stock.manage`). Editors get
-  all but `commerce.orders.refund` by default. Its team roles (`permissions.roles` in `plugin.ts`, labels under
+- Permissions: `shared/actions.ts` (`commerce.orders.read`, `.manage`, `.refund`, `commerce.stock.manage`,
+  `commerce.promotions.manage`). Editors get all but `commerce.orders.refund` and `commerce.promotions.manage` by
+  default; the *Shop manager* has promotions by default. Its team roles (`permissions.roles` in `plugin.ts`, labels under
   `commerce.roles` in `admin/locales`): *Shop manager* (always `orders.read` and `orders.refund`; `orders.manage` and
   `stock.manage` by default; manages the members of all three), *Order handler* (`orders.read`, `orders.manage`) and
   *Stock clerk* (`stock.manage`). `refundOrder` checks `commerce.orders.refund`; the Orders page shows the refund with
@@ -153,6 +154,16 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   keep the cart's id in a kept state `cart`; Cart checks out idempotently and keeps the order's id in a kept state
   `order`, which Order status asks about while it is pending: as soon as the order changes (realtime updates, SHADE decision 0010
   point 24) and every 30 seconds in case it missed one.
+- Promotions and discount codes (SH1): rules and the price history in `shared/promotions.ts` and `server/promotions.ts`
+  (team functions behind `commerce.promotions.manage`; `recordPrices`, a publish check after `uniqueSkus`, keeps
+  `commerce_price_history`; retention `promotions` and `price-history`, at least `KEEP_PRICES_DAYS`); the pure pricing
+  in `server/pricing.ts` (`applyPromotions` for stacking, `priceWithWas` for the lowest price of the 30 days before a
+  reduction). Codes are SHADE's codes (EB3) with the purpose `commerce-discount`, random or with a chosen `text`,
+  issued, redeemed and released only in `server/discount-codes.ts`; checkout redeems the code in its transaction and
+  writes `commerce_order_discounts` (an order ending unpaid gives the use back, `endUnpaid` in `server/service.ts`;
+  paid after all, it takes it again), and
+  lines keep `discountCents` (gross; VAT on the rest, `chargeOrder` in `server/eu-vat.ts`). The cart keeps a code
+  (`POST /cart/code`, 10 a minute per IP). Admin page `admin/PromotionsPage.vue`.
 - Invoices: `server/invoices.ts` (`issueInvoice` in the payment's transaction, `issueCredit`
   in the refund's, `invoiceFile` for the team, `invoicesOf`), tables `commerce_invoices` (number, kind, order, the
   invoice a credit names, amounts, `fiscal_record_id`; `0009_invoice_files.sql` and `0010_fiscal_records.sql`). The PDF
@@ -238,13 +249,23 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
   required terms and the shipping countries; the shop's terms text per language, a text of its own refused (S9); the IP's
   key gone from its hold once an order is paid, failed, expired or cancelled; at most three unpaid orders per email address and per IP, also for two
   checkouts at once; the order page in the customer's language; SKUs unique on publish;
-  cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count; the compare-at price;
+  cancelling cancels the payment at Mollie, shipping emails the customer, the to-ship count;
   One-Stop-Shop VAT for a consumer in Germany, reverse charge for a German business (and its email), a VAT number
   of another country refused; the weight surcharge once the parcel reaches a band, and the cart's weights; a
   signed-in visitor's own orders by their account's address (in any letters), newest first, in the page's language,
   nobody else's, and none without an account; a country outside the shop's shipping countries refused, Czech VAT with
   One-Stop-Shop once the shop ships there, and an export to the United States at 0% (a business there too), its
   email saying so.
+- `plugins/commerce/test/server/pricing.test.ts`: stacking (the best automatic promotion per product, a combining
+  code on top, the larger of the two otherwise, free shipping counted in), a promotion's minimum and scope, an amount
+  spread over the lines without losing a cent, the lowest price of the 30 days before a reduction, and VAT after the
+  discount (reverse charge too).
+- `plugins/commerce/test/server/promotions.test.ts` (Postgres, the Voorbeeld parts catalogue): prices kept from
+  publishing; an automatic promotion off before VAT and kept with the order; a code's use the order's, never past its
+  limit with two checkouts at once; a code with a chosen text, its use given back when the order fails, lapses or is
+  cancelled and taken again when it is paid after all; the larger of a code and the automatic promotion; a refused code not kept; free
+  shipping with a code and the invoice's discount; the lowest price of 30 days on the product's pages; only the end of
+  a started promotion changes; the shop manager's, not editors' or order handlers'.
 - `plugins/commerce/test/shared/shipping.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
   reached.
 - `plugins/commerce/test/server/eu-vat.test.ts`: the shop's VAT on SHADE's tax part: all 27 EU countries with rates and

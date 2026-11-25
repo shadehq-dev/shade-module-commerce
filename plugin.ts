@@ -12,8 +12,12 @@ import {
   commerceInvoices,
   commerceProfiles,
   commerceOrganisationAddresses,
-  commerceOrganisationSettings
+  commerceOrganisationSettings,
+  commercePromotions,
+  commercePriceHistory,
+  commerceOrderDiscounts
 } from './server/commerce.sql.ts'
+import { KEEP_PRICES_DAYS, purgeEndedPromotions, purgeOldPrices, recordPrices } from './server/promotions.ts'
 import { collectionTables } from './server/collections.generated.sql.ts'
 import { productsSource } from './server/products.ts'
 import { commerceTools } from './server/mcp.ts'
@@ -83,8 +87,13 @@ export default definePlugin({
 
   collections: [categories, products],
   dataSources: [productsSource],
-  // A SKU belongs to one product: stock is kept per SKU.
-  publishChecks: { 'commerce-products': uniqueSkus },
+  // A SKU belongs to one product: stock is kept per SKU. Once that holds, its price goes into the price history (SH1).
+  publishChecks: {
+    'commerce-products': async (tx, entry, ctx) => {
+      const issues = await uniqueSkus(tx, entry, ctx)
+      return issues.length ? issues : recordPrices(tx, entry, ctx)
+    }
+  },
 
   // A signed-in customer's delivery details, one row per account (SHADE decision 0011 point 6): SHADE finds, exports
   // and erases it with the account. Roles per organisation (SHADE decision 0054, commerce B2B), given there by the
@@ -100,7 +109,7 @@ export default definePlugin({
   },
 
   db: {
-    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceCarts, commerceInvoices, commerceProfiles, commerceOrganisationAddresses, commerceOrganisationSettings },
+    tables: { commerceOrders, commerceOrderLines, commerceStock, commerceCarts, commerceInvoices, commerceProfiles, commerceOrganisationAddresses, commerceOrganisationSettings, commercePromotions, commercePriceHistory, commerceOrderDiscounts },
     migrationsFolder: 'migrations',
     // Its products' and categories' tables (`pnpm collections`), in its own migrations too.
     collectionTables
@@ -130,11 +139,14 @@ export default definePlugin({
   admin: {
     locales: 'admin/locales',
     pages: [
-      { path: '/plugins/commerce/orders', name: 'commerce-orders', file: 'admin/OrdersPage.vue' }
+      { path: '/plugins/commerce/orders', name: 'commerce-orders', file: 'admin/OrdersPage.vue' },
+      { path: '/plugins/commerce/promotions', name: 'commerce-promotions', file: 'admin/PromotionsPage.vue' }
     ],
     sidebar: [
       // The badge: paid orders not marked shipped yet (decision 12).
-      { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count' }
+      { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count' },
+      // Discount codes and automatic promotions (SH1).
+      { label: 'commerce.sidebar.promotions', icon: 'i-lucide-badge-percent', to: '/plugins/commerce/promotions', requires: 'commerce.promotions.manage' }
     ],
     // What a person ordered, on SHADE's People screen (SHADE decision 0053 point 6.5).
     contactPanels: [
@@ -164,7 +176,7 @@ export default definePlugin({
         label: 'commerce.roles.shopManager.label',
         description: 'commerce.roles.shopManager.description',
         required: ['commerce.orders.read', 'commerce.orders.refund', { action: 'team.roles.give', roles: ['shop-manager', 'order-handler', 'stock-clerk'] }],
-        actions: ['commerce.orders.manage', 'commerce.stock.manage']
+        actions: ['commerce.orders.manage', 'commerce.stock.manage', 'commerce.promotions.manage']
       },
       'order-handler': {
         label: 'commerce.roles.orderHandler.label',
@@ -215,6 +227,25 @@ export default definePlugin({
       purge: async (db, before) => (await db.delete(commerceOrders)
         .where(and(lt(commerceOrders.createdAt, before), notExists(db.select({ id: commerceInvoices.id }).from(commerceInvoices).where(and(eq(commerceInvoices.orderId, commerceOrders.id), gte(commerceInvoices.createdAt, before))))))
         .returning({ id: commerceOrders.id })).length
+    },
+    // Promotions that ended long ago (SH1): their orders keep the name and the amounts. Never within the 30 days the
+    // lowest price looks back over.
+    {
+      key: 'promotions',
+      label: 'commerce.retention.promotions',
+      help: 'commerce.retention.promotionsHelp',
+      defaultDays: 365,
+      minDays: KEEP_PRICES_DAYS,
+      purge: purgeEndedPromotions
+    },
+    // Each SKU's past prices (SH1), for the lowest price of the last 30 days.
+    {
+      key: 'price-history',
+      label: 'commerce.retention.priceHistory',
+      help: 'commerce.retention.priceHistoryHelp',
+      defaultDays: 90,
+      minDays: KEEP_PRICES_DAYS,
+      purge: purgeOldPrices
     },
     // An order never paid (failed, expired, cancelled before payment) is no bookkeeping record: it goes much sooner
     // (decision 27). A pending order is still waiting for its payment, and anything paid stays seven years.

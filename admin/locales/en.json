@@ -5,7 +5,8 @@
       "description": "Products, a cart and checkout with Mollie, orders and stock."
     },
     "sidebar": {
-      "orders": "Orders"
+      "orders": "Orders",
+      "promotions": "Promotions"
     },
     "tabs": {
       "orders": "Orders",
@@ -75,7 +76,9 @@
       "rejectReason": "Reason for the buyer",
       "rejectedDone": "Order rejected",
       "waitsForApproval": "This order for an organisation waits for one of its approvers. Decide here when the buyer is its only approver.",
-      "rejectedBecause": "Rejected: {reason}"
+      "rejectedBecause": "Rejected: {reason}",
+      "discount": "Discount: {name}",
+      "discountCode": "Discount: {name} (code {code})"
     },
     "stock": {
       "intro": "How many of each product are in stock. Only products with “Track stock” on a variant are listed; reserved units are held for orders being paid.",
@@ -160,7 +163,11 @@
       "orders": "Orders",
       "ordersHelp": "Orders are bookkeeping records. Dutch law asks to keep them for seven years, which is the default for Dutch setups.",
       "unpaidOrders": "Orders never paid",
-      "unpaidOrdersHelp": "Failed, expired or cancelled before payment. Orders still waiting for their payment are kept."
+      "unpaidOrdersHelp": "Failed, expired or cancelled before payment. Orders still waiting for their payment are kept.",
+      "promotions": "Ended promotions",
+      "promotionsHelp": "Promotions that ended this long ago. Their orders keep the name and the amounts. Never fewer than 31 days: the lowest price of the last 30 days counts them.",
+      "priceHistory": "Past prices",
+      "priceHistoryHelp": "Each product’s earlier prices, for the lowest price of the last 30 days shown with a reduction. Never fewer than 31 days."
     },
     "privacy": {
       "orders": "Orders",
@@ -265,6 +272,90 @@
       "approvalSaved": "Approval amount saved",
       "approvalFailed": "Could not save the approval amount",
       "approvalAboveIs": "Orders above {amount} wait for an approver."
+    },
+    "promotions": {
+      "title": "Promotions",
+      "intro": "Discounts the shop gives by itself while they run, or with a code at checkout. A customer gets the automatic promotion that takes most off each product; a code adds to it only when it combines, otherwise the larger of the two applies.",
+      "new": "New promotion",
+      "empty": "No promotions yet",
+      "columns": {
+        "name": "Name",
+        "gives": "Gives",
+        "trigger": "Applies",
+        "state": "State",
+        "orders": "Orders"
+      },
+      "kinds": {
+        "percent": "Percentage off",
+        "amount": "Amount off the order",
+        "free-shipping": "Free shipping"
+      },
+      "triggers": {
+        "automatic": "Automatically",
+        "code": "With a code"
+      },
+      "scopes": {
+        "all": "All products",
+        "categories": "Some categories",
+        "skus": "Some SKUs"
+      },
+      "states": {
+        "scheduled": "Scheduled",
+        "running": "Running",
+        "ended": "Ended"
+      },
+      "percentOff": "{percent}% off",
+      "amountOff": "{amount} off",
+      "codesIssued": "Codes issued",
+      "created": "Made",
+      "lockedHelp": "This promotion has started: only its end can change, so the prices and orders it gave stay as they were.",
+      "fields": {
+        "name": "Name",
+        "nameHelp": "Customers see it in the cart and on their invoice.",
+        "trigger": "Applies",
+        "kind": "Gives",
+        "percent": "Percentage off",
+        "amount": "Amount off (incl. VAT)",
+        "amountHelp": "Split over the products in the order it applies to, in proportion to their price.",
+        "scope": "For",
+        "categories": "Categories",
+        "skus": "SKUs",
+        "skusHelp": "Separated by commas.",
+        "minimum": "Minimum (incl. VAT)",
+        "minimumHelp": "What the products it is for must cost together. Empty: no minimum.",
+        "startsAt": "Starts",
+        "endsAt": "Ends",
+        "endsAtHelp": "Empty: until you end it.",
+        "combines": "Combines with automatic promotions",
+        "combinesHelp": "Off: the customer gets the larger of the code and the automatic promotions."
+      },
+      "save": "Save",
+      "made": "Promotion made",
+      "saved": "Promotion saved",
+      "end": "End now",
+      "endTitle": "End {name} now?",
+      "endDescription": "It stops applying at once, and its codes stop working. This cannot be undone.",
+      "ended": "Promotion ended",
+      "delete": "Delete",
+      "deleteTitle": "Delete {name}?",
+      "deleteDescription": "It has not started, so nothing used it yet.",
+      "deleted": "Promotion deleted",
+      "actionFailed": "That did not work",
+      "codes": "Codes",
+      "codesHelp": "A random code is 10 characters. Only a fingerprint of a code is kept, so it is shown once, now: copy or download it before you leave this page.",
+      "codeShared": "One code for many customers",
+      "codeSingle": "Codes that each work once",
+      "codeUses": "Uses",
+      "codeCount": "How many codes",
+      "issue": "Issue codes",
+      "codesDone": "Codes issued",
+      "shownOnce": "These codes are shown only now.",
+      "copy": "Copy",
+      "copied": "Codes copied",
+      "download": "Download CSV",
+      "doneWithCodes": "I have saved them",
+      "codeText": "Its own text (optional)",
+      "codeTextHelp": "4 to 32 letters and digits, such as SUMMER25. Empty: a random code."
     }
   }
 }

@@ -1,21 +1,23 @@
 import { actAsPlugin, itemPathsOf, listPublicEntries, messages, type DataSource } from '@shadestack/plugin-sdk/server'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money.ts'
+import { categoryIdOf, pricesNow } from './promotions.ts'
 import { pageLocale } from './settings.ts'
 
 /*
  * The products as a data source (decision 0005): what the product grid shows. A product's price lives in its
  * variants, so this source hands pages a ready price (the lowest, "from" when variants differ) and the first
- * image, next to the title and description.
+ * image, next to the title and description. The price is today's, with the automatic price reductions running (SH1),
+ * and `was` is the lowest price of the 30 days before that reduction, as the EU's rule on announcing one asks.
  */
 
 type Product = {
   title?: string
   slug?: string
   description?: unknown
-  category?: string | null
+  category?: unknown
   images?: { image?: { mediaId: string } | null }[]
-  variants?: { sku?: string, label?: string | null, priceCents?: number, compareAtCents?: number | null }[]
+  variants?: { sku?: string, label?: string | null, priceCents?: number }[]
 }
 
 export const productsSource: DataSource = {
@@ -43,7 +45,7 @@ export const productsSource: DataSource = {
     { kind: 'text', name: 'title', label: 'Title' },
     { kind: 'image', name: 'image', label: 'Image' },
     { kind: 'text', name: 'price', label: 'Price' },
-    { kind: 'text', name: 'compareAt', label: 'Compare-at price' },
+    { kind: 'text', name: 'was', label: 'Was (the lowest price of the 30 days before a reduction)' },
     { kind: 'text', name: 'sku', label: 'SKU (single-variant products)' },
     { kind: 'richtext', name: 'description', label: 'Description' }
   ],
@@ -71,13 +73,18 @@ export const productsSource: DataSource = {
     const pathOf = await itemPathsOf(ctx.db, 'commerce-products', locale)
     // Prices in the page's language, and its word "from" (the plugin's `products.from`); euros (decision 0018).
     const [language, words] = await Promise.all([pageLocale(ctx, locale), messages(ctx, locale)])
+    const now = await pricesNow(ctx.db, entries.flatMap((entry) => {
+      const data = entry.data as Product
+      return (data.variants ?? []).flatMap(variant => (typeof variant.sku === 'string' && typeof variant.priceCents === 'number' ? [{ sku: variant.sku, categoryId: categoryIdOf(data.category), priceCents: variant.priceCents }] : []))
+    }))
     const items = entries.map((entry) => {
       const data = entry.data as Product
-      const prices = (data.variants ?? []).flatMap(variant => typeof variant.priceCents === 'number' ? [variant.priceCents] : [])
+      const priced = (data.variants ?? []).flatMap(variant => (typeof variant.sku === 'string' && now.has(variant.sku) ? [now.get(variant.sku)!] : []))
+      const prices = priced.map(price => price.priceCents)
       const lowest = prices.length ? Math.min(...prices) : null
-      // The "was" price of the cheapest variant, when it is higher than what it costs now.
-      const cheapest = (data.variants ?? []).find(variant => variant.priceCents === lowest)
-      const compareAt = lowest !== null && typeof cheapest?.compareAtCents === 'number' && cheapest.compareAtCents > lowest ? formatMoney(eur(cheapest.compareAtCents), language) : ''
+      // The was price of the cheapest variant, when it is on a reduction.
+      const cheapest = priced.find(price => price.priceCents === lowest)
+      const was = cheapest?.wasCents ? formatMoney(eur(cheapest.wasCents), language) : ''
       const manyPrices = new Set(prices).size > 1
       const single = data.variants?.length === 1 ? data.variants[0]!.sku ?? '' : ''
       return {
@@ -88,7 +95,7 @@ export const productsSource: DataSource = {
             title: data.title ?? '',
             image: data.images?.find(image => image.image)?.image ?? null,
             price: lowest === null ? '' : manyPrices ? words.t('products.from', { price: formatMoney(eur(lowest), language) }) : formatMoney(eur(lowest), language),
-            compareAt,
+            was,
             sku: single,
             description: data.description ?? null
           },

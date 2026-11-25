@@ -1,6 +1,7 @@
 import { checkPostcode, ConsentText, VAT_NUMBER_CHECKS, GivenConsent, Id, ListQuery, Timestamp } from '@shadestack/plugin-sdk/shared'
 import * as z from 'zod'
 import { EU_COUNTRIES, SHIPPING_COUNTRY_CHOICES, type EuCountry } from './countries.ts'
+import { PROMOTION_KINDS } from './promotions.ts'
 
 export const Currency = z.enum(['EUR'])
 
@@ -30,6 +31,9 @@ export const CartLine = z.object({
 })
 
 /** A country a shop may ship to; checkout and the cart also check that this shop does (its *Shipping countries*). */
+/** A discount code as a customer types it (SH1). */
+export const DiscountCode = z.string().trim().max(40)
+
 const ShipTo = z.enum(SHIPPING_COUNTRY_CHOICES, { message: 'The shop does not ship to this country' })
 
 export const Address = z.object({
@@ -59,7 +63,9 @@ export const CheckoutInput = z.object({
     vatNumber: z.string().trim().min(4).max(20),
     /** The company's number in the Dutch trade register (KvK), when the buyer looked it up: eight digits. */
     kvkNumber: z.string().regex(/^\d{8}$/).optional()
-  }).optional()
+  }).optional(),
+  /** A discount code (SH1): refused (VALIDATION on `code`) when it does not work or does not apply to these lines. */
+  code: DiscountCode.optional()
 })
 
 export interface CheckoutResult {
@@ -78,6 +84,8 @@ export const OrderLine = z.object({
   unitCents: z.number().int(),
   quantity: z.number().int(),
   totalCents: z.number().int(),
+  /** What the order's promotions took off the line, as charged (SH1): the line is charged `totalCents − discountCents`. */
+  discountCents: z.number().int(),
   /** The VAT rate charged on the line (the product's category at the rate in force); prices include it. */
   vatRate: z.number()
 })
@@ -124,6 +132,8 @@ export const Order = z.object({
   carrier: z.string().nullable(),
   trackingNumber: z.string().nullable(),
   lines: z.array(OrderLine),
+  /** The promotions it got (SH1), with the code typed for one: what each took off goods and shipping, including VAT. */
+  discounts: z.array(z.object({ name: z.string(), kind: z.enum(PROMOTION_KINDS), code: z.string().nullable(), goodsCents: z.number().int(), shippingCents: z.number().int() })),
   /** Its invoice once paid, and a credit invoice for each refund, oldest first (`GET /orders/:id/invoices/:invoice`). */
   invoices: z.array(z.object({ id: Id, number: z.string(), kind: z.enum(['invoice', 'credit']), totalCents: z.number().int(), createdAt: Timestamp })),
   /** The payment in the payments service. */
@@ -225,6 +235,16 @@ export const CartCheckoutInput = z.object({
   website: z.string().max(500).optional()
 })
 
+/** A discount code entered in a cart (SH1); an empty one takes it out. */
+export const CartCodeInput = z.object({
+  cart: Id,
+  code: DiscountCode,
+  locale: z.string().max(10).optional()
+})
+
+/** What entering a code answers: whether it works, and the message in the page's language ('' when it applies). */
+export const CartCodeAnswer = z.object({ applied: z.boolean(), message: z.string() })
+
 /** What a cart change answers: the cart's id (new or the same) and how many items it holds. */
 export const CartChangeAnswer = z.object({ id: z.string(), count: z.number() })
 
@@ -233,6 +253,11 @@ export const CartAnswer = z.object({
   id: z.string(),
   count: z.number(),
   lines: z.array(z.object({ sku: z.string(), title: z.string(), quantity: z.number(), amount: z.string() })),
+  /** Each promotion that applies (SH1), with what it takes off, as a page shows it. */
+  discounts: z.array(z.object({ name: z.string(), amount: z.string() })),
+  /** The code the cart holds ('' for none), and why it does not apply ('' when it does): the message in the page's language. */
+  code: z.string(),
+  codeMessage: z.string(),
   subtotal: z.string(),
   shipping: z.string(),
   total: z.string(),
@@ -254,7 +279,9 @@ export const ProductAnswer = z.object({
   choose: z.boolean(),
   sku: z.string(),
   price: z.string(),
-  variants: z.array(z.object({ sku: z.string(), label: z.string(), price: z.string(), available: z.boolean(), low: z.boolean() }))
+  /** The lowest price of the 30 days before today's reduction (SH1); '' when today's price is no reduction. */
+  was: z.string(),
+  variants: z.array(z.object({ sku: z.string(), label: z.string(), price: z.string(), was: z.string(), available: z.boolean(), low: z.boolean() }))
 })
 
 /** What checking out a cart answers: the order and where to pay. */

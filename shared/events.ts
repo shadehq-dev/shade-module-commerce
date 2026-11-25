@@ -16,6 +16,7 @@ export const OrderEventData = z.looseObject({
   shippingAddress: z.looseObject({}),
   company: z.string().nullable(),
   vatNumber: z.string().nullable(),
+  /** The goods as charged: after their discounts (SH1). */
   subtotal: Money,
   shipping: Money,
   total: Money,
@@ -34,6 +35,8 @@ export const OrderEventData = z.looseObject({
     unit: Money,
     quantity: z.number().int(),
     total: Money,
+    /** What the order's promotions took off the line (SH1): it was charged `total − discount`. */
+    discount: Money,
     vatRate: z.number()
   })),
   /** `order.paid`: the payment came after the order was cancelled. */

@@ -59,7 +59,7 @@ describe('EU VAT (decision 0018)', () => {
 
   it('charges a business abroad the price without VAT, and no VAT', () => {
     const order = chargeOrder([{ unitCents: 1210, quantity: 2, vatCategory: 'standard' }], 605, { country: 'DE', oss: true, reverseCharge: true, rates })
-    expect(order.lines).toEqual([{ unitCents: 1000, totalCents: 2000, vatRate: 0 }])
+    expect(order.lines).toEqual([{ unitCents: 1000, totalCents: 2000, discountCents: 0, vatRate: 0 }])
     expect(order.shippingCents).toBe(500)
     expect(order.totalCents).toBe(2500)
     expect(order.vat).toEqual([])
@@ -71,7 +71,7 @@ describe('EU VAT (decision 0018)', () => {
   it('charges a delivery outside the EU the price without Dutch VAT, at 0%, with or without One-Stop-Shop', () => {
     for (const oss of [false, true]) {
       const order = chargeOrder([{ unitCents: 1210, quantity: 2, vatCategory: 'standard' }, { unitCents: 1090, quantity: 1, vatCategory: 'reduced' }, { unitCents: 500, quantity: 1, vatCategory: 'zero' }], 605, { country: 'US', oss, reverseCharge: false, rates })
-      expect(order.lines).toEqual([{ unitCents: 1000, totalCents: 2000, vatRate: 0 }, { unitCents: 1000, totalCents: 1000, vatRate: 0 }, { unitCents: 500, totalCents: 500, vatRate: 0 }])
+      expect(order.lines).toEqual([{ unitCents: 1000, totalCents: 2000, discountCents: 0, vatRate: 0 }, { unitCents: 1000, totalCents: 1000, discountCents: 0, vatRate: 0 }, { unitCents: 500, totalCents: 500, discountCents: 0, vatRate: 0 }])
       // Shipping without VAT in the goods' proportion: 605 × 3500 / 4010.
       expect(order.shippingCents).toBe(528)
       expect(order.totalCents).toBe(3500 + 528)

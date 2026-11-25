@@ -123,7 +123,6 @@ export const commerceProductsVariants = pgTable('commerce_products_variants', {
   sku: text('sku'),
   label: text('label'),
   priceCents: integer('price_cents'),
-  compareAtCents: integer('compare_at_cents'),
   trackStock: boolean('track_stock').notNull().default(false),
   weightGrams: integer('weight_grams')
 }, t => [
@@ -186,7 +185,6 @@ export const commerceProductsVersionsVariants = pgTable('commerce_products_versi
   sku: text('sku'),
   label: text('label'),
   priceCents: integer('price_cents'),
-  compareAtCents: integer('compare_at_cents'),
   trackStock: boolean('track_stock').notNull().default(false),
   weightGrams: integer('weight_grams')
 }, t => [

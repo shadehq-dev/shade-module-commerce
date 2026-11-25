@@ -44,10 +44,13 @@ import {
   type ServiceContext,
   type ShadeEvent
 } from '@shadestack/plugin-sdk/server'
-import { acceptedText, addMoney } from '@shadestack/plugin-sdk/shared'
+import { acceptedText, addMoney, multiplyMoney } from '@shadestack/plugin-sdk/shared'
 import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, RejectOrderInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { trackingOf, type Tracking } from '../shared/tracking.ts'
-import { commerceOrderLines, commerceOrders, commerceStock } from './commerce.sql.ts'
+import { commerceOrderDiscounts, commerceOrderLines, commerceOrders, commerceStock } from './commerce.sql.ts'
+import { releaseOrderCode, retakeOrderCode, useCode } from './discount-codes.ts'
+import { applyPromotions, type CodeRefusal, type Discounted } from './pricing.ts'
+import { codePromotion, runningAutomatic } from './promotions.ts'
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
 import { assertTransition, canMove, ORDER_LIFECYCLE } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
@@ -57,8 +60,8 @@ import { cancelPayment, euros, getPayment, getPayments, refundPayment, startPaym
 import { totalVat } from './vat.ts'
 import { queueOrderEmail } from './order-emails.ts'
 import { pageLocale, shopSettings, termsTextsOf } from './settings.ts'
-import { orderGroup, publishedVariants, releaseReservations, reservedOf, skuResource } from './stock.ts'
-import { chargeOrder, goodsGross, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
+import { orderGroup, publishedVariants, releaseReservations, reservedOf, skuResource, type Variant } from './stock.ts'
+import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVatNumber } from './eu-vat.ts'
 import { isEuCountry } from '../shared/countries.ts'
 
 /*
@@ -135,7 +138,7 @@ async function orderEvent(tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: R
     refunded: eur(row.refundedCents),
     carrier: row.carrier,
     trackingNumber: row.trackingNumber,
-    lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unit: eur(line.unitCents), quantity: line.quantity, total: eur(line.totalCents), vatRate: line.vatRate })),
+    lines: lines.map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unit: eur(line.unitCents), quantity: line.quantity, total: eur(line.totalCents), discount: eur(line.discountCents), vatRate: line.vatRate })),
     ...extra
   } }
 }
@@ -157,8 +160,9 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
   if (!rows.length) return []
   const ids = rows.map(row => row.id)
   const paymentIds = rows.flatMap(row => (row.paymentId ? [row.paymentId] : []))
-  const [lineRows, invoices, payments, emails] = await Promise.all([
+  const [lineRows, discountRows, invoices, payments, emails] = await Promise.all([
     ctx.db.select().from(commerceOrderLines).where(inArray(commerceOrderLines.orderId, ids)).orderBy(asc(commerceOrderLines.position)),
+    ctx.db.select().from(commerceOrderDiscounts).where(inArray(commerceOrderDiscounts.orderId, ids)).orderBy(asc(commerceOrderDiscounts.position)),
     invoicesOf(ctx.db, ids),
     paymentIds.length ? getPayments(ctx, paymentIds) : Promise.resolve([]),
     emailsOf(ctx.db, ids)
@@ -192,13 +196,43 @@ async function toOrders(ctx: ServiceContext, rows: readonly OrderRow[]): Promise
     oversold: row.oversold,
     carrier: row.carrier,
     trackingNumber: row.trackingNumber,
-    lines: lineRows.filter(line => line.orderId === row.id).map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, vatRate: line.vatRate })),
+    lines: lineRows.filter(line => line.orderId === row.id).map(line => ({ sku: line.sku, productId: line.productId, title: line.title, unitCents: line.unitCents, quantity: line.quantity, totalCents: line.totalCents, discountCents: line.discountCents, vatRate: line.vatRate })),
+    discounts: discountRows.filter(discount => discount.orderId === row.id).map(discount => ({ name: discount.name, kind: discount.kind, code: discount.code, goodsCents: discount.goodsCents, shippingCents: discount.shippingCents })),
     invoices: invoices.get(row.id) ?? [],
     paymentId: row.paymentId,
     providerPaymentId: (row.paymentId ? providerIds.get(row.paymentId) : null) ?? null,
     createdAt: toIso(row.createdAt),
     paidAt: toIsoOrNull(row.paidAt)
   }))
+}
+
+/** What a checkout says of a code that does not work (never why), or that does not apply to these lines. */
+const CODE_REFUSALS = {
+  refused: { path: 'code', message: 'This code does not work' },
+  minimum: { path: 'code', message: 'This code applies from a higher amount' },
+  scope: { path: 'code', message: 'This code is not for these products' }
+} satisfies Record<Exclude<CodeRefusal, 'better'> | 'refused', { path: string, message: string }>
+
+/** A code as the order keeps it: capitals, without spaces. */
+export const codeAsTyped = (code: string): string => code.replace(/\s/g, '').toUpperCase()
+
+/**
+ * The discounts on these lines (SH1): the automatic promotions running at `now`, and the code's promotion. A code that
+ * does not work, or is below its minimum or for other products, is refused (VALIDATION on `code`); one the automatic
+ * promotions beat is left out.
+ */
+async function discountsFor(ctx: ServiceContext, lines: readonly { variant: Variant, quantity: number }[], code: string | undefined, now: Date, shipping: (goodsCents: number) => number): Promise<Discounted> {
+  const [automatic, codeRule] = await Promise.all([runningAutomatic(ctx.db, now), code ? codePromotion(ctx, code, now) : null])
+  if (code && !codeRule) throw validation('Invalid input', [CODE_REFUSALS.refused])
+  const discounted = applyPromotions(
+    lines.map(line => ({ sku: line.variant.sku, categoryId: line.variant.categoryId, grossCents: multiplyMoney(eur(line.variant.priceCents), line.quantity).amount })),
+    automatic,
+    codeRule && code ? { rule: codeRule, code } : null,
+    shipping
+  )
+  const refusal = discounted.codeRefusal
+  if (refusal && refusal !== 'better') throw validation('Invalid input', [CODE_REFUSALS[refusal]])
+  return discounted
 }
 
 // ─── visitors ────────────────────────────────────────────────────────────────────────────────────
@@ -249,7 +283,6 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   const lines = [...quantities].map(([sku, quantity]) => ({ variant: variants.get(sku)!, quantity }))
   const country = parsed.shippingAddress.country
   if (!settings.shipsTo.includes(country)) throw validation('Invalid input', [{ path: 'shippingAddress.country', message: 'The shop does not ship to this country' }])
-  const grossSubtotal = goodsGross(lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity })))
   // Decision 0018: the VAT of the delivery country with One-Stop-Shop, none for a business abroad (reverse charge),
   // 0% outside the EU (export). A VAT number that does not fit an EU country is refused rather than charged silently
   // with VAT; outside the EU the number is kept as given, unchecked.
@@ -265,9 +298,11 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   if (vatNumberCheck && !vatNumberCheck.valid) {
     throw validation('Invalid input', [{ path: 'business.vatNumber', message: 'This VAT number is not valid in VIES' }])
   }
+  // The promotions running now and the code's (SH1): what comes off each line and the shipping, before the VAT.
+  const discounted = await discountsFor(ctx, lines, parsed.code, now, goods => shippingFor(goods, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)))
   const charged = chargeOrder(
-    lines.map(line => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatCategory: line.variant.vatCategory })),
-    shippingFor(grossSubtotal, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)),
+    lines.map((line, at) => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatCategory: line.variant.vatCategory, discountCents: discounted.lineDiscounts[at]! })),
+    discounted.shippingCents - discounted.shippingDiscountCents,
     // The rates in force now (the shop's own over the defaults): an order just after a rate's start gets the new one.
     { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx, now) }
   )
@@ -281,6 +316,9 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
 
   const order = await inTransaction(ctx, async (inTx) => {
     const tx = inTx.db
+    // The code's use, taken in this transaction (SH1): when it was used up meanwhile, nothing is ordered.
+    const used = discounted.applied.find(entry => entry.code)
+    if (used && await useCode(inTx, used.code!, now) !== used.rule.id) throw validation('Invalid input', [CODE_REFUSALS.refused])
     const orderId = randomUUID()
     const group = orderGroup(orderId)
     // Who orders: core's contact of the address (SHADE decision 0053 point 6), added if new, in the order's language.
@@ -340,8 +378,21 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
       unitCents: charged.lines[position]!.unitCents,
       quantity: line.quantity,
       totalCents: charged.lines[position]!.totalCents,
+      discountCents: charged.lines[position]!.discountCents,
       vatRate: charged.lines[position]!.vatRate
     })))
+    if (discounted.applied.length) {
+      await tx.insert(commerceOrderDiscounts).values(discounted.applied.map((entry, position) => ({
+        orderId: created!.id,
+        position,
+        promotionId: entry.rule.id,
+        name: entry.rule.name,
+        kind: entry.rule.kind,
+        code: entry.code ? codeAsTyped(entry.code) : null,
+        goodsCents: entry.goodsCents,
+        shippingCents: entry.shippingCents
+      })))
+    }
     // The stock, held for the order until its reservation lapses (SHADE's holds, decision 0055 point 7.5): checked
     // again under the holds' own lock, against what is on hand.
     for (const line of tracked) {
@@ -384,7 +435,7 @@ export async function startOrderPayment(ctx: ServiceContext, order: OrderRow, no
       // Only while the order is still waiting: a payment reported meanwhile is not undone.
       const failed = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), 'failed', { event: row => orderEvent(tx, 'order.cancelled', row) })
       if (!failed) return
-      await releaseReservations(inTx, order.id, now)
+      await endUnpaid(inTx, order.id, now)
     })
     await orderChanged(ctx, order.id)
     throw error
@@ -457,12 +508,19 @@ export async function myOrders(ctx: ServiceContext, account: PluginAccount | und
  *   there is some; otherwise the order is marked oversold for someone to decide (never refunded silently). Then the confirmation email and the shop's notification. This includes an order the
  *   business cancelled while its payment was still open: the money is taken, so the order is paid again and the
  *   shop's email says it was paid after it was cancelled (ship it or refund it).
- * - `failed`, `canceled`, `expired`: a pending order fails or expires and its stock is released.
+ * - `failed`, `canceled`, `expired`: a pending order fails or expires, and its stock and its discount code's use are
+ *   given back. Paid after all, the order takes the code's use again (and keeps its discount without one).
  * - A refund the payment holds that the order does not (made in Mollie's dashboard: the payments plugin states
  *   `payments.payment.refunded` when its refunded amount grows) is recorded on the order, with its credit invoice and email. Only the
  *   difference counts, so a repeated webhook, or the refund later asked through SHADE, never counts twice.
  * The emails are jobs queued in the same transaction (`server/order-emails.ts`).
  */
+/** What an order that ends unpaid (failed, expired, cancelled, rejected) gives back, in `ctx`'s transaction: its holds and its code's use. */
+async function endUnpaid(ctx: ServiceContext, orderId: string, now: Date): Promise<void> {
+  await releaseReservations(ctx, orderId, now)
+  await releaseOrderCode(ctx, orderId)
+}
+
 export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now = new Date()): Promise<void> {
   const key = normalizeUuid(payment.reference)
   if (!key) return
@@ -475,6 +533,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
     if (!order) return
     if (payment.status === 'paid' && canMove(order.status, 'paid')) {
       paidAfterCancel = order.status === 'cancelled'
+      if (order.status !== 'pending') await retakeOrderCode(inTx, order.id, now)
       let oversold = false
       for (const held of await groupHolds(inTx, orderGroup(order.id))) {
         if (held.resource === UNPAID_ORDERS) {
@@ -505,7 +564,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
     } else if (['failed', 'canceled', 'expired'].includes(payment.status) && canMove(order.status, payment.status === 'expired' ? 'expired' : 'failed')) {
       await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order.id), payment.status === 'expired' ? 'expired' : 'failed', { event: row => orderEvent(tx, 'order.cancelled', row) })
       changed = true
-      await releaseReservations(inTx, order.id, now)
+      await endUnpaid(inTx, order.id, now)
       await recordAudit(tx, ctx, { action: 'commerce.payment', targetType: 'commerce-order', targetId: order.id, summary: `Payment of order ${order.number} ${payment.status}` })
     }
     // A refund the payment holds and the order does not: made outside SHADE (Mollie's dashboard).
@@ -565,7 +624,7 @@ export async function releaseExpiredReservations(ctx: ServiceContext, now: Date 
       const tx = inTx.db
       const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, id)).for('update')
       if (!order || !canMove(order.status, 'expired')) return false
-      await releaseReservations(inTx, id, now)
+      await endUnpaid(inTx, id, now)
       await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, id), 'expired', {
         audit: { action: 'commerce.orders.expire', targetType: 'commerce-order', targetId: id, summary: order.status === 'awaiting-approval' ? `Order ${order.number} expired waiting for approval; its stock was released` : `Order ${order.number} expired unpaid; its stock was released` },
         event: row => orderEvent(tx, 'order.cancelled', row)
@@ -674,7 +733,7 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.id, (await orderRow(tx, id)).id)).for('update')
     if (status === 'cancelled' && order!.status === 'paid') throw conflict('A paid order is cancelled by refunding it')
     assertTransition(order!.status, status)
-    if (status === 'cancelled') await releaseReservations(inTx, order!.id, now)
+    if (status === 'cancelled') await endUnpaid(inTx, order!.id, now)
     const row = await ORDER_LIFECYCLE.move(inTx, eq(commerceOrders.id, order!.id), status, {
       set: { ...(carrier ? { carrier, trackingNumber } : {}), updatedBy: teamMemberIdOf(ctx) },
       audit: { action: 'commerce.orders.manage', targetType: 'commerce-order', targetId: order!.id, summary: `Order ${order!.number} ${status}${carrier ? ` with ${carrier} ${trackingNumber}` : ''}${note ? `: ${note}` : ''}` },
@@ -806,7 +865,7 @@ export async function rejectOrder(ctx: ServiceContext, id: string, by: ApprovalB
       event: row => orderEvent(tx, 'order.cancelled', row)
     })
     if (!row) throw conflict('This order does not wait for approval')
-    await releaseReservations(inTx, order.id, now)
+    await endUnpaid(inTx, order.id, now)
     await queueOrderEmail(inTx, tx, { kind: 'rejected', orderId: order.id })
     return row
   })

@@ -16,9 +16,12 @@ import { pageLocale, shopSettings } from './settings.ts'
  * Each is a job queued with the order's change (`server/order-emails.ts`) and sent here by the worker.
  */
 
-/** Shipping, total and the VAT in it per rate (decision 0018), for the order emails. */
+/** The discounts (SH1), shipping, total and the VAT in it per rate (decision 0018), for the order emails. */
 function totalsText(order: Order, words: Messages, locale: string): string[] {
+  const discountCents = order.lines.reduce((sum, line) => sum + line.discountCents, 0)
+  const names = order.discounts.filter(discount => discount.goodsCents).map(discount => discount.name).join(', ')
   return [
+    ...(discountCents ? [words.t('notify.totals.discount', { names, amount: formatMoney(eur(-discountCents), locale) })] : []),
     words.t('notify.totals.shipping', { amount: order.shippingCents ? formatMoney(eur(order.shippingCents), locale) : words.t('cart.free') }),
     words.t('notify.totals.total', { amount: formatMoney(eur(order.totalCents), locale) }),
     ...order.vat.map(line => words.t('notify.totals.vat', { rate: formatVatRate(line.rate, locale), amount: formatMoney(eur(line.vatCents), locale) })),
