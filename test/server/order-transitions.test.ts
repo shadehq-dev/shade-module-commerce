@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assertTransition, canMove, ORDER_TRANSITIONS, sourcesOf } from '../../server/order-transitions.ts'
+import { assertTransition, canMove, ORDER_TRANSITIONS } from '../../server/order-transitions.ts'
 
 /* The one table of the moves an order's status may make (the service's functions all follow it). */
 describe('order transitions', () => {
@@ -20,11 +20,5 @@ describe('order transitions', () => {
     expect(() => assertTransition('paid', 'cancelled')).toThrow()
     expect(() => assertTransition('paid', 'paid')).toThrow()
     expect(() => assertTransition('pending', 'paid')).not.toThrow()
-  })
-
-  it('names the statuses an order may move to a status from', () => {
-    expect(sourcesOf('paid').sort()).toEqual(['cancelled', 'expired', 'failed', 'pending'])
-    expect(sourcesOf('failed')).toEqual(['pending'])
-    expect(sourcesOf('pending')).toEqual(['awaiting-approval'])
   })
 })

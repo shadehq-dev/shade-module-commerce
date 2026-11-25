@@ -34,6 +34,3 @@ export const canMove = (from: OrderStatus, to: OrderStatus): boolean => ORDER_LI
 export function assertTransition(from: OrderStatus, to: OrderStatus): void {
   if (!canMove(from, to)) throw conflict(`An order that is ${from} cannot become ${to}`)
 }
-
-/** The statuses an order may move to `to` from: for `where status in (…)`, so a write never overwrites a status that moved on. */
-export const sourcesOf = (to: OrderStatus): OrderStatus[] => ORDER_LIFECYCLE.sourcesOf(to)
