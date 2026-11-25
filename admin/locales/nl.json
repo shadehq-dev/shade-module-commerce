@@ -158,7 +158,7 @@
       "carts": "Winkelwagens",
       "cartsHelp": "Wat bezoekers in een winkelwagen deden en daar lieten staan. Een winkelwagen bevat geen persoonsgegevens en verdwijnt zodra de bestelling is geplaatst.",
       "orders": "Bestellingen",
-      "ordersHelp": "Bestellingen horen bij de administratie: de wet vraagt ze zeven jaar te bewaren.",
+      "ordersHelp": "Bestellingen horen bij de administratie. De Nederlandse wet vraagt ze zeven jaar te bewaren, en dat is de standaard voor Nederlandse omgevingen.",
       "unpaidOrders": "Nooit betaalde bestellingen",
       "unpaidOrdersHelp": "Mislukt, verlopen of geannuleerd voor de betaling. Bestellingen die nog op hun betaling wachten blijven bewaard."
     },

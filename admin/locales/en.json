@@ -158,7 +158,7 @@
       "carts": "Carts",
       "cartsHelp": "What visitors put in a cart and left there. A cart holds no personal details, and is removed once its order is placed.",
       "orders": "Orders",
-      "ordersHelp": "Orders are bookkeeping records: the law requires keeping them for seven years.",
+      "ordersHelp": "Orders are bookkeeping records. Dutch law asks to keep them for seven years, which is the default for Dutch setups.",
       "unpaidOrders": "Orders never paid",
       "unpaidOrdersHelp": "Failed, expired or cancelled before payment. Orders still waiting for their payment are kept."
     },
