@@ -8,8 +8,7 @@ import commerce from '../../plugin.ts'
 import { commerceCarts, commerceOrderLines, commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from '../../server/cart.ts'
 import { CartAnswer, CartCheckoutAnswer, ProductAnswer } from '../../shared/schema.ts'
-import { createEntry, grantCapability, publishEntry, purgeExpired, runQueuedJobs, tables, updateEmailSettings } from '@shadestack/plugin-sdk/testing'
-import type { ServiceContext } from '@shadestack/plugin-sdk/server'
+import { createEntry, grantCapability, publishEntry, purgeExpired, runQueuedJobs, tables, updateEmailSettings, memoryCounters } from '@shadestack/plugin-sdk/testing'
 import {
   testInstance,
   type EmailDriver,
@@ -17,21 +16,6 @@ import {
 } from '@shadestack/plugin-sdk/testing'
 import { orderStatus } from '../../server/service.ts'
 import { setStock } from '../../server/stock.ts'
-
-/** Counters in memory, as the payments plugin's tests give them. */
-function memoryCounters(): NonNullable<ServiceContext['counters']> {
-  const counts = new Map<string, number>()
-  return {
-    hit: async (key, window) => {
-      const count = (counts.get(key) ?? 0) + 1
-      counts.set(key, count)
-      return { count, allowed: count <= window.limit, resetAt: Date.now() + window.windowMs }
-    },
-    peek: async key => counts.get(key) ?? 0,
-    reset: async key => void counts.delete(key),
-    keys: async prefix => [...counts.keys()].filter(key => key.startsWith(prefix))
-  }
-}
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 

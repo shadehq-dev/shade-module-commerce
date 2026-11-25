@@ -8,29 +8,14 @@ import commerce from '../../plugin.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 import { invoiceFile } from '../../server/invoices.ts'
 import { ossSales } from '../../server/oss.ts'
-import { createEntry, findPersonalData, grantCapability, publishEntry, runQueuedJobs, tables, updateEmailSettings, setPluginSettings } from '@shadestack/plugin-sdk/testing'
-import { findOrAddContact, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { createEntry, findPersonalData, grantCapability, publishEntry, runQueuedJobs, tables, updateEmailSettings, setPluginSettings, memoryCounters } from '@shadestack/plugin-sdk/testing'
+import { findOrAddContact } from '@shadestack/plugin-sdk/server'
 import {
   testInstance,
   type EmailDriver,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
 import { checkout, listOrders, refundOrder } from '../../server/service.ts'
-
-/** Counters in memory, as the payments plugin's tests give them. */
-function memoryCounters(): NonNullable<ServiceContext['counters']> {
-  const counts = new Map<string, number>()
-  return {
-    hit: async (key, window) => {
-      const count = (counts.get(key) ?? 0) + 1
-      counts.set(key, count)
-      return { count, allowed: count <= window.limit, resetAt: Date.now() + window.windowMs }
-    },
-    peek: async key => counts.get(key) ?? 0,
-    reset: async key => void counts.delete(key),
-    keys: async prefix => [...counts.keys()].filter(key => key.startsWith(prefix))
-  }
-}
 
 const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }

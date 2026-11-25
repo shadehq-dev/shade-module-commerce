@@ -3,28 +3,13 @@ import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import payments from '@shadestack/plugin-payments'
 import { fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import { createEntry, findPersonalData, grantCapability, publishEntry, runQueuedJobs, tables, testInstance, updateEmailSettings, type EmailDriver, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import type { PluginAccount, ServiceContext } from '@shadestack/plugin-sdk/server'
+import { createEntry, findPersonalData, grantCapability, publishEntry, runQueuedJobs, tables, testInstance, updateEmailSettings, type EmailDriver, type TestInstance, memoryCounters } from '@shadestack/plugin-sdk/testing'
+import type { PluginAccount } from '@shadestack/plugin-sdk/server'
 import commerce from '../../plugin.ts'
 import { commerceOrderLines, commerceOrders, commerceOrganisationAddresses } from '../../server/commerce.sql.ts'
 import { changeCart } from '../../server/cart.ts'
 import { approveForOrganisation, checkoutForOrganisation, deleteOrganisationAddress, organisationAddresses, organisationOrders, organisationPanel, organisationShopSettings, rejectForOrganisation, saveOrganisationAddress, saveOrganisationShopSettings, saveOrganisationShopSettingsByTeam } from '../../server/organisations.ts'
 import { approveOrder, getOrder, releaseExpiredReservations } from '../../server/service.ts'
-
-/** Counters in memory, as the payments plugin's tests give them. */
-function memoryCounters(): NonNullable<ServiceContext['counters']> {
-  const counts = new Map<string, number>()
-  return {
-    hit: async (key, window) => {
-      const count = (counts.get(key) ?? 0) + 1
-      counts.set(key, count)
-      return { count, allowed: count <= window.limit, resetAt: Date.now() + window.windowMs }
-    },
-    peek: async key => counts.get(key) ?? 0,
-    reset: async key => void counts.delete(key),
-    keys: async prefix => [...counts.keys()].filter(key => key.startsWith(prefix))
-  }
-}
 
 /** An organisation's id, as core's table types it. */
 type OrganisationKey = typeof tables.organisations.$inferSelect['id']
