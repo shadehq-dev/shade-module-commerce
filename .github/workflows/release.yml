@@ -1,7 +1,7 @@
 name: Release
 
 # Publishes @shadestack/commerce-client, this plugin's client package for frontends (client/), to npm (SHADE decision
-# 0020; decision 0017 point 3): on a release tag `v<version>`, or by hand, where it is a dry run unless `publish` is
+# 0005; decision 0016 point 3): on a release tag `v<version>`, or by hand, where it is a dry run unless `publish` is
 # ticked. It is released with the plugin, at the plugin's version; the plugin itself reaches instances as a signed
 # package (README, Releasing it). The workspace's `pnpm release:client` builds and checks the package and refuses a
 # version npm has already, one that isn't the plugin's, one without a CHANGELOG.md section, a kit range npm can't give
@@ -34,7 +34,7 @@ jobs:
       # npm provenance: the signed statement of which workflow run built the package.
       id-token: write
     steps:
-      # This repository installs only inside the SHADE workspace (decision 0007). The workspace and its submodules
+      # This repository installs only inside the SHADE workspace (decision 0011). The workspace and its submodules
       # are private: SHADE_WORKSPACE_TOKEN is a token that may read the shadehq-dev repositories.
       - uses: actions/checkout@v7
         with:

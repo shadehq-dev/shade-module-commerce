@@ -43,7 +43,7 @@ const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amst
 describe('commerce', () => {
   let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
-  /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */
+  /** The channels of the messages between containers: realtime updates (decision 0014 point 11). */
   let published: string[]
   let mollie: FakeMollie
   let counters: ReturnType<typeof memoryCounters>
@@ -93,7 +93,7 @@ describe('commerce', () => {
     await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
+  // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
   const ctx = (role: 'admin' | 'editor' | 'ai' | null = 'admin') => test.ctx(role)
   /** Runs the queued jobs (the order emails), as the worker does. */
   const deliver = () => runQueuedJobs(ctx())
@@ -194,11 +194,11 @@ describe('commerce', () => {
     expect(await stock()).toMatchObject({ onHand: 1, reserved: 1 })
   })
 
-  it('tells other systems about its orders: placed, paid, cancelled, refunded (webhooks, decision 0010 point 20)', async () => {
+  it('tells other systems about its orders: placed, paid, cancelled, refunded (webhooks, decision 0013 point 16)', async () => {
     await test.db.delete(tables.webhookEndpoints)
     const vault = createVault('a-test-secret-that-is-long-enough-to-use')
     await test.db.insert(tables.webhookEndpoints).values({ url: 'https://books.example/in', events: ['commerce.order.created', 'commerce.order.paid', 'commerce.order.cancelled', 'commerce.order.refunded'], secretSealed: vault.seal('whsec_c2VjcmV0') })
-    // The shop emits its order events with each change (SHADE decision 0051); SHADE's webhooks send them to the addresses
+    // The shop emits its order events with each change (SHADE decision 0014); SHADE's webhooks send them to the addresses
     // that take them, while the shop's optional `webhooks` is on (tested in SHADE).
     await test.db.delete(tables.events)
     const events = async () => (await test.db.select().from(tables.events).orderBy(tables.events.at)).filter(row => row.source === 'commerce').map(row => ({ event: row.name, data: row.data as Record<string, unknown> }))
@@ -218,7 +218,7 @@ describe('commerce', () => {
     await test.db.delete(tables.pluginCapabilities)
   })
 
-  it('tells the pages that show an order\'s status when it changes, once it is saved (realtime updates, decision 0010 point 24)', async () => {
+  it('tells the pages that show an order\'s status when it changes, once it is saved (realtime updates, decision 0014 point 11)', async () => {
     // Only the realtime topics: queued work (the order emails) is announced on the queue's channel too.
     const realtime = () => published.filter(channel => channel.startsWith('realtime:'))
     const updates = () => realtime().filter(channel => channel.startsWith('realtime:commerce:order:'))
@@ -259,12 +259,12 @@ describe('commerce', () => {
     await expect(myOrders(ctx(null), undefined, {})).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
   })
 
-  it('keeps a signed-in customer\'s delivery details on their account: their own only, found, exported and erased with it (SHADE decision 0011 point 6)', async () => {
+  it('keeps a signed-in customer\'s delivery details on their account: their own only, found, exported and erased with it (SHADE decision 0009 point 16)', async () => {
     const [ann, bob] = await test.db.insert(tables.accounts).values([
       { email: 'ann@example.org', name: 'Ann' },
       { email: 'bob@example.org', name: 'Bob' }
     ]).returning()
-    // Confirmed: Better Auth's copy of each account keeps that (SHADE decision 0006).
+    // Confirmed: Better Auth's copy of each account keeps that (SHADE decision 0010).
     await test.db.insert(tables.accountLogins).values([ann!, bob!].map(({ id, email, name }) => ({ id, email, name, emailVerified: true })))
     const asAnn = { id: ann!.id, email: ann!.email, roles: [] }
     const asBob = { id: bob!.id, email: bob!.email, roles: [] }
@@ -306,11 +306,11 @@ describe('commerce', () => {
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     expect(sent[0]!.subject).toMatch(/^Je bestelling \d{4}-\d{6} bij Voorbeeld$/)
     expect(sent[0]!.text).toContain('2 × Mok')
-    // 2500 for the mugs plus 495 shipping, all at 21%: VAT 520 (decision 0018).
+    // 2500 for the mugs plus 495 shipping, all at 21%: VAT 520 (decision 0017).
     expect(sent[0]!.text).toMatch(/waarvan btw 21%: €\s5,20/)
   })
 
-  it('sends the order confirmation in the wording an admin edited on the Messages screen (SHADE decision 0010 point 32)', async () => {
+  it('sends the order confirmation in the wording an admin edited on the Messages screen (SHADE decision 0013 point 25)', async () => {
     await test.db.insert(tables.emailTemplates).values({ template: 'commerce.order-confirmation', language: 'nl', subject: 'Bedankt! Bestelling {orderNumber}', body: 'Hoi {name}, we pakken {orderNumber} in:\n\n{lines}' })
     try {
       const { orderId } = await order([{ sku: 'MOK', quantity: 1 }])
@@ -397,7 +397,7 @@ describe('commerce', () => {
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === cancelled.orderId)).toMatchObject({ status: 'paid' })
     await deliver()
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
-    // The site is Dutch, so the shop hears it in Dutch (decision 0018).
+    // The site is Dutch, so the shop hears it in Dutch (decision 0017).
     expect(sent[1]!.text).toContain('BETAALD NA ANNULERING')
   })
 
@@ -702,7 +702,7 @@ describe('commerce', () => {
     expect((await test.db.select({ id: commerceOrders.id }).from(commerceOrders)).map(row => row.id).sort()).toEqual([paid.orderId, waiting.orderId].sort())
   })
 
-  it('lists a contact\'s orders for its panel on the People screen, to who may read orders (SHADE decision 0053 point 6.5)', async () => {
+  it('lists a contact\'s orders for its panel on the People screen, to who may read orders (SHADE decision 0002 point 24.5)', async () => {
     const first = await order([{ sku: 'POS-S', quantity: 1 }])
     const second = await order([{ sku: 'POS-S', quantity: 1 }])
     await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'bob@example.org', name: 'Bob', shippingAddress: address, locale: 'nl' }, { idempotencyKey: 'bob-panel' })
@@ -757,7 +757,7 @@ describe('commerce', () => {
       await expect(order([{ sku: 'POS-S', quantity: 1 }])).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'terms' }] })
       const placed = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'nl', terms: 'Ik ga akkoord met de algemene voorwaarden.' }, { idempotencyKey: 'terms-required' })
       expect(placed.orderNumber).toBeTruthy()
-      // Kept as proof by SHADE's terms acceptance (decision 0055 point 7.11): the text, for the order, goods.
+      // Kept as proof by SHADE's terms acceptance (decision 0002 point 21.11): the text, for the order, goods.
       const [accepted] = await test.db.select().from(tables.termsAcceptances).where(eq(tables.termsAcceptances.subjectId, placed.orderId))
       expect(accepted).toMatchObject({ owner: 'commerce', terms: 'checkout', text: 'Ik ga akkoord met de algemene voorwaarden.', subjectType: 'order', withdrawal: 'goods' })
     } finally {
@@ -765,7 +765,7 @@ describe('commerce', () => {
     }
     const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, postalCode: '10001', country: 'US' as const }, locale: 'nl' }, { idempotencyKey: 'abroad' })
     await expect(abroad).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
-    // The postcode must be one of the country's (SHADE's locations, decision 0055 point 7.3).
+    // The postcode must be one of the country's (SHADE's locations, decision 0002 point 21.3).
     const german = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, postalCode: '10115' }, locale: 'nl' }, { idempotencyKey: 'postcode' })
     await expect(german).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.postalCode' }] })
   })
@@ -883,7 +883,7 @@ describe('commerce', () => {
     }
   })
 
-  it('adds the weight surcharge of the parcel to the shipping (decision 0018)', async () => {
+  it('adds the weight surcharge of the parcel to the shipping (decision 0017)', async () => {
     const heavy = await createEntry(ctx(), 'commerce-products', { data: { title: 'Bank', slug: 'bank', variants: [{ sku: 'BANK', label: '', priceCents: 2000, trackStock: false, weightGrams: 3000 }] } })
     await publishEntry(ctx(), 'commerce-products', heavy.id, {})
     await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingWeights: [{ fromGrams: 5000, cents: 700 }] })
@@ -899,7 +899,7 @@ describe('commerce', () => {
     }
   })
 
-  it('charges the VAT of the delivery country with One-Stop-Shop, and none to a business abroad (decision 0018)', async () => {
+  it('charges the VAT of the delivery country with One-Stop-Shop, and none to a business abroad (decision 0017)', async () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] }
     await setPluginSettings(test.db, 'commerce', { ...settings, oss: true, businessCustomers: true })
     try {

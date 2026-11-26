@@ -13,7 +13,7 @@ const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const germany = { line1: 'Hauptstraße 1', postalCode: '10115', city: 'Berlin', country: 'DE' as const }
 
 /**
- * The business's VAT rates (SHADE's tax, decision 0055 point 7.6; the shop's own until EB4) and the VIES check, as the
+ * The business's VAT rates (SHADE's tax, decision 0002 point 21.6; the shop's own until EB4) and the VIES check, as the
  * cart and checkout charge them. The site's time zone is Europe/Amsterdam. The rates' screen, its permissions and its
  * audit are SHADE's tests (`shade/test/business/tax/server/tax.test.ts`).
  */

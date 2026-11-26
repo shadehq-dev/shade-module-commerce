@@ -4,7 +4,7 @@ import { chargedRate, chargeOrder, EU_VAT_RATES, isReverseCharge, isVatNumberOf,
 
 const rates = EU_VAT_RATES
 
-describe('EU VAT (decision 0018)', () => {
+describe('EU VAT (decision 0017)', () => {
   it('knows all 27 EU countries, a rate for each kind and a VAT number format', () => {
     expect(EU_COUNTRIES).toHaveLength(27)
     expect(Object.keys(EU_VAT_RATES).sort()).toEqual([...EU_COUNTRIES].sort())

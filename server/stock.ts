@@ -7,8 +7,8 @@ import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVar
 import { toVatCategory, type VatCategory } from './eu-vat.ts'
 
 /*
- * Stock (decision 0010): what can be bought and how much of it is left, and the business's counts. Stock is kept per
- * SKU; what orders being paid have reserved is held in SHADE's holds (decision 0055 point 7.5): one hold per tracked
+ * Stock (decision 0013): what can be bought and how much of it is left, and the business's counts. Stock is kept per
+ * SKU; what orders being paid have reserved is held in SHADE's holds (decision 0002 point 21.5): one hold per tracked
  * SKU of an order (`skuResource`), in the order's group (`orderGroup`), until the order's reservation lapses.
  */
 
@@ -34,7 +34,7 @@ export interface Variant {
   priceCents: number
   trackStock: boolean
   vatCategory: VatCategory
-  /** With packaging; 0 when not filled in (decision 0018). */
+  /** With packaging; 0 when not filled in (decision 0017). */
   weightGrams: number
 }
 

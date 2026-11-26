@@ -17,7 +17,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   } } })).json() as { id: string }
   expect((await page.request.post(`/api/collections/commerce-products/${product.id}/publish`, { data: {} })).ok()).toBe(true)
 
-  // Prices include VAT; a product has a VAT category, standard, reduced or zero (decision 0018, K3); the editor offers the three.
+  // Prices include VAT; a product has a VAT category, standard, reduced or zero (decision 0017, K3); the editor offers the three.
   const reduced = await page.request.post('/api/collections/commerce-products', { data: { data: { title: `Boek ${sku}`, slug: `boek-${sku.toLowerCase()}`, vatCategory: 'reduced', variants: [{ sku: `B-${sku}`, priceCents: 1999 }] } } })
   expect(reduced.ok()).toBe(true)
   expect((await page.request.post('/api/collections/commerce-products', { data: { data: { title: 'Fout', slug: `fout-${sku.toLowerCase()}`, vatCategory: '9', variants: [{ sku: `F-${sku}`, priceCents: 1 }] } } })).status()).toBe(422)
@@ -45,7 +45,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   await expect(page.getByText('Settings saved').first()).toBeVisible()
   const catalog = await (await page.request.get('/api/plugins/catalog')).json() as { name: string, settings?: { values: Record<string, unknown> } }[]
   expect(catalog.find(plugin => plugin.name === 'commerce')?.settings?.values.shippingCents).toBe(495)
-  // Shipping by weight (decision 0018): bands of a surcharge from a parcel weight.
+  // Shipping by weight (decision 0017): bands of a surcharge from a parcel weight.
   await expect(page.getByText('Shipping by weight', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add a weight band' })).toBeVisible()
 
@@ -75,7 +75,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
 })
 
 test('switching the shop off can send its product pages elsewhere', async ({ page }) => {
-  // Product pages and redirects are the website plugin's (decision 0013).
+  // Product pages and redirects are the website plugin's (decision 0012).
   expect((await page.request.put('/api/plugins/catalog/website/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await setUpEmail(page.request)
   await setUpPayments(page)
@@ -98,7 +98,7 @@ test('switching the shop off can send its product pages elsewhere', async ({ pag
   await expect(redirect).toHaveValue('/')
   await dialog.getByRole('button', { name: 'Switch off' }).click()
   await expect(page.getByTestId('plugin-commerce').getByText('Off, data kept', { exact: true })).toBeVisible()
-  // The website plugin hears the switch on SHADE's worker, just after it (SHADE decision 0051).
+  // The website plugin hears the switch on SHADE's worker, just after it (SHADE decision 0014).
   const redirects = async () => (await (await page.request.get('/api/plugins/website/redirects?perPage=100')).json() as { items: { from: string, to: string, status: number, source: string }[] }).items
   await expect.poll(async () => (await redirects()).find(item => item.from.endsWith(`/${slug}`))).toMatchObject({ to: '/', status: 302, source: 'plugin' })
 

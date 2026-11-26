@@ -22,7 +22,7 @@ const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 describe('commerce', () => {
   let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
-  /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */
+  /** The channels of the messages between containers: realtime updates (decision 0014 point 11). */
   let published: string[]
   let mollie: FakeMollie
   let counters: ReturnType<typeof memoryCounters>
@@ -66,7 +66,7 @@ describe('commerce', () => {
     await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
+  // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
   const ctx = (role: 'admin' | 'editor' | 'ai' | null = 'admin') => test.ctx(role)
 
   describe('the cart on the server (the shop\'s starter components)', () => {

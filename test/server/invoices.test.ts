@@ -23,7 +23,7 @@ const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amst
 describe('commerce', () => {
   let test: TestInstance
   let sent: Parameters<EmailDriver['send']>[0][]
-  /** The channels of the messages between containers: realtime updates (decision 0010 point 24). */
+  /** The channels of the messages between containers: realtime updates (decision 0014 point 11). */
   let published: string[]
   let mollie: FakeMollie
   let counters: ReturnType<typeof memoryCounters>
@@ -66,7 +66,7 @@ describe('commerce', () => {
     await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0008).
+  // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
   const ctx = (role: 'admin' | 'editor' | 'ai' | null = 'admin') => test.ctx(role)
 
   const order = (lines: { sku: string, quantity: number }[], key = `key-${Math.random()}`) =>
@@ -81,7 +81,7 @@ describe('commerce', () => {
 
   it('makes an invoice when an order is paid, numbered without gaps, attached to the customer\'s email, and a credit invoice for a refund', async () => {
     await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' })
-    // The seller is the business's main location (SHADE's locations, decision 0055 point 7.3).
+    // The seller is the business's main location (SHADE's locations, decision 0002 point 21.3).
     await test.db.delete(tables.locations)
     await test.db.insert(tables.locations).values({ name: 'Voorbeeld B.V.', line1: 'Kade 9', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL', main: true })
     const pdfText = (content: string) => new TextDecoder('latin1').decode(Uint8Array.from(atob(content), char => char.charCodeAt(0)))
@@ -115,7 +115,7 @@ describe('commerce', () => {
     expect(file).toMatchObject({ number: first, kind: 'invoice' })
     await expect(invoiceFile(ctx(null), orderId, listed.invoices[0]!.id)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     await expect(invoiceFile(ctx(), second.orderId, listed.invoices[0]!.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    // One of SHADE's fiscal records (decision 0055 point 7.9): the PDF as issued, kept until the end of seven whole years.
+    // One of SHADE's fiscal records (decision 0002 point 21.9): the PDF as issued, kept until the end of seven whole years.
     const [record] = await test.db.select().from(tables.fiscalRecords).where(eq(tables.fiscalRecords.number, first!))
     expect(record).toMatchObject({ owner: 'commerce', series: 'invoices', kind: 'invoice', contentType: 'application/pdf' })
     expect(record!.keptUntil.getUTCFullYear()).toBe(Number(first!.slice(0, 4)) + 7)
@@ -161,7 +161,7 @@ describe('commerce', () => {
     await test.db.update(commerceOrders).set({ status: 'paid', paidAt: new Date() }).where(eq(commerceOrders.id, placed!.id))
   })
 
-  it('gives the business’s One-Stop-Shop report its invoices and credit invoices at another EU country’s VAT, not reverse-charged sales (SHADE decision 0055 point 7.6)', async () => {
+  it('gives the business’s One-Stop-Shop report its invoices and credit invoices at another EU country’s VAT, not reverse-charged sales (SHADE decision 0002 point 21.6)', async () => {
     await setPluginSettings(test.db, 'commerce', { shippingCents: 0, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], oss: true, businessCustomers: true })
     try {
       const germany = { line1: 'Hauptstraße 1', postalCode: '10115', city: 'Berlin', country: 'DE' as const }

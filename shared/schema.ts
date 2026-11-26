@@ -7,7 +7,7 @@ export const Currency = z.enum(['EUR'])
 
 export const OrderStatus = z.enum([
   /**
-   * Ordered for an organisation above its approval amount (SHADE decision 0054, M4d): waits for one of its approvers,
+   * Ordered for an organisation above its approval amount (SHADE decision 0009, M4d): waits for one of its approvers,
    * stock held, no payment yet. Approved it becomes `pending`; rejected `cancelled`; unanswered in time `expired`.
    */
   'awaiting-approval',
@@ -43,7 +43,7 @@ export const Address = z.object({
   city: z.string().trim().min(1).max(100),
   /** One of the countries the shop ships to. */
   country: ShipTo
-// The postcode is one of the country's (SHADE's locations, decision 0055 point 7.3).
+// The postcode is one of the country's (SHADE's locations, decision 0002 point 21.3).
 }).superRefine(checkPostcode)
 export type Address = z.infer<typeof Address>
 
@@ -57,7 +57,7 @@ export const CheckoutInput = z.object({
   locale: z.string().regex(/^[a-z]{2}$/).optional(),
   /** The terms checkbox's text, when the customer ticked it (kept with the order). */
   terms: ConsentText.optional(),
-  /** Ordering for a business (decision 0018): its name and VAT number. Reverse charge when the shop allows it. */
+  /** Ordering for a business (decision 0017): its name and VAT number. Reverse charge when the shop allows it. */
   business: z.object({
     company: z.string().trim().min(1).max(200),
     vatNumber: z.string().trim().min(4).max(20),
@@ -101,10 +101,10 @@ export const Order = z.object({
   subtotalCents: z.number().int(),
   shippingCents: z.number().int(),
   totalCents: z.number().int(),
-  /** VAT included in the total, and per rate (decision 0018). Orders from before VAT was recorded have none. */
+  /** VAT included in the total, and per rate (decision 0017). Orders from before VAT was recorded have none. */
   vatCents: z.number().int(),
   vat: z.array(z.object({ rate: z.number(), grossCents: z.number().int(), vatCents: z.number().int() })),
-  /** The country whose VAT applies (the delivery country with One-Stop-Shop, or outside the EU an export at 0%; else NL), decision 0018. */
+  /** The country whose VAT applies (the delivery country with One-Stop-Shop, or outside the EU an export at 0%; else NL), decision 0017. */
   vatCountry: z.string(),
   /** No VAT charged: an EU business outside the Netherlands with a VAT number (reverse charge). */
   reverseCharge: z.boolean(),
@@ -112,7 +112,7 @@ export const Order = z.object({
   vatNumberCheck: z.enum(VAT_NUMBER_CHECKS).nullable(),
   /** The business ordered for, when one was given. */
   company: z.string().nullable(),
-  /** The organisation a buyer ordered for (SHADE decision 0054), as it was named then; null for a person's own order. */
+  /** The organisation a buyer ordered for (SHADE decision 0009), as it was named then; null for a person's own order. */
   organisationName: z.string().nullable(),
   /** That organisation, while it exists. */
   organisationId: Id.nullable(),
@@ -211,7 +211,7 @@ export const CartViewQuery = z.object({
 })
 
 /**
- * The cart's form at checkout, as a page sends it (`callRoute` with a form, SHADE decision 0014): flat fields, the
+ * The cart's form at checkout, as a page sends it (`callRoute` with a form, SHADE decision 0015): flat fields, the
  * name as `fullName` (a form's control can't be called `name`), a ticked `consent` box as the terms, the honeypot.
  */
 export const CartCheckoutInput = z.object({
@@ -324,7 +324,7 @@ export const MyProfileAnswer = z.object({
 export type MyProfileAnswer = z.infer<typeof MyProfileAnswer>
 
 /*
- * Ordering for an organisation (SHADE decision 0054): its buyers order for it and keep its delivery addresses, its
+ * Ordering for an organisation (SHADE decision 0009): its buyers order for it and keep its delivery addresses, its
  * viewers read its orders. Roles per organisation, given there by its owners and managers.
  */
 

@@ -10,7 +10,7 @@ export const SETTINGS_FIELDS = [
   { kind: 'money', name: 'shippingCents', section: 'commerce.settings.sections.shipping', label: 'commerce.settings.shippingCents', help: 'commerce.settings.shippingCentsHelp', min: 0, max: 100_000, defaultValue: 0 },
   {
     // The countries the shop ships to (K3), each with a shipping amount of its own or the one above. VAT knows all EU
-    // countries whichever are here; a country outside the EU is an export at 0% (decision 0018).
+    // countries whichever are here; a country outside the EU is an export at 0% (decision 0017).
     kind: 'repeater',
     name: 'shippingCountries',
     section: 'commerce.settings.sections.shipping',
@@ -27,7 +27,7 @@ export const SETTINGS_FIELDS = [
     defaultValue: DEFAULT_SHIPPING_COUNTRIES.map(country => ({ country }))
   },
   {
-    // Decision 0018: a surcharge on top of the shipping above, from a parcel weight.
+    // Decision 0017: a surcharge on top of the shipping above, from a parcel weight.
     kind: 'repeater',
     name: 'shippingWeights',
     section: 'commerce.settings.sections.shipping',
@@ -43,7 +43,7 @@ export const SETTINGS_FIELDS = [
   },
   { kind: 'money', name: 'freeShippingFromCents', section: 'commerce.settings.sections.shipping', label: 'commerce.settings.freeShippingFromCents', help: 'commerce.settings.freeShippingFromCentsHelp', min: 0, max: 10_000_000, defaultValue: 0 },
   { kind: 'number', name: 'reservationMinutes', section: 'commerce.settings.sections.orders', label: 'commerce.settings.reservationMinutes', help: 'commerce.settings.reservationMinutesHelp', min: 5, max: 1440, defaultValue: 10 },
-  // How long an order for an organisation waits for its approver, its stock held, before it lapses (SHADE decision 0054, M4d).
+  // How long an order for an organisation waits for its approver, its stock held, before it lapses (SHADE decision 0009, M4d).
   { kind: 'number', name: 'approvalHours', section: 'commerce.settings.sections.orders', label: 'commerce.settings.approvalHours', help: 'commerce.settings.approvalHoursHelp', min: 1, max: 720, defaultValue: 72 },
   { kind: 'text', name: 'confirmationPath', section: 'commerce.settings.sections.orders', label: 'commerce.settings.confirmationPath', help: 'commerce.settings.confirmationPathHelp', maxLength: 200 },
   { kind: 'emails', name: 'notify', section: 'commerce.settings.sections.orders', label: 'commerce.settings.notify', help: 'commerce.settings.notifyHelp', max: 20 },
@@ -69,7 +69,7 @@ export const SETTINGS_FIELDS = [
     defaultValue: []
   },
   // Who sells, on the invoices (a Dutch invoice names the seller's address, KvK and VAT numbers): the name and address
-  // are the business's main location in Settings, Locations (SHADE decision 0055 point 7.3); the numbers are these.
+  // are the business's main location in Settings, Locations (SHADE decision 0002 point 21.3); the numbers are these.
   { kind: 'text', name: 'kvkNumber', section: 'commerce.settings.sections.invoices', label: 'commerce.settings.kvkNumber', help: 'commerce.settings.kvkNumberHelp', maxLength: 20 },
   { kind: 'text', name: 'sellerVatNumber', section: 'commerce.settings.sections.invoices', label: 'commerce.settings.sellerVatNumber', help: 'commerce.settings.sellerVatNumberHelp', maxLength: 20 }
 ] as const satisfies readonly FieldDescriptor[]

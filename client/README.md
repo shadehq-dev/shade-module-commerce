@@ -187,7 +187,7 @@ shared with the islands' runtime) and this package (`test/cart.test.ts`, `test/o
 
 **No consent needed.** The ids are strictly necessary for what the visitor asked for: they exist only once they add
 something to a cart or place an order, hold no personal data and are not sent anywhere but the shop. SHADE's consent categories are for
-what plugins load from elsewhere (an embedded map, a tracking pixel; decision 0018 point 6), and the commerce plugin
+what plugins load from elsewhere (an embedded map, a tracking pixel; decision 0017 point 6), and the commerce plugin
 declares none: the ids are kept whatever the visitor chose in the banner, *Only necessary* included, as the starter
 components keep them.
 

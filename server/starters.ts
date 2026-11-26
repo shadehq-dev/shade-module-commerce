@@ -3,7 +3,7 @@ import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, li
 import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations } from '@shadestack/plugin-website/sdk'
 
 /*
- * The shop's starter components for the website editor (SHADE decisions 0009 and 0013; Dimitri, 29 October 2026): the
+ * The shop's starter components for the website editor (SHADE decisions 0012 and 0012; Dimitri, 29 October 2026): the
  * old shop blocks rebuilt from elements. The website plugin lists them on its Components screen; an admin adds one to
  * the library, where it is an ordinary component. They are data, checked by the website plugin as any component when
  * added; their texts are keys of the plugin's `locales/` files (`t('starters.cart.label')`) and they style themselves with the theme's variables.
@@ -437,7 +437,7 @@ const orderStatus = {
           result: 'status',
           status: 'loading',
           // Payment providers often confirm a few seconds after the customer is back: ask again as soon as the shop says
-          // the order changed (realtime updates, decision 0010 point 24), and every 30 seconds in case the page missed it.
+          // the order changed (realtime updates, decision 0014 point 11), and every 30 seconds in case the page missed it.
           repeat: { every: 30, while: binary('==', path('state', 'status', 'status'), lit('pending')), realtime: true }
         }))])]
       }]

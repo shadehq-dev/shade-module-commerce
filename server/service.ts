@@ -65,7 +65,7 @@ import { chargeOrder, HOME_COUNTRY, isReverseCharge, isVatNumberOf, normalizeVat
 import { isEuCountry } from '../shared/countries.ts'
 
 /*
- * The shop (decision 0010): checkout with stock reservations, payment through the payments service,
+ * The shop (decision 0013): checkout with stock reservations, payment through the payments service,
  * orders and stock for the business. Prices and stock come from the server, never from the browser.
  */
 
@@ -99,14 +99,14 @@ type OrderEvent = 'order.created' | 'order.paid' | 'order.cancelled' | 'order.re
 
 /**
  * Tells the pages that show this order's status (the Order status starter) that it changed, so they ask again at once
- * (decision 0010 point 24).
+ * (decision 0014 point 11).
  */
 async function orderChanged(ctx: ServiceContext, id: string): Promise<void> {
   await sendRealtimeUpdate(ctx, `order:${id}`)
 }
 
 /**
- * Emits an order event (SHADE decisions 0010 point 20, 0051), in the transaction `tx` of the change it is about
+ * Emits an order event (SHADE decisions 0013 point 16, 0014), in the transaction `tx` of the change it is about
  * (`inTransaction`), so it exists exactly when that change commits; the addresses that take it get it as a webhook: who ordered, where it goes, what is in it and the money, for a bookkeeping or
  * warehouse system. Nothing while the shop's optional `webhooks` capability is skipped (SHADE sends none then).
  */
@@ -144,7 +144,7 @@ async function orderEvent(tx: DbOrTx, event: OrderEvent, row: OrderRow, extra: R
 }
 
 /** One order as the admin shows it, with its lines, invoices and payment. */
-/** The address each order was placed with: its contact's (SHADE decision 0053 point 6), by order id. */
+/** The address each order was placed with: its contact's (SHADE decision 0002 point 24), by order id. */
 async function emailsOf(db: DbOrTx, ids: readonly string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map()
   const rows = await db.select({ id: commerceOrders.id, email: contactEmail(commerceOrders.contactId) }).from(commerceOrders).where(inArray(commerceOrders.id, [...ids]))
@@ -251,7 +251,7 @@ async function discountsFor(ctx: ServiceContext, lines: readonly { variant: Vari
  *   the next order number is taken.
  * - Then the payments plugin starts Mollie's checkout. If that fails, the order is marked failed and the
  *   stock released.
- * - `organisation`: the organisation a buyer orders for (SHADE decision 0054), checked by the caller; never from a
+ * - `organisation`: the organisation a buyer orders for (SHADE decision 0009), checked by the caller; never from a
  *   public request's body. Above its `approvalAboveCents` (with VAT) the order waits for one of its approvers
  *   (`awaiting-approval`, M4d): its stock held for the shop's *approval hours*, no payment yet, its approvers told.
  */
@@ -335,7 +335,7 @@ async function retryOf(ctx: ServiceContext, idempotencyKey: string): Promise<Che
 async function termsOf(ctx: ServiceContext, settings: Settings, parsed: CheckoutCart): Promise<{ offered: Terms, terms: Terms | CheckoutCart['terms'] }> {
   // The shop asks for the terms to be accepted (decision 11): the cart sends the text the customer ticked, which must
   // be the shop's own in one of its languages (security review S9), and that text is what is kept.
-  // One of the shop's own texts (SHADE's `acceptedText`, decision 0055 point 7.11): only that is accepted, and kept as proof.
+  // One of the shop's own texts (SHADE's `acceptedText`, decision 0002 point 21.11): only that is accepted, and kept as proof.
   const offered = acceptedText(await termsTextsOf(ctx, settings), parsed.terms)
   const terms = settings.requireTerms ? offered : parsed.terms
   if (settings.requireTerms && !terms) throw validation('Invalid input', [{ path: 'terms', message: 'Accept the terms to order' }])
@@ -355,7 +355,7 @@ async function orderedLines(ctx: ServiceContext, parsed: CheckoutCart): Promise<
 }
 
 /**
- * Whether the shop delivers to the country, and the VAT of the delivery. Decision 0018: the VAT of the delivery country
+ * Whether the shop delivers to the country, and the VAT of the delivery. Decision 0017: the VAT of the delivery country
  * with One-Stop-Shop, none for a business abroad (reverse charge), 0% outside the EU (export). A VAT number that does
  * not fit an EU country is refused rather than charged silently with VAT; outside the EU the number is kept as given,
  * unchecked.
@@ -367,8 +367,8 @@ async function deliveryTaxOf(ctx: ServiceContext, settings: Settings, parsed: Ch
     throw validation('Invalid input', [{ path: 'business.vatNumber', message: 'This is not a VAT number of the delivery country' }])
   }
   const reverseCharge = isReverseCharge(settings, country, vatNumber)
-  // A number of the right format is checked in VIES when the business switched that on (SHADE's tax, decision 0055
-  // point 7.6), before the order's transaction: an outside call never holds the stock's locks. VIES saying no refuses
+  // A number of the right format is checked in VIES when the business switched that on (SHADE's tax, decision 0002
+  // point 21.6), before the order's transaction: an outside call never holds the stock's locks. VIES saying no refuses
   // it; VIES not answering leaves it to the format, and the order keeps which check decided.
   const vatNumberCheck = reverseCharge ? await checkVatNumber(ctx, country, vatNumber!) : null
   if (vatNumberCheck && !vatNumberCheck.valid) {
@@ -406,11 +406,11 @@ async function placeOrder(ctx: ServiceContext, inTx: ServiceContext, placement: 
   if (used && await useCode(inTx, used.code!, now) !== used.rule.id) throw validation('Invalid input', [CODE_REFUSALS.refused])
   const orderId = randomUUID()
   const group = orderGroup(orderId)
-  // Who orders: core's contact of the address (SHADE decision 0053 point 6), added if new, in the order's language.
+  // Who orders: core's contact of the address (SHADE decision 0002 point 24), added if new, in the order's language.
   const contactId = await findOrAddContact(inTx, { email: parsed.email, language: parsed.locale ?? null })
   await holdUnpaid(inTx, { contactId, ipHash: placement.ipHash, group, expiresAt }, now)
   const { tracked, onHand } = await checkStock(inTx, placement.lines, now)
-  // The order's number from SHADE's numbering (decision 0055 point 7.7): this year's series, taken in this transaction.
+  // The order's number from SHADE's numbering (decision 0002 point 21.7): this year's series, taken in this transaction.
   const { number } = await nextNumber(inTx, 'orders', { at: now, digits: 6 })
   const created = await insertOrder(tx, placement, { id: orderId, number, contactId }, now)
   // The proof of the accepted terms (SHADE's terms acceptance): the text, its version, the contact and when; goods,
@@ -418,7 +418,7 @@ async function placeOrder(ctx: ServiceContext, inTx: ServiceContext, placement: 
   if (placement.offered) await acceptTerms(inTx, { terms: 'checkout', text: placement.offered, contactId, subject: { type: 'order', id: created.id }, withdrawal: 'goods', at: now })
   await insertOrderLines(tx, created.id, placement)
   await insertOrderDiscounts(tx, created.id, discounted)
-  // The stock, held for the order until its reservation lapses (SHADE's holds, decision 0055 point 7.5): checked
+  // The stock, held for the order until its reservation lapses (SHADE's holds, decision 0002 point 21.5): checked
   // again under the holds' own lock, against what is on hand.
   for (const line of tracked) {
     await hold(inTx, { resource: skuResource(line.variant.sku), quantity: line.quantity, capacity: onHand.get(line.variant.sku)!, expiresAt, group }, now)
@@ -591,8 +591,8 @@ export async function orderStatus(ctx: ServiceContext, id: string): Promise<{ nu
 const MY_ORDERS = 50
 
 /**
- * The orders placed with the signed-in account's address or by a contact linked to their account (SHADE decision 0053
- * point 6), newest first (the newest 50): an account's address is verified, so they are the account's, whether ordered
+ * The orders placed with the signed-in account's address or by a contact linked to their account (SHADE decision 0002
+ * point 24), newest first (the newest 50): an account's address is verified, so they are the account's, whether ordered
  * signed in or as a guest. Each with its number, when it was placed, its status
  * and its total in the page's language. Without an account it throws UNAUTHORIZED instead of matching every order.
  */
@@ -776,7 +776,7 @@ export async function ordersToShip(ctx: ServiceContext, limit = 5): Promise<{ co
 const CONTACT_ORDERS = 20
 
 /**
- * A contact's orders for its panel on the People screen (SHADE decision 0053 point 6.5), newest first (the newest 20):
+ * A contact's orders for its panel on the People screen (SHADE decision 0002 point 24.5), newest first (the newest 20):
  * number, status, total and when it was placed, with how many there are. Permission `commerce.orders.read`; an id
  * that is no contact's has none.
  */
@@ -912,7 +912,7 @@ export async function orderForEmail(ctx: ServiceContext, id: string): Promise<{ 
   return row ? { order: await toOrder(ctx, row), locale: row.locale } : null
 }
 
-// ─── approvals (SHADE decision 0054, M4d) ───────────────────────────────────────────────────────
+// ─── approvals (SHADE decision 0009, M4d) ───────────────────────────────────────────────────────
 
 /**
  * Who decides on an order that waits for approval: an approver of its organisation, whose role there the caller checked

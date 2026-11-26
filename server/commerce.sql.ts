@@ -14,16 +14,16 @@ export const orderStatusEnum = pgEnum('commerce_order_status', ['awaiting-approv
 
 export const commerceOrders = pgTable('commerce_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
-  /** Human-facing number, `<year>-<sequence>` (`2026-000123`), from SHADE's numbering inside the checkout transaction (decision 0055 point 7.7). */
+  /** Human-facing number, `<year>-<sequence>` (`2026-000123`), from SHADE's numbering inside the checkout transaction (decision 0002 point 21.7). */
   number: text('number').notNull().unique(),
   status: orderStatusEnum('status').notNull().default('pending'),
   /**
-   * Who ordered: core's contact of the address given at checkout (SHADE decision 0053 point 6), never a bare address.
+   * Who ordered: core's contact of the address given at checkout (SHADE decision 0002 point 24), never a bare address.
    * Kept with the order while the law keeps it (on delete restrict).
    */
   contactId: contactReference('contact_id').notNull(),
   /**
-   * The organisation it was ordered for (SHADE decision 0054), by one of its buyers; null for a person's own order. Kept
+   * The organisation it was ordered for (SHADE decision 0009), by one of its buyers; null for a person's own order. Kept
    * while the law keeps the order: when the organisation is deleted the column becomes null and `organisationName`
    * still says whose it was.
    */
@@ -41,15 +41,15 @@ export const commerceOrders = pgTable('commerce_orders', {
   subtotalCents: integer('subtotal_cents').notNull(),
   shippingCents: integer('shipping_cents').notNull().default(0),
   totalCents: integer('total_cents').notNull(),
-  /** VAT included in the total (decision 0018), and per rate; worked out at checkout and kept as charged. */
+  /** VAT included in the total (decision 0017), and per rate; worked out at checkout and kept as charged. */
   vatCents: integer('vat_cents').notNull().default(0),
   vat: jsonb('vat').$type<VatLine[]>().notNull().default([]),
-  /** Whose VAT applies (decision 0018): NL, or the delivery country with One-Stop-Shop. */
+  /** Whose VAT applies (decision 0017): NL, or the delivery country with One-Stop-Shop. */
   vatCountry: text('vat_country').notNull().default('NL'),
   /** An EU business outside the Netherlands with a VAT number: no VAT charged (reverse charge). */
   reverseCharge: boolean('reverse_charge').notNull().default(false),
   /**
-   * What decided the reverse-charged VAT number (SHADE's tax, decision 0055 point 7.6): `vies`, `format` (VIES is off) or
+   * What decided the reverse-charged VAT number (SHADE's tax, decision 0002 point 21.6): `vies`, `format` (VIES is off) or
    * `format-vies-unanswered` (VIES did not answer); null without reverse charge.
    */
   vatNumberCheck: text('vat_number_check').$type<VatNumberCheckedBy>(),
@@ -59,7 +59,7 @@ export const commerceOrders = pgTable('commerce_orders', {
   /** The terms the customer accepted at checkout (the checkbox's text and when), if the cart asked (known issue 2.8). */
   terms: jsonb('terms').$type<GivenConsent>(),
   refundedCents: integer('refunded_cents').notNull().default(0),
-  /** The payment in the payments service (decision 0010); null until the checkout reached the provider. */
+  /** The payment in the payments service (decision 0013); null until the checkout reached the provider. */
   paymentId: uuid('payment_id').unique(),
   /** Paid after the reservation had lapsed and stock ran out: someone must decide (never refunded silently). */
   oversold: boolean('oversold').notNull().default(false),
@@ -143,7 +143,7 @@ export const invoiceKindEnum = pgEnum('commerce_invoice_kind', ['invoice', 'cred
 /**
  * The shop's invoices (Dimitri, 31 October 2026): one when an order is paid, and a credit invoice for each refund, in
  * one unbroken series per year (SHADE's numbering, series `invoices`), so orders never paid leave no gaps. Each is one of
- * SHADE's fiscal records (decision 0055 point 7.9): its number and its PDF, as issued, kept by law until the end of seven
+ * SHADE's fiscal records (decision 0002 point 21.9): its number and its PDF, as issued, kept by law until the end of seven
  * whole years, also when its order or the shop goes; sent to the customer and downloaded by the team.
  */
 export const commerceInvoices = pgTable('commerce_invoices', {
@@ -167,7 +167,7 @@ export const commerceInvoices = pgTable('commerce_invoices', {
 ])
 
 /**
- * A signed-in customer's delivery details, one row per account (SHADE decision 0011 point 6, the plugin's profile
+ * A signed-in customer's delivery details, one row per account (SHADE decision 0009 point 16, the plugin's profile
  * table): the name and address a checkout fills in for them. SHADE finds, exports and erases the row with the account,
  * so no personal data source lists it.
  */
@@ -179,7 +179,7 @@ export const commerceProfiles = pgTable('commerce_profiles', {
 })
 
 /**
- * An organisation's delivery addresses (SHADE decision 0054): its buyers choose one when they order for it, and keep
+ * An organisation's delivery addresses (SHADE decision 0009): its buyers choose one when they order for it, and keep
  * them. They belong to the organisation and go with it (on delete cascade), never with one person.
  */
 export const commerceOrganisationAddresses = pgTable('commerce_organisation_addresses', {
@@ -197,7 +197,7 @@ export const commerceOrganisationAddresses = pgTable('commerce_organisation_addr
 ])
 
 /**
- * An organisation's own settings in the shop (SHADE decision 0054, M4d): above `approval_above_cents` (with VAT) an order
+ * An organisation's own settings in the shop (SHADE decision 0009, M4d): above `approval_above_cents` (with VAT) an order
  * for it waits for one of its approvers. Set by its owners and managers on the site, or by the team. It goes with the
  * organisation.
  */
@@ -214,8 +214,8 @@ export const promotionTriggerEnum = pgEnum('commerce_promotion_trigger', ['autom
 export const promotionScopeEnum = pgEnum('commerce_promotion_scope', ['all', 'categories', 'skus'])
 
 /**
- * The shop's promotions (SH1): automatic ones, and those that need a code (its codes are SHADE's codes, decision 0055
- * point 7.8, with the promotion as their subject). Settings of the shop, not content: never versioned or published.
+ * The shop's promotions (SH1): automatic ones, and those that need a code (its codes are SHADE's codes, decision 0002
+ * point 21.8, with the promotion as their subject). Settings of the shop, not content: never versioned or published.
  * One that started is ended, not deleted, so the lowest price of the last 30 days can still count it; retention removes
  * those that ended long ago.
  */

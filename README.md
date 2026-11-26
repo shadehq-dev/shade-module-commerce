@@ -39,7 +39,7 @@ The private key never goes in this repository. Raise `version` in `plugin.ts` an
 and in `client/package.json` with a section in `client/CHANGELOG.md`: pushing the tag `v<version>` publishes the
 client package for frontends to npm, with provenance (`.github/workflows/release.yml`).
 
-The VAT rates are SHADE's since batch EB4 (its tax part, decision 0055 point 7.6): their check before a release is
+The VAT rates are SHADE's since batch EB4 (its tax part, decision 0002 point 21.6): their check before a release is
 SHADE's (`pnpm vat-rates:check`), and a business sets a changed rate on Settings, *VAT rates*.
 
 See *Writing a plugin* in the SHADE docs, and *Shop* for what it does.
@@ -74,21 +74,21 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Shared: `shared/countries.ts` (`EU_COUNTRIES`, the 27 VAT knows; `SHIPPING_COUNTRY_CHOICES`, those and the export
   countries a shop may ship to; `DEFAULT_SHIPPING_COUNTRIES`), `shared/money.ts` (`eur`: cents as a money amount, `Money`, in euro; written with the SDK's `formatMoney`), `shared/format.ts` (`formatVatRate`; the locale a page writes money in is the SDK's `formattingLocale`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
 - Payments: `server/payments.ts`, the payments plugin's calls (`start`, `get`, `getMany`, `cancel`, `refund`; SHADE
-  decision 0053 point 3) with its contract from `@shadestack/plugin-payments/shared`. Tests stand in for Mollie with
+  decision 0012 point 25) with its contract from `@shadestack/plugin-payments/shared`. Tests stand in for Mollie with
   `@shadestack/plugin-payments/testing` (`fakeMollie`) and run the queued jobs to deliver the payment events.
 - Services: `server/service.ts` — `checkout`, `orderStatus` (public); `myOrders` (a signed-in visitor's own: the
   orders placed with the account's verified address, as a guest too, the newest 50); `paymentEvent` (the payments plugin's `payments.payment.<status>`, heard durably; only the shop's own, the payment
   read again) with `onPaymentStatus`, `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments
   in one query each, the payments plugin's `getMany` call), `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
   `getStockLevels` (public), `listStock` (at most 2,000 tracked SKUs; more is refused with CONFLICT), `setStock`, and `publishedVariants`, which reads the published product
-  versions' variants. `server/email-templates.ts` declares the customer's order confirmation as an email an admin may edit (manifest `emailTemplates`, SHADE decision 0010 point 32: `commerce.order-confirmation`, English and Dutch; `notifyPaid` writes it with `composePluginEmail`, the order's lines, totals and invoice note filled in as text). `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
+  versions' variants. `server/email-templates.ts` declares the customer's order confirmation as an email an admin may edit (manifest `emailTemplates`, SHADE decision 0013 point 25: `commerce.order-confirmation`, English and Dutch; `notifyPaid` writes it with `composePluginEmail`, the order's lines, totals and invoice note filled in as text). `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
   `queue` capability's `emails` queue: 6 retries a minute apart, doubling); `server/order-emails.ts` queues one
   (`queueOrderEmail`, ids only) in the order change's transaction: paid (customer, with the invoice; shop), refunded
   (with the credit invoice) and shipped (with the carrier and tracking number; `shared/tracking.ts` holds the known
   carriers and their https tracking pages). `onPaymentStatus` also records a refund the payment holds and the order does
   not (made in Mollie's dashboard: the payments plugin states `payments.payment.refunded`), through the same
   `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings. The cart and checkout charge the business's VAT rates in
-  force (SHADE's `vatRatesAt`, decision 0055 point 7.6); `server/eu-vat.ts` and `server/vat.ts` are the shop's own on
+  force (SHADE's `vatRatesAt`, decision 0002 point 21.6); `server/eu-vat.ts` and `server/vat.ts` are the shop's own on
   SHADE's tax part: its home country, its settings and `chargeOrder`. A business's VAT number is checked with SHADE's
   `checkVatNumber` (in VIES when the business switched that on) before the order's transaction; VIES saying no refuses
   it, and the order keeps which check decided (`vat_number_check`). `server/oss.ts`: `ossSales`, the manifest part
@@ -100,13 +100,13 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Tables (`server/commerce.sql.ts`, migrations `migrations/0000_commerce.sql` and `0001_vat_category.sql` (the products'
   `vat_category`) to `0003_commerce_published_read_indexes.sql` (the versions tables' indexes and the unique
   `published_version_id` SHADE plans for published reads) and `0004_contacts.sql` (an order's `contact_id`, SHADE's
-  contact of the customer's address, instead of the address: SHADE decision 0053 point 6); VAT: `vat_cents` and `vat` on orders,
+  contact of the customer's address, instead of the address: SHADE decision 0002 point 24); VAT: `vat_cents` and `vat` on orders,
   `vat_rate` (with decimals) on lines, `vat_country`, `reverse_charge`, `company`, `vat_number`): `commerce_orders`,
   `commerce_order_lines` and `commerce_stock` (`0008_tax.sql`: `commerce_vat_rates` went to SHADE's `vat_rates`, and
   orders gained `vat_number_check`; `0011_holds.sql`: `commerce_reservations`, `commerce_stock.reserved` and
   `commerce_orders.ip_hash` went to SHADE's holds). Database checks keep totals consistent (total = subtotal + shipping,
   refunded ≤ total, line total = unit × quantity, on hand ≥ 0). Products and categories are generated collection tables.
-- Ordering for an organisation (SHADE decision 0054, batch M4c; `server/organisations.ts`): roles per organisation
+- Ordering for an organisation (SHADE decision 0009, batch M4c; `server/organisations.ts`): roles per organisation
   `viewer` (`organisation-orders.read`) and `buyer` (includes viewer; `organisation-orders.place`,
   `organisation-addresses.manage`), both `givenByRank: 'manager'`. Account routes under `/my/organisations/:organisation/`
   (orders, addresses, checkout); each checks the organisation is the account's (`organisationsOf`) and that a role
@@ -126,7 +126,7 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   (`extendGroup`), starts the payment (`startOrderPayment`, shared with checkout) and emails the buyer the link;
   `rejectOrder` cancels it with a reason, releases its stock and emails the buyer. `releaseExpiredReservations` expires
   waiting orders past their hours too. Migration `0013_approvals.sql`.
-- Stock reservations are SHADE's holds (decision 0055 point 7.5, batch E1b; `server/stock.ts`): one hold per tracked
+- Stock reservations are SHADE's holds (decision 0002 point 21.5, batch E1b; `server/stock.ts`): one hold per tracked
   SKU of an order (resource `sku:<SKU>`, `skuResource`) in the order's group (`order:<id>`, `orderGroup`), until the
   order's `expires_at` (`reservationMinutes`). Reserved = the SKU's holds counting now (`reservedOf`, SHADE's
   `heldCounts`); available = on hand − reserved. The checkout locks the stock rows, checks, then holds each with the
@@ -146,18 +146,18 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `addrPostcode`, `addrTown`, `bizName`, `bizKvk`) that the Dutch services plugin's lookup blocks fill in, and clears
   them when the order is placed
   and the answers the routes declare (`CartAnswer`, `CartChangeAnswer`, `ProductAnswer`, `CartCheckoutAnswer`,
-  `OrderStatusAnswer`, `MyOrdersAnswer`, SHADE decision 0014).
+  `OrderStatusAnswer`, `MyOrdersAnswer`, SHADE decision 0015).
 - `server/starters.ts`: the Product grid, Add to cart, Cart, Order status and My orders (for the account page)
   starter components as data (`STARTERS`),
-  given to the website editor with `contributes: { website: { starters } }` (SHADE decision 0009), built with the
+  given to the website editor with `contributes: { website: { starters } }` (SHADE decision 0012), built with the
   website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional peer it bundles: without the website plugin
-  installed the starters are simply not registered, and the shop still works; SHADE decision 0013 point 13) and
+  installed the starters are simply not registered, and the shop still works; SHADE decision website:0001 point 13) and
   checked in `test/server/starters.test.ts` with its `checkComponent` (`@shadestack/plugin-website/sdk/testing`). Add to cart and Cart
   keep the cart's id in a kept state `cart`; Cart checks out idempotently and keeps the order's id in a kept state
-  `order`, which Order status asks about while it is pending: as soon as the order changes (realtime updates, SHADE decision 0010
-  point 24) and every 30 seconds in case it missed one.
+  `order`, which Order status asks about while it is pending: as soon as the order changes (realtime updates, SHADE decision 0014
+  point 11) and every 30 seconds in case it missed one.
 - `client/`: `@shadestack/commerce-client`, the shop's state and actions for frontends without the website plugin
-  (SHADE decision 0017 point 3): typed functions for the cart, product and order routes; `createCart`, a cart store that
+  (SHADE decision 0016 point 3): typed functions for the cart, product and order routes; `createCart`, a cart store that
   keeps its id under `shade.kept.cart`, the Cart starter's kept state; `createOrderStatus`, the order kept under
   `shade.kept.order` followed as Order status follows it; and `createMyOrders`. A package of its own in the workspace
   (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run time, released with the plugin at
@@ -177,20 +177,20 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   in the refund's, `invoiceFile` for the team, `invoicesOf`), tables `commerce_invoices` (number, kind, order, the
   invoice a credit names, amounts, `fiscal_record_id`; `0009_invoice_files.sql` and `0010_fiscal_records.sql`). The PDF
   is made by `server/pdf.ts`, a small writer of the shop's own (A4, standard Helvetica, WinAnsi, text, lines and boxes;
-  no dependency), and issued as one of SHADE's fiscal records (`issueFiscalRecord`, decision 0055 point 7.9: numbered
+  no dependency), and issued as one of SHADE's fiscal records (`issueFiscalRecord`, decision 0002 point 21.9: numbered
   from the series `invoices`, kept as issued until the end of seven whole years, the Dutch term and the default for Dutch setups, counted as kept in a person's data);
   the shop has no `files` capability. The customer's paid email and refund email attach it
   (`invoiceAttachment`). The seller's name and address are the business's main location (SHADE's `mainLocation`,
-  decision 0055 point 7.3; the site's name while there is none), written its country's way, and the customer's
+  decision 0002 point 21.3; the site's name while there is none), written its country's way, and the customer's
   address too (`formatAddress`); settings `kvkNumber`, `sellerVatNumber`.
-- Numbers (SHADE's numbering, decision 0055 point 7.7, in the change's transaction, the year in the site's time zone):
+- Numbers (SHADE's numbering, decision 0002 point 21.7, in the change's transaction, the year in the site's time zone):
   orders from the series `orders` (`2026-000123`, at checkout, `nextNumber`), invoices and credit invoices from one
   series `invoices` (`2026-0001`, when paid or refunded, through `issueFiscalRecord`), so orders never paid leave no gap
   in the invoices.
-- Countries and addresses (SHADE's locations, decision 0055 point 7.3): `shared/countries.ts` takes the EU's 27 from
+- Countries and addresses (SHADE's locations, decision 0002 point 21.3): `shared/countries.ts` takes the EU's 27 from
   the SDK and keeps the shop's own choices (export countries, the default shipping countries); a delivery address's
   postcode must be one of its country's (`checkPostcode` on `Address`).
-- Contacts (SHADE decision 0053 point 6): an order refers to the customer's contact (`contactReference`, found or
+- Contacts (SHADE decision 0002 point 24): an order refers to the customer's contact (`contactReference`, found or
   added at checkout with `findOrAddContact`); its address is `contactEmail(contactId)`. The personal data source
   `orders` finds by contact, erases orders never paid and over (failed, expired, cancelled) and keeps the rest;
   a signed-in account's own orders are `ownedByContact`. The People screen's panel `orders` (`admin/ContactOrders.vue`,
@@ -227,7 +227,7 @@ API routes (`server/routes.ts`):
 | `GET /api/plugins/commerce/stock-levels` | session | Tracked SKUs with stock |
 | `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count (`{ onHand, expectedOnHand }`: CONFLICT when the count it replaces changed meanwhile) |
 
-**Order events** (decisions 0010 point 20 and 0051): the manifest part `emits` in `plugin.ts` declares `order.created`,
+**Order events** (decisions 0013 point 16 and 0014): the manifest part `emits` in `plugin.ts` declares `order.created`,
 `order.paid`, `order.cancelled` and `order.refunded`, each with its data (`OrderEventData`, `shared/events.ts`; its amounts as SHADE's `Money`, `{ amount, currency }`)
 as its external view and marked personal; `sendOrderEvent` in `server/service.ts` emits one in the transaction of the change
 (checkout, a payment's status, the reservation's expiry, a cancel, a refund) through the SDK's `emit`. The optional
@@ -235,7 +235,7 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
 
 ### Tests
 
-- `plugins/commerce/test/server/order-transitions.test.ts`: `ORDER_TRANSITIONS` (`server/order-transitions.ts`), the one table of the moves an order's status may make, on SHADE's lifecycle guard (`ORDER_LIFECYCLE`, `defineLifecycle`, decision 0055 point 7.10); every status write in `server/service.ts` is its `move`: only from a source status, with the audit entry and the order event in the same transaction. `service.test.ts` "does not undo a payment when the checkout fails after it": the checkout failure branch leaves a paid order paid.
+- `plugins/commerce/test/server/order-transitions.test.ts`: `ORDER_TRANSITIONS` (`server/order-transitions.ts`), the one table of the moves an order's status may make, on SHADE's lifecycle guard (`ORDER_LIFECYCLE`, `defineLifecycle`, decision 0002 point 21.10); every status write in `server/service.ts` is its `move`: only from a source status, with the audit entry and the order event in the same transaction. `service.test.ts` "does not undo a payment when the checkout fails after it": the checkout failure branch leaves a paid order paid.
 - `plugins/commerce/test/plugin.test.ts`: the manifest passes the loader checks.
 - `plugins/commerce/test/server/pdf.test.ts`: a valid PDF (every object where the cross-reference table says), € and Dutch
   letters in WinAnsi, widths, right alignment and wrapping.
@@ -333,7 +333,7 @@ Facts the guide used to give, kept here for developers.
   not ship to is worked out for its first shipping country. Missing terms with *Require accepting
   the terms*, or a text that is none of `termsTexts` (the setting, per language; `DEFAULT_TERMS_TEXTS` when empty),
   is VALIDATION on `terms`, and the shop's text is what is kept (security review S9), with SHADE's proof of it
-  (`acceptedText` and `acceptTerms`, decision 0055 point 7.11: terms `checkout`, the order, goods, so 14 days of
+  (`acceptedText` and `acceptTerms`, decision 0002 point 21.11: terms `checkout`, the order, goods, so 14 days of
   withdrawal from receipt); stock below reserved is VALIDATION; disallowed status changes are CONFLICT. The
   Shipped status is stored as `fulfilled`. During a refund the order and its payment stay locked from the check until
   the refund is recorded. Unpaid orders go after 90 days by the retention kind `commerce.unpaid-orders`. The

@@ -3,7 +3,7 @@ import { eur, SHOP_CURRENCY } from '../shared/money.ts'
 import { vatBreakdown, type VatLine } from './vat.ts'
 
 /*
- * EU VAT for a Dutch shop (decision 0018), on SHADE's tax part (decision 0055 point 7.6: the categories, the dated
+ * EU VAT for a Dutch shop (decision 0017), on SHADE's tax part (decision 0002 point 21.6: the categories, the dated
  * rates of the EU's 27, VAT numbers, reverse charge and exports). What stays here is the shop's own: its home country,
  * its settings and how an order is priced. Only server code uses it: the cart is rendered by the server, with what the
  * checkout stores.

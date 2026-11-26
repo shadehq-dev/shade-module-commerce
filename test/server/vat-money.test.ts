@@ -5,7 +5,7 @@ import { totalVat, vatBreakdown } from '../../server/vat.ts'
 
 /*
  * The shop's amounts moved onto the SDK's money type; these hold them to the float formulas they replaced (decision
- * 0018 point 9), on random orders, so no cent changes, and to the rule that parts add up to their whole.
+ * 0002 point 25), on random orders, so no cent changes, and to the rule that parts add up to their whole.
  */
 
 function random(seed: number) {

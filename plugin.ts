@@ -33,7 +33,7 @@ export * from './shared/collections.ts'
 export * from './shared/schema.ts'
 
 /**
- * The shop (decision 0010): products and categories as content, checkout with stock reservations, payment
+ * The shop (decision 0013): products and categories as content, checkout with stock reservations, payment
  * through the payments plugin (Mollie's hosted checkout), orders and stock in the admin.
  */
 export default definePlugin({
@@ -41,13 +41,13 @@ export default definePlugin({
   version: '0.2.0',
   shade: '^0.1.0',
   description: 'Products, orders, stock and hosted checkout.',
-  // It takes payments through the payments plugin (SHADE decision 0053 point 3): its calls start, read, cancel and refund
+  // It takes payments through the payments plugin (SHADE decision 0012 point 25): its calls start, read, cancel and refund
   // the shop's payments, and its events say when one changed.
   requires: { payments: '^0.1.0' },
-  // What the plugin's own actor reads (decision 0008): its products and categories, for the products data source.
+  // What the plugin's own actor reads (decision 0011): its products and categories, for the products data source.
   uses: ['collections.commerce-products.read', 'collections.commerce-categories.read'],
 
-  // What it may do (SHADE decision 0008): its public routes, releasing expired reservations on a schedule, payment
+  // What it may do (SHADE decision 0011): its public routes, releasing expired reservations on a schedule, payment
   // events from the payments plugin, order confirmations by email and the orders' personal data. Payments and email are
   // set up before it can be switched on (the payments plugin's own key first, which it requires).
   // Customers order without an account, so it works with accounts' accounts off; a visitor's own orders (`/my/orders`)
@@ -60,21 +60,21 @@ export default definePlugin({
     email: {},
     personalData: {},
     accounts: { need: 'optional' },
-    // Its dashboard module (decision 0009 point 22): the orders to ship.
+    // Its dashboard module (decision 0012 point 22): the orders to ship.
     adminPlaces: {},
     // Its team roles: shop manager, order handler and stock clerk (plugin roles).
     teamRoles: {},
-    // The order status page hears when its order changes (decision 0010 point 24): only "ask again", nothing leaves.
+    // The order status page hears when its order changes (decision 0014 point 11): only "ask again", nothing leaves.
     realtime: {},
     // The order emails (paid, refunded, shipped) as jobs queued with the order's change, so none is lost when SHADE
     // stops between the change and the send. A job holds only ids; the email is written when it runs.
     queue: { queues: { emails: { retries: 6, backoffMs: 60_000, concurrency: 2 } }, data: { purpose: 'commerce.privacy.emails', personal: 'none' } },
-    // Its order events (`emits`, below) for other systems (decision 0010 point 20; Dimitri, 31 October 2026): optional,
+    // Its order events (`emits`, below) for other systems (decision 0013 point 16; Dimitri, 31 October 2026): optional,
     // so a shop without a bookkeeping or warehouse link skips it, and sends nothing.
     webhooks: { need: 'optional' }
   },
 
-  // The order events (decision 0051), emitted with each change and sent to the webhook addresses that take them, with
+  // The order events (decision 0014), emitted with each change and sent to the webhook addresses that take them, with
   // who ordered, where it goes, what is in it and the money: personal data, so the consent says so.
   emits: {
     'order.created': { description: 'A customer placed an order and went to pay (not paid yet)', data: OrderEventData, external: true, personal: true },
@@ -95,8 +95,8 @@ export default definePlugin({
     }
   },
 
-  // A signed-in customer's delivery details, one row per account (SHADE decision 0011 point 6): SHADE finds, exports
-  // and erases it with the account. Roles per organisation (SHADE decision 0054, commerce B2B), given there by the
+  // A signed-in customer's delivery details, one row per account (SHADE decision 0009 point 16): SHADE finds, exports
+  // and erases it with the account. Roles per organisation (SHADE decision 0009, commerce B2B), given there by the
   // organisation's owners and managers: a viewer reads its orders, a buyer also orders for it and keeps its addresses.
   accounts: {
     profile: { table: 'commerce_profiles', column: 'account_id' },
@@ -115,7 +115,7 @@ export default definePlugin({
     collectionTables
   },
 
-  // The emails admins may edit on SHADE's Messages screen (decision 0010 point 32): the order confirmation.
+  // The emails admins may edit on SHADE's Messages screen (decision 0013 point 25): the order confirmation.
   emailTemplates: EMAIL_TEMPLATES,
 
   server: { routes },
@@ -123,10 +123,10 @@ export default definePlugin({
   // Read-only tools for an AI assistant (SH4): orders to ship, today's sales and low stock.
   mcp: { tools: commerceTools },
 
-  // The shop's starter components for the website editor (SHADE decision 0009): Product grid, Add to cart, Cart and
+  // The shop's starter components for the website editor (SHADE decision 0012): Product grid, Add to cart, Cart and
   // Order status, only while the website plugin is installed and on; another frontend calls the same routes.
   contributes: { website: { starters: STARTERS } },
-  // Its payments' changes (SHADE decision 0053 point 2), heard durably: retried when the shop fails, kept while it is off.
+  // Its payments' changes (SHADE decision 0012 point 24), heard durably: retried when the shop fails, kept while it is off.
   on: {
     'payments.payment.paid': paymentEvent,
     'payments.payment.failed': paymentEvent,
@@ -148,11 +148,11 @@ export default definePlugin({
       // Discount codes and automatic promotions (SH1).
       { label: 'commerce.sidebar.promotions', icon: 'i-lucide-badge-percent', to: '/plugins/commerce/promotions', requires: 'commerce.promotions.manage' }
     ],
-    // What a person ordered, on SHADE's People screen (SHADE decision 0053 point 6.5).
+    // What a person ordered, on SHADE's People screen (SHADE decision 0002 point 24.5).
     contactPanels: [
       { id: 'orders', label: 'commerce.contactPanel.title', file: 'admin/ContactOrders.vue', requires: 'commerce.orders.read' }
     ],
-    // What an organisation ordered and where it ships, on SHADE's Organisations screen (SHADE decision 0054 point 8).
+    // What an organisation ordered and where it ships, on SHADE's Organisations screen (SHADE decision 0009 point 28).
     organisationPanels: [
       { id: 'orders', label: 'commerce.organisationPanel.title', file: 'admin/OrganisationOrders.vue', requires: 'commerce.orders.read' }
     ],
@@ -170,7 +170,7 @@ export default definePlugin({
       ai: ['commerce.read']
     },
     // Its team roles, given to editors on the Team screen; admins keep everything. The shop manager gives all three
-    // (`team.roles.give`: invites, removes and moves their members between these roles; SHADE decision 0050).
+    // (`team.roles.give`: invites, removes and moves their members between these roles; SHADE decision 0010).
     roles: {
       'shop-manager': {
         label: 'commerce.roles.shopManager.label',
@@ -191,7 +191,7 @@ export default definePlugin({
     }
   },
 
-  // Unpaid or unshipped orders when switching off: the business still owes them something (decision 0007).
+  // Unpaid or unshipped orders when switching off: the business still owes them something (decision 0011).
   guards: async (ctx) => {
     const [pending] = await ctx.db.select({ value: count() }).from(commerceOrders).where(eq(commerceOrders.status, 'pending'))
     const [paid] = await ctx.db.select({ value: count() }).from(commerceOrders).where(eq(commerceOrders.status, 'paid'))
@@ -205,7 +205,7 @@ export default definePlugin({
     { name: 'release-reservations', intervalMs: 60_000, run: async (ctx) => { await releaseExpiredReservations(ctx) } }
   ],
 
-  // Orders are bookkeeping records: Dutch law keeps them seven years (decision 0018). Lines and reservations go
+  // Orders are bookkeeping records: Dutch law keeps them seven years (decision 0017). Lines and reservations go
   // with their order.
   retention: [
     // A cart holds nothing personal; one nobody changed for 30 days is left behind (the shop's starter components).
@@ -261,16 +261,16 @@ export default definePlugin({
     }
   ],
 
-  // The shop's sales and refunds at other EU countries' VAT, for the business's One-Stop-Shop report (SHADE decision 0055
-  // point 7.6).
+  // The shop's sales and refunds at other EU countries' VAT, for the business's One-Stop-Shop report (SHADE decision 0002
+  // point 21.6).
   taxSales: ossSales,
 
-  // What a person can ask to see (decision 0018), by their contacts (SHADE decision 0053 point 6). Paid orders are
+  // What a person can ask to see (decision 0017), by their contacts (SHADE decision 0002 point 24). Paid orders are
   // bookkeeping records: the law keeps them seven years, after which retention deletes them; a request to delete them
   // is counted, not carried out. Orders never paid and over (failed, expired, cancelled) are no such record and go;
   // a pending one waits for its payment, so it stays until it is over.
   personalData: [
-    // An organisation's delivery addresses (SHADE decision 0054): found for the people of the organisation, kept with
+    // An organisation's delivery addresses (SHADE decision 0009): found for the people of the organisation, kept with
     // it and gone with it, never erased with one person.
     {
       key: 'organisation-addresses',

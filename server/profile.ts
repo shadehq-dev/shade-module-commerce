@@ -3,7 +3,7 @@ import { MyProfileInput, type MyProfileAnswer } from '../shared/schema.ts'
 import { commerceProfiles } from './commerce.sql.ts'
 
 /*
- * A signed-in customer's delivery details, kept on their account (SHADE decision 0011 point 6: the plugin's profile
+ * A signed-in customer's delivery details, kept on their account (SHADE decision 0009 point 16: the plugin's profile
  * table, one row per account): the name and address a checkout fills in for them. SHADE finds, exports and erases the
  * row with the account. Orders keep their own copy as charged; changing the profile never changes an order.
  */

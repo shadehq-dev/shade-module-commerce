@@ -2,7 +2,7 @@ import { callPlugin, type ServiceContext } from '@shadestack/plugin-sdk/server'
 import { PAYMENTS_CALLS, type Payment, type RefundPaymentInput, type StartPaymentInput } from '@shadestack/plugin-payments/shared'
 
 /*
- * The shop's payments go through the payments plugin, which it requires (SHADE decision 0053 point 3, D8): each call
+ * The shop's payments go through the payments plugin, which it requires (SHADE decision 0012 point 25, D8): each call
  * reaches only the shop's own payments. A call runs with the context it is given, so one made outside the order's
  * transaction keeps what Mollie did even when the order's change rolls back (a refund is never made twice).
  */

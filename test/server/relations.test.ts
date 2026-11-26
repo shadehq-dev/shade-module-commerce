@@ -18,7 +18,7 @@ describe('relations loaded with depth', () => {
   let categoryId: string
 
   const admin = () => test.ctx('admin')
-  /** A data token (decision 0006) that may read products only (its actions as core's `dataTokenActions` gives them). */
+  /** A data token (decision 0010) that may read products only (its actions as core's `dataTokenActions` gives them). */
   const productsToken = () => test.ctx('admin', { extra: { actor: { ...admin().actor!, token: { kind: 'data', actions: ['collections.commerce-products.read'] } } satisfies NonNullable<ServiceContext['actor']> } })
 
   beforeAll(async () => {

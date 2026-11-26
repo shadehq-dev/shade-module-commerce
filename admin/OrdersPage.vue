@@ -15,7 +15,7 @@ import { ORDER_STATUS_TONES } from './order-status'
  * The shop's orders, at /plugins/commerce/orders: a list (status, search), an order's details beside it with its
  * history and actions (mark shipped with its carrier and tracking number, cancel an unpaid one, refund), and a Stock
  * tab to set how many of each tracked SKU are in stock. Built from the admin patterns (`ListDetail`, `StatusBadge`,
- * `KeyValue`, `Timeline`; SHADE decision 0009 point 16).
+ * `KeyValue`, `Timeline`; SHADE decision 0012 point 16).
  */
 const StatusBadge = resolveComponent('StatusBadge')
 const UButton = resolveComponent('UButton')

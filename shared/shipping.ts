@@ -1,5 +1,5 @@
 /*
- * What shipping costs (decision 0018): the amounts are the shop's settings, so this is plain arithmetic over them.
+ * What shipping costs (decision 0017): the amounts are the shop's settings, so this is plain arithmetic over them.
  * Browser-safe, though only the server's cart and checkout call it today.
  */
 
@@ -13,7 +13,7 @@ export interface WeightBand {
 }
 
 /**
- * Shipping for an order (decision 0018): free from `freeShippingFromCents` (0 = never free); otherwise the country's
+ * Shipping for an order (decision 0017): free from `freeShippingFromCents` (0 = never free); otherwise the country's
  * own amount (*Shipping per country*) or the shop's one amount, plus the surcharge of the heaviest weight band the
  * parcel reaches (*Shipping by weight*; none below the lightest band).
  */

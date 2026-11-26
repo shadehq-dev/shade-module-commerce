@@ -1,7 +1,7 @@
 import { money, type Money } from '@shadestack/plugin-sdk/shared'
 
 /*
- * The shop's money (decision 0018 point 9): amounts are integer cents of one currency, stored as plain integers in the
+ * The shop's money (decision 0002 point 25): amounts are integer cents of one currency, stored as plain integers in the
  * `…Cents` columns and worked with as the SDK's money amounts (`Money`), so arithmetic is exact, rounds half-up and cannot mix
  * currencies. The shop sells in euro only.
  */

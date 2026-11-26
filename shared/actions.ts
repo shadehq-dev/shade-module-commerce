@@ -1,4 +1,4 @@
-/** Permissions of the commerce plugin, each with its classes (decision 0050; none has any). Product/category permissions come from their collections. */
+/** Permissions of the commerce plugin, each with its classes (decision 0010; none has any). Product/category permissions come from their collections. */
 export const COMMERCE_ACTIONS = {
   'commerce.orders.read': [],
   'commerce.orders.manage': [],

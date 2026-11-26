@@ -16,7 +16,7 @@ const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const pluginDir = fileURLToPath(new URL('../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
-// A third site language needs no code: one more locales/<language>.json (decision 0005 point 7, batch ES2).
+// A third site language needs no code: one more locales/<language>.json (decision 0008 point 7, batch ES2).
 describe('a third language for the shop', () => {
   let test: TestInstance
   let mollie: FakeMollie

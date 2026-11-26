@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A contact's orders on SHADE's People screen (SHADE decision 0053 point 6.5): the newest ones (number, status, total,
+ * A contact's orders on SHADE's People screen (SHADE decision 0002 point 24.5): the newest ones (number, status, total,
  * when), how many there are, and the way to the orders. Read through the plugin's own route, with the team member's
  * rights (`commerce.orders.read`).
  */

@@ -11,9 +11,9 @@ import { eur } from '../shared/money.ts'
 
 /*
  * The shop's invoices (Dimitri, 31 October 2026): when an order is paid it gets an invoice, and each refund a credit
- * invoice naming it, numbered in one unbroken series per year (`2026-0001`, SHADE's numbering, decision 0055 point
+ * invoice naming it, numbered in one unbroken series per year (`2026-0001`, SHADE's numbering, decision 0002 point
  * 7.7), so orders that are never paid leave no gaps. The PDF is made here (our own writer, `pdf.ts`) in the change's transaction, kept in the shop's private files
- * (SHADE decision 0010 point 21), attached to the customer's email, and downloaded by the team from the order. What an
+ * (SHADE decision 0013 point 17), attached to the customer's email, and downloaded by the team from the order. What an
  * invoice must say in the Netherlands: the seller's name, address, KvK and VAT number, the customer, its number and
  * date, what was sold with its VAT rate, the amounts without VAT and the VAT per rate, and "btw verlegd" with both VAT
  * numbers for a reverse-charge sale.
@@ -24,7 +24,7 @@ type InvoiceRow = typeof commerceInvoices.$inferSelect
 
 /**
  * The seller's numbers on its invoices, from the shop's settings. Its name and address are the business's main location
- * (SHADE's locations, decision 0055 point 7.3), read when the invoice is made; the site's name while there is none.
+ * (SHADE's locations, decision 0002 point 21.3), read when the invoice is made; the site's name while there is none.
  */
 export interface Seller {
   kvkNumber: string
@@ -38,7 +38,7 @@ export interface IssuedInvoice {
 }
 
 /**
- * Issues the PDF as one of SHADE's fiscal records (decision 0055 point 7.9) in the change's transaction: the next number
+ * Issues the PDF as one of SHADE's fiscal records (decision 0002 point 21.9) in the change's transaction: the next number
  * of this year's series of invoices and credit invoices, the PDF made with it, kept until the law's end date. A rollback
  * leaves neither, and gives the number back.
  */

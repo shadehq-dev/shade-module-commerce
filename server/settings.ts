@@ -32,7 +32,7 @@ export async function shopSettings(ctx: ServiceContext) {
     shipsTo: [...new Set(values.shippingCountries.map(row => row.country))],
     /** Shipping to a country of its own, in cents, by country code (*Shipping countries* with an amount). */
     byCountry: Object.fromEntries(values.shippingCountries.flatMap(row => (row.cents === null || row.cents === undefined ? [] : [[row.country, row.cents]]))) as Record<string, number>,
-    /** Surcharges from a parcel weight (*Shipping by weight*, decision 0018). */
+    /** Surcharges from a parcel weight (*Shipping by weight*, decision 0017). */
     byWeight: values.shippingWeights.map(row => ({ fromGrams: row.fromGrams, cents: row.cents })).sort((a, b) => a.fromGrams - b.fromGrams),
     freeShippingFromCents: values.freeShippingFromCents,
     reservationMinutes: values.reservationMinutes,
@@ -45,9 +45,9 @@ export async function shopSettings(ctx: ServiceContext) {
     requireTerms: values.requireTerms,
     /** The terms text per language the shop set (*Terms text*; none: `termsTextsOf` gives the plugin's own): the only texts checkout keeps. */
     termsTexts: values.termsTexts,
-    /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0018). */
+    /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0017). */
     oss: values.oss,
-    /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0018). */
+    /** Businesses in other EU countries with a VAT number buy without VAT (reverse charge, decision 0017). */
     businessCustomers: values.businessCustomers,
     /** Who sells, on the invoices: the KvK and VAT numbers (the name and address are the main location's). */
     seller: {

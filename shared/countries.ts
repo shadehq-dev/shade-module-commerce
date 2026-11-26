@@ -2,10 +2,10 @@ import { EU_COUNTRIES } from '@shadestack/plugin-sdk/shared'
 
 /*
  * The countries a shop ships to (K3, 17 November 2026). SHADE's locations know every country and the EU's 27 member
- * states (decision 0055 point 7.3); VAT knows their rates and VAT number formats (`server/eu-vat.ts`), and the *VAT
+ * states (decision 0002 point 21.3); VAT knows their rates and VAT number formats (`server/eu-vat.ts`), and the *VAT
  * rates* settings list them all.
  * - A shop ships to the countries in its *Shipping countries* setting, chosen from `SHIPPING_COUNTRY_CHOICES`: the 27
- *   and a few countries outside the EU, which are exports at 0% VAT (decision 0018).
+ *   and a few countries outside the EU, which are exports at 0% VAT (decision 0017).
  * Browser-safe: the settings form, the order screen and the schemas use it.
  */
 

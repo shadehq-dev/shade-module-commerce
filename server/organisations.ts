@@ -9,7 +9,7 @@ import { approveOrder, checkout, rejectOrder } from './service.ts'
 import { pageLocale } from './settings.ts'
 
 /*
- * Ordering for an organisation (SHADE decision 0054, batch M4c): commerce B2B. Its roles are given per organisation,
+ * Ordering for an organisation (SHADE decision 0009, batch M4c): commerce B2B. Its roles are given per organisation,
  * by that organisation's owners and managers (`givenByRank`): a **viewer** reads the organisation's orders, a **buyer**
  * also orders for it, to one of its delivery addresses, and keeps those addresses. The order keeps the organisation's
  * name, as it keeps its address, and stays while the law keeps it, also when the organisation goes. "Organisation" in
@@ -130,7 +130,7 @@ export async function checkoutForOrganisation(ctx: ServiceContext, account: Plug
 const PANEL_ORDERS = 20
 
 /**
- * An organisation's orders and addresses for its panel on SHADE's Organisations screen (decision 0054 point 8): the
+ * An organisation's orders and addresses for its panel on SHADE's Organisations screen (decision 0009 point 28): the
  * newest 20 orders with how many there are, and every address. Permission `commerce.orders.read`; an id that is no
  * organisation's has none.
  */

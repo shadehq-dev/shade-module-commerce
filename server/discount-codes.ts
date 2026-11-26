@@ -3,7 +3,7 @@ import { and, eq, isNotNull } from 'drizzle-orm'
 import { commerceOrderDiscounts } from './commerce.sql.ts'
 
 /*
- * A promotion's codes (SH1): SHADE's codes (decision 0055 point 7.8) of purpose `commerce-discount`, with the promotion's
+ * A promotion's codes (SH1): SHADE's codes (decision 0002 point 21.8) of purpose `commerce-discount`, with the promotion's
  * id as their subject. SHADE keeps only a keyed hash, so a code is shown once, when it is issued; the code's limit is
  * SHADE's atomic redeem. Everything the shop does with a code goes through this file.
  * - A code is random, in SHADE's readable alphabet (10 characters), or a text the team chose (`SUMMER25`).

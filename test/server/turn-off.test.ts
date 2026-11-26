@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import payments from '@shadestack/plugin-payments'
 import commerce from '../../plugin.ts'
-// Item pages and redirects are the website plugin's (decision 0013): loaded beside this one.
+// Item pages and redirects are the website plugin's (decision 0012): loaded beside this one.
 import website from '@shadestack/plugin-website'
 import { PAGES, websiteCollections } from '@shadestack/plugin-website/collections'
 import { websiteRedirects } from '@shadestack/plugin-website/tables'
@@ -27,7 +27,7 @@ import {
 import type { ServiceContext } from '@shadestack/plugin-sdk/server'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
 
-// The website plugin hears a switch on SHADE's worker, after it (SHADE decision 0051): these run its deliveries as the
+// The website plugin hears a switch on SHADE's worker, after it (SHADE decision 0014): these run its deliveries as the
 // worker would, so its redirects follow at once.
 const deliver = async (ctx: ServiceContext) => {
   for (let round = 0; round < 5 && (await runQueuedJobs(ctx)).length; round++);
@@ -66,7 +66,7 @@ describe('switching off and uninstalling a plugin with item pages', () => {
   const admin = () => test.ctx('admin')
 
   const deleteRedirectsFrom = (from: string) => test.db.delete(websiteRedirects).where(eq(websiteRedirects.fromPath, from))
-  // The site's pages and redirects as the read API serves them, under the website plugin's prefix (decision 0013).
+  // The site's pages and redirects as the read API serves them, under the website plugin's prefix (decision 0012).
   const paths = async () => (await readPluginModel(admin(), '/website/pages') as { path: string }[]).map(page => page.path)
   const redirects = async () => (await readPluginModel(admin(), '/website/redirects') as { from: string, to: string, status: number }[]).map(redirect => `${redirect.from} → ${redirect.to} (${redirect.status})`).sort()
 

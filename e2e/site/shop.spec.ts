@@ -48,9 +48,9 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   const table = page.getByRole('table', { name: 'Je winkelwagen' })
   await expect(table.locator('tbody tr')).toHaveCount(2)
   await expect(table).toContainText('€ 42,45')
-  // Prices include VAT: everything here is at 21%, shipping too (decision 0018): 4245 × 21 / 121 = 737.
+  // Prices include VAT: everything here is at 21%, shipping too (decision 0017): 4245 × 21 / 121 = 737.
   await expect(table.getByRole('row', { name: /Waarvan btw 21%/ })).toContainText('€ 7,37')
-  // The filled cart meets WCAG 2.1 AA (decision 0016), like SHADE's own pages.
+  // The filled cart meets WCAG 2.1 AA (decision 0015), like SHADE's own pages.
   await expectAccessible(page)
   await page.getByLabel('Naam', { exact: true }).fill('Ann de Vries')
   await page.getByLabel('E-mail').fill('ann@example.test')
@@ -67,7 +67,7 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   await expect(page).toHaveURL(/\/commerce-order-status\?order=/)
   await expect(page.getByRole('status')).toContainText('Bedankt, je bestelling is betaald.', { timeout: 15_000 })
   expect(await page.evaluate(() => localStorage.getItem('shade.kept.cart'))).toBe('""')
-  // The order page, paid, meets WCAG 2.1 AA (decision 0016).
+  // The order page, paid, meets WCAG 2.1 AA (decision 0015).
   await expectAccessible(page)
 
   // In the admin: one paid order beside the seed's (Ann's, my-orders.spec.ts), and the mug's stock went down.
@@ -84,7 +84,7 @@ test('a customer buys from the shop and pays', async ({ page }) => {
   expect(stock.find(row => row.sku === 'MOK')?.onHand).toBe(4)
 })
 
-test('the order page shows the payment as soon as it comes in, after the customer is back (realtime updates, decision 0010 point 24)', async ({ page }) => {
+test('the order page shows the payment as soon as it comes in, after the customer is back (realtime updates, decision 0014 point 11)', async ({ page }) => {
   await page.goto('/winkel/poster')
   await page.getByLabel('Kies').selectOption('POS-L')
   await page.getByRole('button', { name: 'In winkelwagen' }).click()
@@ -108,7 +108,7 @@ test('the order page shows the payment as soon as it comes in, after the custome
   await expect(page.getByRole('status')).toContainText('Bedankt, je bestelling is betaald.', { timeout: 10_000 })
 })
 
-test('the cart adds the weight surcharge once the parcel is heavy enough (decision 0018)', async ({ page }) => {
+test('the cart adds the weight surcharge once the parcel is heavy enough (decision 0017)', async ({ page }) => {
   // A large poster weighs 2 kg; from 5 kg the shop adds € 3,00 to the € 4,95 shipping.
   await page.goto('/winkel/poster')
   await page.getByLabel('Kies').selectOption('POS-L')

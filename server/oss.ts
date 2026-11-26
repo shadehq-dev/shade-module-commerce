@@ -6,7 +6,7 @@ import { HOME_COUNTRY } from './eu-vat.ts'
 import { shareOf } from './invoices.ts'
 
 /*
- * The shop's part of the business's One-Stop-Shop report (SHADE's tax, decision 0055 point 7.6; the manifest part
+ * The shop's part of the business's One-Stop-Shop report (SHADE's tax, decision 0002 point 21.6; the manifest part
  * `taxSales`): the invoices and credit invoices of the period whose order was charged another EU country's VAT, a
  * consumer's under the shop's *Charge the customer's country VAT* setting. A sale counts when its invoice is dated (when
  * it was paid), a refund when its credit invoice is; a reverse-charged sale or an export is not One-Stop-Shop.

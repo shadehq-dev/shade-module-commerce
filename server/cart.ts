@@ -69,7 +69,7 @@ export async function changeCart(ctx: ServiceContext, raw: unknown, add: boolean
 /**
  * A cart as a page shows it, in its language: each line (products no longer for sale left out) with its amount, and the
  * totals with shipping and the VAT in them for the delivery country and VAT number given, as checkout will charge
- * them (decision 0018); the countries the shop ships to, and whether it asks for business details and the terms, with
+ * them (decision 0017); the countries the shop ships to, and whether it asks for business details and the terms, with
  * the shop's terms text in the page's language.
  */
 export async function viewCart(ctx: ServiceContext, raw: unknown, now = new Date()) {

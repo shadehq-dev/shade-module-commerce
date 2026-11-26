@@ -18,11 +18,11 @@ const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
 const warehouse = { label: 'Warehouse', name: 'Inkoop Acme', address: { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const } }
 
 /*
- * Ordering for an organisation (SHADE decision 0054, batch M4c): a buyer orders for their organisation to one of its
+ * Ordering for an organisation (SHADE decision 0009, batch M4c): a buyer orders for their organisation to one of its
  * addresses, a viewer reads its orders, nobody else sees them, and the order keeps the organisation's name when the
  * organisation goes.
  */
-describe('commerce for organisations (SHADE decision 0054)', () => {
+describe('commerce for organisations (SHADE decision 0009)', () => {
   let test: TestInstance
   let mollie: FakeMollie
   let counters: ReturnType<typeof memoryCounters>

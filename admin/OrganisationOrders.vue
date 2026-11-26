@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * An organisation's orders and delivery addresses on SHADE's Organisations screen (SHADE decision 0054 point 8): the
+ * An organisation's orders and delivery addresses on SHADE's Organisations screen (SHADE decision 0009 point 28): the
  * newest orders (number, status, total, when), how many there are and the way to the orders, then the addresses its
  * buyers keep. Read through the plugin's own route, with the team member's rights (`commerce.orders.read`).
  */

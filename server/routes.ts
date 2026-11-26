@@ -10,9 +10,9 @@ import { listStock, setStock } from './stock.ts'
 
 /**
  * Thin: parse, call the service, return. Public routes (`auth: 'public'`) and account routes (`auth: 'account'`, SHADE
- * decision 0011) are served at /api/v1/account/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service. The
+ * decision 0009) are served at /api/v1/account/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service. The
  * routes the shop's starter components call (the cart on the server, a product's variants, an order's status) say
- * what they answer (SHADE decision 0014): SHADE sends only that.
+ * what they answer (SHADE decision 0015): SHADE sends only that.
  */
 export const routes: PluginRoute[] = [
   // ─── the cart on the server, for the shop's starter components ───
@@ -78,7 +78,7 @@ export const routes: PluginRoute[] = [
   },
   {
     // The order page asks this until the payment is through (its id in the address, so a page's call can send it), and
-    // again as soon as the order changes (decision 0010 point 24): whoever has the unguessable id may read it.
+    // again as soon as the order changes (decision 0014 point 11): whoever has the unguessable id may read it.
     method: 'GET',
     path: '/order-status',
     auth: 'public',
@@ -91,7 +91,7 @@ export const routes: PluginRoute[] = [
     },
     handler: (ctx, request) => orderStatus(ctx, typeof request.query.order === 'string' ? request.query.order : '')
   },
-  // A visitor's own orders, signed in on the site (SHADE decision 0011): those placed with their account's address.
+  // A visitor's own orders, signed in on the site (SHADE decision 0009): those placed with their account's address.
   {
     method: 'GET',
     path: '/my/orders',
@@ -100,7 +100,7 @@ export const routes: PluginRoute[] = [
     answer: MyOrdersAnswer,
     handler: (ctx, request) => myOrders(ctx, request.account, request.query)
   },
-  // A signed-in visitor's delivery details, kept on their account (SHADE decision 0011 point 6, the profile table).
+  // A signed-in visitor's delivery details, kept on their account (SHADE decision 0009 point 16, the profile table).
   {
     method: 'GET',
     path: '/my/profile',
@@ -128,7 +128,7 @@ export const routes: PluginRoute[] = [
     handler: (ctx, request) => deleteMyProfile(ctx, request.account)
   },
 
-  // ─── ordering for an organisation (SHADE decision 0054): its viewers and buyers, by their roles there ───
+  // ─── ordering for an organisation (SHADE decision 0009): its viewers and buyers, by their roles there ───
   {
     method: 'GET',
     path: '/my/organisations/:organisation/orders',
@@ -238,9 +238,9 @@ export const routes: PluginRoute[] = [
   { method: 'GET', path: '/orders/to-ship-count', handler: ctx => toShipCount(ctx) },
   { method: 'GET', path: '/orders/to-ship', handler: ctx => ordersToShip(ctx) },
   { method: 'GET', path: '/orders/:id', handler: (ctx, request) => getOrder(ctx, request.params.id ?? '') },
-  // A contact's orders, for its panel on SHADE's People screen (SHADE decision 0053 point 6.5).
+  // A contact's orders, for its panel on SHADE's People screen (SHADE decision 0002 point 24.5).
   { method: 'GET', path: '/contacts/:id/orders', handler: (ctx, request) => contactOrders(ctx, request.params.id ?? '') },
-  // An organisation's orders and addresses, for its panel on SHADE's Organisations screen (SHADE decision 0054 point 8).
+  // An organisation's orders and addresses, for its panel on SHADE's Organisations screen (SHADE decision 0009 point 28).
   { method: 'GET', path: '/organisations/:id', handler: (ctx, request) => organisationPanel(ctx, request.params.id ?? '') },
   { method: 'PUT', path: '/organisations/:id/settings', handler: (ctx, request) => saveOrganisationShopSettingsByTeam(ctx, request.params.id ?? '', request.body) },
   // The team decides on an order that waits for approval (M4d), also when the buyer is the organisation's only approver.
@@ -263,7 +263,7 @@ export const routes: PluginRoute[] = [
     handler: (ctx, request) => refundOrder(ctx, request.params.id ?? '', parseInput(RefundInput, request.body))
   },
   {
-    // An order's invoice or credit invoice, as a PDF to download (the shop's private files, decision 0010 point 21).
+    // An order's invoice or credit invoice, as a PDF to download (the shop's private files, decision 0013 point 17).
     method: 'GET',
     path: '/orders/:id/invoices/:invoice',
     handler: async (ctx, request) => {

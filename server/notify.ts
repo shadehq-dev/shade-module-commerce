@@ -12,11 +12,11 @@ import { orderForEmail } from './service.ts'
 import { pageLocale, shopSettings } from './settings.ts'
 
 /*
- * The emails of an order, in the customer's language and in the shop's: paid, refunded and shipped (decision 0018).
+ * The emails of an order, in the customer's language and in the shop's: paid, refunded and shipped (decision 0017).
  * Each is a job queued with the order's change (`server/order-emails.ts`) and sent here by the worker.
  */
 
-/** The discounts (SH1), shipping, total and the VAT in it per rate (decision 0018), for the order emails. */
+/** The discounts (SH1), shipping, total and the VAT in it per rate (decision 0017), for the order emails. */
 function totalsText(order: Order, words: Messages, locale: string): string[] {
   const discountCents = order.lines.reduce((sum, line) => sum + line.discountCents, 0)
   const names = order.discounts.filter(discount => discount.goodsCents).map(discount => discount.name).join(', ')
@@ -25,7 +25,7 @@ function totalsText(order: Order, words: Messages, locale: string): string[] {
     words.t('notify.totals.shipping', { amount: order.shippingCents ? formatMoney(eur(order.shippingCents), locale) : words.t('cart.free') }),
     words.t('notify.totals.total', { amount: formatMoney(eur(order.totalCents), locale) }),
     ...order.vat.map(line => words.t('notify.totals.vat', { rate: formatVatRate(line.rate, locale), amount: formatMoney(eur(line.vatCents), locale) })),
-    // Decision 0018: a business abroad pays without VAT; the bookkeeping needs the number and the reason.
+    // Decision 0017: a business abroad pays without VAT; the bookkeeping needs the number and the reason.
     ...(order.reverseCharge ? [words.t('notify.totals.reverseCharge', { company: order.company ?? '', vatNumber: order.vatNumber ?? '' })] : []),
     // An export outside the EU is at 0% (article 146 VAT Directive).
     ...(!isEuCountry(order.vatCountry) ? [words.t('notify.totals.export')] : []),
@@ -58,7 +58,7 @@ export async function notifyPaid(ctx: ServiceContext, order: Order, orderLocale:
 }
 
 /**
- * The shop's notification of a paid order, in each recipient's own language (decision 0018). `paidAfterCancel`: it
+ * The shop's notification of a paid order, in each recipient's own language (decision 0017). `paidAfterCancel`: it
  * asks to ship or refund an order that was cancelled before it was paid. Throws when it cannot be sent.
  */
 export async function notifyPaidShop(ctx: ServiceContext, order: Order, paidAfterCancel: boolean): Promise<void> {

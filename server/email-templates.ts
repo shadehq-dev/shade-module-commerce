@@ -1,7 +1,7 @@
 import type { PluginEmailTemplate } from '@shadestack/plugin-sdk/server'
 
 /*
- * The emails of this plugin an admin may edit (SHADE decision 0010 point 32, the manifest part `emailTemplates`): on the
+ * The emails of this plugin an admin may edit (SHADE decision 0013 point 25, the manifest part `emailTemplates`): on the
  * Messages screen, in the Plugins group, under `commerce.<key>`. The wording is plain text; the order's lines, totals
  * (with the VAT in them) and invoice note are filled in as text by `server/notify.ts`.
  */

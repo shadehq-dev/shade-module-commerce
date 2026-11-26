@@ -1,10 +1,10 @@
 import * as z from 'zod'
 
-/** A money amount (SHADE's `Money`, decision 0055 point 7.2): whole cents and the currency, always EUR in the shop. */
+/** A money amount (SHADE's `Money`, decision 0002 point 21.2): whole cents and the currency, always EUR in the shop. */
 const Money = z.object({ amount: z.number().int(), currency: z.string() })
 
 /**
- * What an order event carries (SHADE decisions 0010 point 20 and 0051): who ordered, where it goes, what is in it and
+ * What an order event carries (SHADE decisions 0013 point 16 and 0014): who ordered, where it goes, what is in it and
  * the money, for a bookkeeping or warehouse system. The same data goes to the webhooks that take the event.
  */
 export const OrderEventData = z.looseObject({
