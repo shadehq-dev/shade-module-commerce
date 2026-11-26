@@ -257,21 +257,90 @@ async function discountsFor(ctx: ServiceContext, lines: readonly { variant: Vari
  */
 export async function checkout(ctx: ServiceContext, input: z.input<typeof CheckoutInput>, meta: { idempotencyKey: string, ip?: string | null, organisation?: { id: string, name: string, approvalAboveCents: number | null } }, now = new Date()): Promise<CheckoutResult> {
   const parsed = parseInput(CheckoutInput, input)
-  const [existing] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, meta.idempotencyKey))
+  const retried = await retryOf(ctx, meta.idempotencyKey)
+  if (retried) return retried
+
+  const settings = await shopSettings(ctx)
+  const { offered, terms } = await termsOf(ctx, settings, parsed)
+  const lines = await orderedLines(ctx, parsed)
+  const country = parsed.shippingAddress.country
+  const tax = await deliveryTaxOf(ctx, settings, parsed, country)
+  // The promotions running now and the code's (SH1): what comes off each line and the shipping, before the VAT.
+  const discounted = await discountsFor(ctx, lines, parsed.code, now, goods => shippingFor(goods, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)))
+  const charged = await chargeFor(ctx, settings, lines, discounted, { country, reverseCharge: tax.reverseCharge }, now)
+  const totalCents = addMoney(eur(charged.subtotalCents), eur(charged.shippingCents)).amount
+  const { awaitingApproval, expiresAt } = holdUntil(settings, meta, totalCents, now)
+  // The address's key for this cap alone (SHADE's visitor keys): it matches no other plugin's or purpose's key.
+  const ipHash = visitorKey(ctx, 'commerce.unpaid', meta.ip)
+
+  const placement: Placement = { parsed, meta, settings, lines, charged, discounted, tax, terms, offered, totalCents, awaitingApproval, expiresAt, ipHash }
+  const order = await inTransaction(ctx, inTx => placeOrder(ctx, inTx, placement, now))
+
+  if (awaitingApproval) return { orderId: order.id, orderNumber: order.number, checkoutUrl: null }
+  return { orderId: order.id, orderNumber: order.number, checkoutUrl: await startOrderPayment(ctx, order, now) }
+}
+
+type Settings = Awaited<ReturnType<typeof shopSettings>>
+type CheckoutMeta = Parameters<typeof checkout>[2]
+type CheckoutCart = z.output<typeof CheckoutInput>
+type Terms = ReturnType<typeof acceptedText>
+type Charged = ReturnType<typeof chargeOrder>
+
+/** The cart's lines as published variants with their quantities, each SKU once. */
+interface OrderedLine {
+  variant: Variant
+  quantity: number
+}
+
+/** The VAT of the delivery: the VAT number as given, whether the business reverse-charges it, and which check decided. */
+interface DeliveryTax {
+  vatNumber: string | undefined
+  reverseCharge: boolean
+  vatNumberCheck: Awaited<ReturnType<typeof checkVatNumber>> | null
+}
+
+/** Everything a checkout worked out before its transaction, which the order is made from. */
+interface Placement {
+  parsed: CheckoutCart
+  meta: CheckoutMeta
+  settings: Settings
+  lines: OrderedLine[]
+  charged: Charged
+  discounted: Discounted
+  tax: DeliveryTax
+  terms: Terms | CheckoutCart['terms']
+  offered: Terms
+  totalCents: number
+  awaitingApproval: boolean
+  expiresAt: Date
+  ipHash: string | null
+}
+
+/** What a retry with an order's idempotency key answers: its checkout again, nothing to pay for an order that waits for approval, or the refusal; null when the key is new. */
+async function retryOf(ctx: ServiceContext, idempotencyKey: string): Promise<CheckoutResult | null> {
+  const [existing] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, idempotencyKey))
   if (existing?.paymentId) {
     const payment = await getPayment(ctx, existing.paymentId)
     if (payment.checkoutUrl) return { orderId: existing.id, orderNumber: existing.number, checkoutUrl: payment.checkoutUrl }
   }
   if (existing?.status === 'awaiting-approval') return { orderId: existing.id, orderNumber: existing.number, checkoutUrl: null }
   if (existing) throw conflict('This checkout did not go through. Please start again.')
+  return null
+}
 
-  const settings = await shopSettings(ctx)
+/** The terms the order keeps, and the shop's own text the customer ticked (the proof). */
+async function termsOf(ctx: ServiceContext, settings: Settings, parsed: CheckoutCart): Promise<{ offered: Terms, terms: Terms | CheckoutCart['terms'] }> {
   // The shop asks for the terms to be accepted (decision 11): the cart sends the text the customer ticked, which must
   // be the shop's own in one of its languages (security review S9), and that text is what is kept.
   // One of the shop's own texts (SHADE's `acceptedText`, decision 0055 point 7.11): only that is accepted, and kept as proof.
   const offered = acceptedText(await termsTextsOf(ctx, settings), parsed.terms)
   const terms = settings.requireTerms ? offered : parsed.terms
   if (settings.requireTerms && !terms) throw validation('Invalid input', [{ path: 'terms', message: 'Accept the terms to order' }])
+  return { offered, terms }
+}
+
+/** The cart's lines matched to published variants, a SKU's lines added up; VALIDATION names unknown SKUs and more than 99 of one. */
+async function orderedLines(ctx: ServiceContext, parsed: CheckoutCart): Promise<OrderedLine[]> {
   const quantities = new Map<string, number>()
   for (const line of parsed.lines) quantities.set(line.sku, (quantities.get(line.sku) ?? 0) + line.quantity)
   const variants = await publishedVariants(ctx.db, [...quantities.keys()])
@@ -279,13 +348,17 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   if (unknown.length) throw validation('Invalid input', unknown)
   const tooMany = [...quantities].filter(([, quantity]) => quantity > 99)
   if (tooMany.length) throw validation('Invalid input', tooMany.map(([sku]) => ({ path: 'lines', message: `At most 99 of "${sku}"` })))
+  return [...quantities].map(([sku, quantity]) => ({ variant: variants.get(sku)!, quantity }))
+}
 
-  const lines = [...quantities].map(([sku, quantity]) => ({ variant: variants.get(sku)!, quantity }))
-  const country = parsed.shippingAddress.country
+/**
+ * Whether the shop delivers to the country, and the VAT of the delivery. Decision 0018: the VAT of the delivery country
+ * with One-Stop-Shop, none for a business abroad (reverse charge), 0% outside the EU (export). A VAT number that does
+ * not fit an EU country is refused rather than charged silently with VAT; outside the EU the number is kept as given,
+ * unchecked.
+ */
+async function deliveryTaxOf(ctx: ServiceContext, settings: Settings, parsed: CheckoutCart, country: CheckoutCart['shippingAddress']['country']): Promise<DeliveryTax> {
   if (!settings.shipsTo.includes(country)) throw validation('Invalid input', [{ path: 'shippingAddress.country', message: 'The shop does not ship to this country' }])
-  // Decision 0018: the VAT of the delivery country with One-Stop-Shop, none for a business abroad (reverse charge),
-  // 0% outside the EU (export). A VAT number that does not fit an EU country is refused rather than charged silently
-  // with VAT; outside the EU the number is kept as given, unchecked.
   const vatNumber = parsed.business ? normalizeVatNumber(parsed.business.vatNumber) : undefined
   if (parsed.business && settings.businessCustomers && country !== HOME_COUNTRY && isEuCountry(country) && !isVatNumberOf(country, vatNumber!)) {
     throw validation('Invalid input', [{ path: 'business.vatNumber', message: 'This is not a VAT number of the delivery country' }])
@@ -298,115 +371,147 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   if (vatNumberCheck && !vatNumberCheck.valid) {
     throw validation('Invalid input', [{ path: 'business.vatNumber', message: 'This VAT number is not valid in VIES' }])
   }
-  // The promotions running now and the code's (SH1): what comes off each line and the shipping, before the VAT.
-  const discounted = await discountsFor(ctx, lines, parsed.code, now, goods => shippingFor(goods, settings, country, lines.reduce((sum, line) => sum + line.variant.weightGrams * line.quantity, 0)))
-  const charged = chargeOrder(
+  return { vatNumber, reverseCharge, vatNumberCheck }
+}
+
+/** What the order costs: the lines after their discounts, the shipping, and the VAT per rate. */
+async function chargeFor(ctx: ServiceContext, settings: Settings, lines: readonly OrderedLine[], discounted: Discounted, delivery: { country: string, reverseCharge: boolean }, now: Date): Promise<Charged> {
+  return chargeOrder(
     lines.map((line, at) => ({ unitCents: line.variant.priceCents, quantity: line.quantity, vatCategory: line.variant.vatCategory, discountCents: discounted.lineDiscounts[at]! })),
     discounted.shippingCents - discounted.shippingDiscountCents,
     // The rates in force now (the shop's own over the defaults): an order just after a rate's start gets the new one.
-    { country, oss: settings.oss, reverseCharge, rates: await vatRatesAt(ctx, now) }
+    { country: delivery.country, oss: settings.oss, reverseCharge: delivery.reverseCharge, rates: await vatRatesAt(ctx, now) }
   )
-  const { subtotalCents, shippingCents, vat } = charged
-  const totalCents = addMoney(eur(subtotalCents), eur(shippingCents)).amount
+}
+
+/** Whether the order waits for its organisation's approvers (above their limit), and when its stock hold lapses. */
+function holdUntil(settings: Settings, meta: CheckoutMeta, totalCents: number, now: Date): { awaitingApproval: boolean, expiresAt: Date } {
   const above = meta.organisation?.approvalAboveCents
   const awaitingApproval = above !== null && above !== undefined && totalCents > above
-  const expiresAt = new Date(now.getTime() + (awaitingApproval ? settings.approvalHours * 3_600_000 : settings.reservationMinutes * 60_000))
-  // The address's key for this cap alone (SHADE's visitor keys): it matches no other plugin's or purpose's key.
-  const ipHash = visitorKey(ctx, 'commerce.unpaid', meta.ip)
+  return { awaitingApproval, expiresAt: new Date(now.getTime() + (awaitingApproval ? settings.approvalHours * 3_600_000 : settings.reservationMinutes * 60_000)) }
+}
 
-  const order = await inTransaction(ctx, async (inTx) => {
-    const tx = inTx.db
-    // The code's use, taken in this transaction (SH1): when it was used up meanwhile, nothing is ordered.
-    const used = discounted.applied.find(entry => entry.code)
-    if (used && await useCode(inTx, used.code!, now) !== used.rule.id) throw validation('Invalid input', [CODE_REFUSALS.refused])
-    const orderId = randomUUID()
-    const group = orderGroup(orderId)
-    // Who orders: core's contact of the address (SHADE decision 0053 point 6), added if new, in the order's language.
-    const contactId = await findOrAddContact(inTx, { email: parsed.email, language: parsed.locale ?? null })
-    await holdUnpaid(inTx, { contactId, ipHash, group, expiresAt }, now)
-    const tracked = lines.filter(line => line.variant.trackStock).sort((a, b) => a.variant.sku.localeCompare(b.variant.sku))
-    const onHand = new Map<string, number>()
-    if (tracked.length) {
-      // Lock every tracked SKU's stock row in a stable order, creating missing rows (no stock yet) first.
-      await tx.insert(commerceStock).values(tracked.map(line => ({ sku: line.variant.sku }))).onConflictDoNothing()
-      const stock = await tx.select().from(commerceStock).where(inArray(commerceStock.sku, tracked.map(line => line.variant.sku))).orderBy(asc(commerceStock.sku)).for('update')
-      for (const row of stock) onHand.set(row.sku, row.onHand)
-      const reserved = await reservedOf(inTx, tracked.map(line => line.variant.sku), now)
-      const short = tracked.flatMap((line) => {
-        const available = onHand.get(line.variant.sku)! - (reserved.get(line.variant.sku) ?? 0)
-        return available < line.quantity ? [{ path: `lines.${line.variant.sku}`, message: available > 0 ? `Only ${available} of "${line.variant.title}" left` : `"${line.variant.title}" is sold out` }] : []
-      })
-      if (short.length) throw Object.assign(conflict('Some items are no longer available in that quantity'), { issues: short })
-    }
-    // The order's number from SHADE's numbering (decision 0055 point 7.7): this year's series, taken in this transaction.
-    const { number } = await nextNumber(inTx, 'orders', { at: now, digits: 6 })
-    const [created] = await tx.insert(commerceOrders).values({
-      id: orderId,
-      number,
-      contactId,
-      organisationId: meta.organisation?.id ?? null,
-      organisationName: meta.organisation?.name ?? null,
-      status: awaitingApproval ? 'awaiting-approval' as const : 'pending' as const,
-      name: parsed.name,
-      shippingAddress: parsed.shippingAddress,
-      locale: parsed.locale ?? null,
-      subtotalCents,
-      shippingCents,
-      totalCents,
-      vatCents: totalVat(vat),
-      vat,
-      vatCountry: charged.export || (settings.oss && !reverseCharge) ? country : HOME_COUNTRY,
-      reverseCharge,
-      vatNumberCheck: vatNumberCheck?.checkedBy ?? null,
-      company: parsed.business?.company ?? null,
-      vatNumber: vatNumber ?? null,
-      kvkNumber: parsed.business?.kvkNumber ?? null,
-      // The terms the customer ticked, and when (known issue 2.8).
-      terms: terms ? { text: terms, at: now.toISOString() } : null,
-      idempotencyKey: meta.idempotencyKey,
-      expiresAt
-    }).returning()
-    // The proof of the accepted terms (SHADE's terms acceptance): the text, its version, the contact and when; goods,
-    // so 14 days of withdrawal from receipt.
-    if (offered) await acceptTerms(inTx, { terms: 'checkout', text: offered, contactId, subject: { type: 'order', id: created!.id }, withdrawal: 'goods', at: now })
-    await tx.insert(commerceOrderLines).values(lines.map((line, position) => ({
-      orderId: created!.id,
-      position,
-      sku: line.variant.sku,
-      productId: line.variant.productId,
-      title: line.variant.title,
-      unitCents: charged.lines[position]!.unitCents,
-      quantity: line.quantity,
-      totalCents: charged.lines[position]!.totalCents,
-      discountCents: charged.lines[position]!.discountCents,
-      vatRate: charged.lines[position]!.vatRate
-    })))
-    if (discounted.applied.length) {
-      await tx.insert(commerceOrderDiscounts).values(discounted.applied.map((entry, position) => ({
-        orderId: created!.id,
-        position,
-        promotionId: entry.rule.id,
-        name: entry.rule.name,
-        kind: entry.rule.kind,
-        code: entry.code ? codeAsTyped(entry.code) : null,
-        goodsCents: entry.goodsCents,
-        shippingCents: entry.shippingCents
-      })))
-    }
-    // The stock, held for the order until its reservation lapses (SHADE's holds, decision 0055 point 7.5): checked
-    // again under the holds' own lock, against what is on hand.
-    for (const line of tracked) {
-      await hold(inTx, { resource: skuResource(line.variant.sku), quantity: line.quantity, capacity: onHand.get(line.variant.sku)!, expiresAt, group }, now)
-    }
-    await recordAudit(tx, ctx, { action: 'commerce.checkout', targetType: 'commerce-order', targetId: created!.id, summary: `Order ${created!.number} placed`, meta: { totalCents: created!.totalCents } })
-    await sendOrderEvent(ctx, tx, 'order.created', created!)
-    // Its approvers are told it waits, once this commits (M4d).
-    if (awaitingApproval) await queueOrderEmail(ctx, tx, { kind: 'awaiting-approval', orderId: created!.id })
-    return created!
+/**
+ * The order's transaction: the code's use, the contact, the unpaid-orders cap, the stock check, the order with its
+ * lines, discounts, terms proof and stock holds, then the audit entry and events.
+ */
+async function placeOrder(ctx: ServiceContext, inTx: ServiceContext, placement: Placement, now: Date): Promise<OrderRow> {
+  const tx = inTx.db
+  const { parsed, discounted, expiresAt } = placement
+  // The code's use, taken in this transaction (SH1): when it was used up meanwhile, nothing is ordered.
+  const used = discounted.applied.find(entry => entry.code)
+  if (used && await useCode(inTx, used.code!, now) !== used.rule.id) throw validation('Invalid input', [CODE_REFUSALS.refused])
+  const orderId = randomUUID()
+  const group = orderGroup(orderId)
+  // Who orders: core's contact of the address (SHADE decision 0053 point 6), added if new, in the order's language.
+  const contactId = await findOrAddContact(inTx, { email: parsed.email, language: parsed.locale ?? null })
+  await holdUnpaid(inTx, { contactId, ipHash: placement.ipHash, group, expiresAt }, now)
+  const { tracked, onHand } = await checkStock(inTx, placement.lines, now)
+  // The order's number from SHADE's numbering (decision 0055 point 7.7): this year's series, taken in this transaction.
+  const { number } = await nextNumber(inTx, 'orders', { at: now, digits: 6 })
+  const created = await insertOrder(tx, placement, { id: orderId, number, contactId }, now)
+  // The proof of the accepted terms (SHADE's terms acceptance): the text, its version, the contact and when; goods,
+  // so 14 days of withdrawal from receipt.
+  if (placement.offered) await acceptTerms(inTx, { terms: 'checkout', text: placement.offered, contactId, subject: { type: 'order', id: created.id }, withdrawal: 'goods', at: now })
+  await insertOrderLines(tx, created.id, placement)
+  await insertOrderDiscounts(tx, created.id, discounted)
+  // The stock, held for the order until its reservation lapses (SHADE's holds, decision 0055 point 7.5): checked
+  // again under the holds' own lock, against what is on hand.
+  for (const line of tracked) {
+    await hold(inTx, { resource: skuResource(line.variant.sku), quantity: line.quantity, capacity: onHand.get(line.variant.sku)!, expiresAt, group }, now)
+  }
+  await recordAudit(tx, ctx, { action: 'commerce.checkout', targetType: 'commerce-order', targetId: created.id, summary: `Order ${created.number} placed`, meta: { totalCents: created.totalCents } })
+  await sendOrderEvent(ctx, tx, 'order.created', created)
+  // Its approvers are told it waits, once this commits (M4d).
+  if (placement.awaitingApproval) await queueOrderEmail(ctx, tx, { kind: 'awaiting-approval', orderId: created.id })
+  return created
+}
+
+/**
+ * Locks the stock rows of the tracked SKUs in SKU order and checks what is available (on hand less what orders being
+ * paid hold): CONFLICT lists what is short, nothing is reserved. Returns the tracked lines and what is on hand.
+ */
+async function checkStock(inTx: ServiceContext, lines: readonly OrderedLine[], now: Date): Promise<{ tracked: OrderedLine[], onHand: Map<string, number> }> {
+  const tx = inTx.db
+  const tracked = lines.filter(line => line.variant.trackStock).sort((a, b) => a.variant.sku.localeCompare(b.variant.sku))
+  const onHand = new Map<string, number>()
+  if (!tracked.length) return { tracked, onHand }
+  // Lock every tracked SKU's stock row in a stable order, creating missing rows (no stock yet) first.
+  await tx.insert(commerceStock).values(tracked.map(line => ({ sku: line.variant.sku }))).onConflictDoNothing()
+  const stock = await tx.select().from(commerceStock).where(inArray(commerceStock.sku, tracked.map(line => line.variant.sku))).orderBy(asc(commerceStock.sku)).for('update')
+  for (const row of stock) onHand.set(row.sku, row.onHand)
+  const reserved = await reservedOf(inTx, tracked.map(line => line.variant.sku), now)
+  const short = tracked.flatMap((line) => {
+    const available = onHand.get(line.variant.sku)! - (reserved.get(line.variant.sku) ?? 0)
+    return available < line.quantity ? [{ path: `lines.${line.variant.sku}`, message: available > 0 ? `Only ${available} of "${line.variant.title}" left` : `"${line.variant.title}" is sold out` }] : []
   })
+  if (short.length) throw Object.assign(conflict('Some items are no longer available in that quantity'), { issues: short })
+  return { tracked, onHand }
+}
 
-  if (awaitingApproval) return { orderId: order.id, orderNumber: order.number, checkoutUrl: null }
-  return { orderId: order.id, orderNumber: order.number, checkoutUrl: await startOrderPayment(ctx, order, now) }
+/** The order's row: its money, VAT, the delivery and business details, and the terms the customer ticked. */
+async function insertOrder(tx: DbOrTx, placement: Placement, made: { id: string, number: string, contactId: string }, now: Date): Promise<OrderRow> {
+  const { parsed, meta, settings, charged, tax, terms } = placement
+  const country = parsed.shippingAddress.country
+  const [created] = await tx.insert(commerceOrders).values({
+    id: made.id,
+    number: made.number,
+    contactId: made.contactId,
+    organisationId: meta.organisation?.id ?? null,
+    organisationName: meta.organisation?.name ?? null,
+    status: placement.awaitingApproval ? 'awaiting-approval' as const : 'pending' as const,
+    name: parsed.name,
+    shippingAddress: parsed.shippingAddress,
+    locale: parsed.locale ?? null,
+    subtotalCents: charged.subtotalCents,
+    shippingCents: charged.shippingCents,
+    totalCents: placement.totalCents,
+    vatCents: totalVat(charged.vat),
+    vat: charged.vat,
+    vatCountry: charged.export || (settings.oss && !tax.reverseCharge) ? country : HOME_COUNTRY,
+    reverseCharge: tax.reverseCharge,
+    vatNumberCheck: tax.vatNumberCheck?.checkedBy ?? null,
+    company: parsed.business?.company ?? null,
+    vatNumber: tax.vatNumber ?? null,
+    kvkNumber: parsed.business?.kvkNumber ?? null,
+    // The terms the customer ticked, and when (known issue 2.8).
+    terms: terms ? { text: terms, at: now.toISOString() } : null,
+    idempotencyKey: meta.idempotencyKey,
+    expiresAt: placement.expiresAt
+  }).returning()
+  return created!
+}
+
+/** The order's lines, as charged. */
+async function insertOrderLines(tx: DbOrTx, orderId: string, placement: Placement): Promise<void> {
+  const { lines, charged } = placement
+  await tx.insert(commerceOrderLines).values(lines.map((line, position) => ({
+    orderId,
+    position,
+    sku: line.variant.sku,
+    productId: line.variant.productId,
+    title: line.variant.title,
+    unitCents: charged.lines[position]!.unitCents,
+    quantity: line.quantity,
+    totalCents: charged.lines[position]!.totalCents,
+    discountCents: charged.lines[position]!.discountCents,
+    vatRate: charged.lines[position]!.vatRate
+  })))
+}
+
+/** The promotions and code that took something off the order. */
+async function insertOrderDiscounts(tx: DbOrTx, orderId: string, discounted: Discounted): Promise<void> {
+  if (!discounted.applied.length) return
+  await tx.insert(commerceOrderDiscounts).values(discounted.applied.map((entry, position) => ({
+    orderId,
+    position,
+    promotionId: entry.rule.id,
+    name: entry.rule.name,
+    kind: entry.rule.kind,
+    code: entry.code ? codeAsTyped(entry.code) : null,
+    goodsCents: entry.goodsCents,
+    shippingCents: entry.shippingCents
+  })))
 }
 
 /**
