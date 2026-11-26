@@ -35,7 +35,9 @@ pnpm exec shade-plugin sign dist/commerce-<version>.shade-plugin.json --name <ke
 
 An instance installs the signed package on its Plugins screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
 Anyone can build this plugin from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_PLUGIN_KEYS`, or an admin approves the package.
-The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release.
+The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release,
+and in `client/package.json` with a section in `client/CHANGELOG.md`: pushing the tag `v<version>` publishes the
+client package for frontends to npm, with provenance (`.github/workflows/release.yml`).
 
 The VAT rates are SHADE's since batch EB4 (its tax part, decision 0055 point 7.6): their check before a release is
 SHADE's (`pnpm vat-rates:check`), and a business sets a changed rate on Settings, *VAT rates*.
@@ -154,6 +156,12 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   keep the cart's id in a kept state `cart`; Cart checks out idempotently and keeps the order's id in a kept state
   `order`, which Order status asks about while it is pending: as soon as the order changes (realtime updates, SHADE decision 0010
   point 24) and every 30 seconds in case it missed one.
+- `client/`: `@shadestack/commerce-client`, the shop's state and actions for frontends without the website plugin
+  (SHADE decision 0017 point 3): typed functions for the cart and product routes and `createCart`, a cart store that
+  keeps its id under `shade.kept.cart`, the Cart starter's kept state. A package of its own in the workspace
+  (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run time, released with the plugin at
+  its version (`.github/workflows/release.yml`, the workspace's `pnpm release:client plugins/commerce`). Its README is
+  the contract.
 - Promotions and discount codes (SH1): rules and the price history in `shared/promotions.ts` and `server/promotions.ts`
   (team functions behind `commerce.promotions.manage`; `recordPrices`, a publish check after `uniqueSkus`, keeps
   `commerce_price_history`; retention `promotions` and `price-history`, at least `KEEP_PRICES_DAYS`); the pure pricing
@@ -285,6 +293,15 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
 - `test/server/cart.test.ts`: the cart on the server (a new cart then the same, lines kept in place, at today's
   prices with shipping and VAT; two adds to one cart at the same moment keep both; only what is for sale, at most 99; checked out with its form and removed; a bot's
   honeypot refused; a product's variants with prices and stock; carts gone after 30 days).
+- `test/contract/client-types.test.ts` (in `pnpm typecheck`): the client package's types are `z.input` of each route's
+  input and `z.output` of its answer. `test/contract/client-routes.test.ts` (Postgres, fake Mollie): the client's route
+  functions and cart on the real routes, served as SHADE's account API serves them (idempotent answers kept by key):
+  a product, an empty cart, a cart filled, a refused SKU and email with their fields, and a checkout whose answer is
+  lost placing one order.
+- `client/test/`: the client package's own tests (`pnpm test` in `client/`, a fake fetch and storage): the routes'
+  addresses, query, body and idempotency key; the cart's state replaced on every change, its id kept and told as the
+  starters keep it, heard from islands and other tabs; checkout's key reused through no answer, 5xx, 429 and a 409
+  still running, new after a success, a refusal or a changed form; nothing touched on a server.
 - `plugins/commerce/e2e/site/shop.spec.ts` ("a customer buys from the shop and pays"), on the pages the website
   plugin's site seed made for the starters and the products' template this plugin's `e2e/site-seed.ts` adds
   (/winkel/<slug>, Add to cart bound to the slug): grid prices, axe; the mug added, the poster's large size chosen,

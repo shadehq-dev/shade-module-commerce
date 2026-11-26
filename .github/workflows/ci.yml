@@ -81,4 +81,8 @@ jobs:
 
       - run: pnpm --dir plugins/commerce typecheck
 
+      - run: pnpm --dir plugins/commerce/client typecheck
+
       - run: pnpm --dir plugins/commerce test
+
+      - run: pnpm --dir plugins/commerce/client test

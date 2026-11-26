@@ -1,0 +1,80 @@
+name: Release
+
+# Publishes @shadestack/commerce-client, this plugin's client package for frontends (client/), to npm (SHADE decision
+# 0020; decision 0017 point 3): on a release tag `v<version>`, or by hand, where it is a dry run unless `publish` is
+# ticked. It is released with the plugin, at the plugin's version; the plugin itself reaches instances as a signed
+# package (README, Releasing it). The workspace's `pnpm release:client` builds and checks the package and refuses a
+# version npm has already, one that isn't the plugin's, one without a CHANGELOG.md section, a kit range npm can't give
+# and a git tree with changes.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm (otherwise a dry run)
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Check and publish the client package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # npm provenance: the signed statement of which workflow run built the package.
+      id-token: write
+    steps:
+      # This repository installs only inside the SHADE workspace (decision 0007). The workspace and its submodules
+      # are private: SHADE_WORKSPACE_TOKEN is a token that may read the shadehq-dev repositories.
+      - uses: actions/checkout@v7
+        with:
+          repository: shadehq-dev/shade-workspace
+          submodules: recursive
+          token: ${{ secrets.SHADE_WORKSPACE_TOKEN }}
+          persist-credentials: false
+
+      - name: This plugin at the commit to release
+        working-directory: plugins/commerce
+        run: |
+          git fetch --depth 1 origin ${{ github.sha }}
+          git checkout --quiet ${{ github.sha }}
+
+      - uses: pnpm/action-setup@v6
+
+      # registry-url writes the .npmrc that reads the token from NODE_AUTH_TOKEN, given to the publishing step only.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          registry-url: https://registry.npmjs.org/
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --dir plugins/commerce typecheck
+
+      - run: pnpm --dir plugins/commerce/client typecheck
+
+      - run: pnpm --dir plugins/commerce test
+
+      - run: pnpm --dir plugins/commerce/client test
+
+      - name: Dry run
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        run: pnpm release:client plugins/commerce --dry-run
+
+      - name: Publish
+        if: github.event_name == 'push' || inputs.publish
+        run: pnpm release:client plugins/commerce --publish
+        env:
+          NPM_CONFIG_PROVENANCE: 'true'
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
