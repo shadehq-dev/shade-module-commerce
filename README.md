@@ -305,7 +305,8 @@ Facts the guide used to give, kept here for developers.
 
 - The products data source's category setting is named `category`, not `filterCategory` like collection sources.
 - Checkout needs an `Idempotency-Key` header of 8–128 printable characters; a retry with the same key returns the same
-  order and payment page, and is refused if that attempt had failed. At checkout the tracked SKUs are locked in SKU
+  order and payment page while it waits for payment, answers the order without a payment page once it is paid, and is
+  refused if that attempt had failed. At checkout the tracked SKUs are locked in SKU
   order; a shortage is CONFLICT listing what is left. The order number is a sequence per UTC year taken inside the
   checkout transaction. Mollie's return address is `<site URL>/<order page>?order=<id>`. Shipping countries are
   the setting *Shipping countries* (`shippingCountries`, chosen from `SHIPPING_COUNTRY_CHOICES` in

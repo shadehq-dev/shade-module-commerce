@@ -316,9 +316,11 @@ interface Placement {
   ipHash: string | null
 }
 
-/** What a retry with an order's idempotency key answers: its checkout again, nothing to pay for an order that waits for approval, or the refusal; null when the key is new. */
+/** What a retry with an order's idempotency key answers: its checkout again while it waits for payment, nothing to pay for an order that waits for approval or is already paid, or the refusal; null when the key is new. */
 async function retryOf(ctx: ServiceContext, idempotencyKey: string): Promise<CheckoutResult | null> {
   const [existing] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, idempotencyKey))
+  // An order past payment has nothing left to pay: its customer is not sent to the provider's checkout again.
+  if (existing && ['paid', 'fulfilled', 'refunded'].includes(existing.status)) return { orderId: existing.id, orderNumber: existing.number, checkoutUrl: null }
   // An order whose payment ended unpaid keeps its payment's checkout address, which no longer works: only the refusal fits.
   if (existing?.paymentId && !['failed', 'expired', 'cancelled'].includes(existing.status)) {
     const payment = await getPayment(ctx, existing.paymentId)

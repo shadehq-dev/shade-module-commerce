@@ -72,7 +72,7 @@ export interface CheckoutResult {
   orderId: string
   /** Order number shown to the customer, e.g. `2026-000123`. */
   orderNumber: string
-  /** Redirect the browser here (the provider's hosted checkout); null while an order for an organisation waits for approval. */
+  /** Redirect the browser here (the provider's hosted checkout); null while an order for an organisation waits for approval, and for a retry of an order that is already paid. */
   checkoutUrl: string | null
 }
 

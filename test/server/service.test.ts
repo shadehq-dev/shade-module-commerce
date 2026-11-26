@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PaymentStatus } from '@shadestack/plugin-payments/shared'
+import type { OrderStatus } from '../../shared/schema.ts'
 import payments from '@shadestack/plugin-payments'
 import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
 import commerce from '../../plugin.ts'
@@ -165,6 +166,25 @@ describe('commerce', () => {
     const placed = await order(lines, `ended-${status}`)
     await report(placed.orderId, status)
     await expect(order(lines, `ended-${status}`)).rejects.toMatchObject({ code: 'CONFLICT', message: 'This checkout did not go through. Please start again.' })
+  })
+
+  it.each<[OrderStatus, 'checkout' | 'done' | 'refused']>([
+    ['pending', 'checkout'],
+    ['paid', 'done'],
+    ['fulfilled', 'done'],
+    ['refunded', 'done'],
+    ['failed', 'refused'],
+    ['expired', 'refused'],
+    ['cancelled', 'refused']
+  ])('answers a retry of an order that is %s with %s', async (status, answer) => {
+    const lines = [{ sku: 'MOK', quantity: 1 }]
+    const placed = await order(lines, `status-${status}`)
+    await test.db.update(commerceOrders).set({ status, ...(status === 'paid' ? { paidAt: new Date() } : {}) }).where(eq(commerceOrders.id, placed.orderId))
+    const retry = order(lines, `status-${status}`)
+    if (answer === 'refused') return expect(retry).rejects.toMatchObject({ code: 'CONFLICT', message: 'This checkout did not go through. Please start again.' })
+    if (answer === 'checkout') return expect(retry).resolves.toEqual(placed)
+    // Nothing to pay: the order and its number, no address to pay at.
+    return expect(retry).resolves.toEqual({ orderId: placed.orderId, orderNumber: placed.orderNumber, checkoutUrl: null })
   })
 
   it('never sells the last one twice', async () => {
