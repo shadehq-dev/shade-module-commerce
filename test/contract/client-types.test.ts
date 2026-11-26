@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import type * as z from 'zod'
 import type * as client from '../../client/src/types.ts'
-import type { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartCodeAnswer, CartCodeInput, CartViewQuery, ProductAnswer } from '../../shared/schema.ts'
+import type { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartCodeAnswer, CartCodeInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, OrderStatusAnswer, ProductAnswer } from '../../shared/schema.ts'
 import type { ShippingCountry } from '../../shared/countries.ts'
 
 /*
@@ -15,6 +15,9 @@ describe('the client package\'s types', () => {
     expectTypeOf<client.CartViewQuery>().toEqualTypeOf<z.input<typeof CartViewQuery>>()
     expectTypeOf<client.CartCodeInput>().toEqualTypeOf<z.input<typeof CartCodeInput>>()
     expectTypeOf<client.CartCheckoutInput>().toEqualTypeOf<z.input<typeof CartCheckoutInput>>()
+    expectTypeOf<client.MyOrdersQuery>().toEqualTypeOf<z.input<typeof MyOrdersQuery>>()
+    // `GET /order-status` declares no query schema: it reads `order` itself (`server/routes.ts`).
+    expectTypeOf<client.OrderStatusQuery>().toEqualTypeOf<{ order: string }>()
     // `quantity` is coerced (a form sends text), so its input is anything; the JSON a frontend sends is a number.
     expectTypeOf<Omit<client.CartChangeInput, 'quantity'>>().toEqualTypeOf<Omit<z.input<typeof CartChangeInput>, 'quantity'>>()
     expectTypeOf<NonNullable<client.CartChangeInput['quantity']>>().toEqualTypeOf<z.output<typeof CartChangeInput>['quantity']>()
@@ -26,5 +29,7 @@ describe('the client package\'s types', () => {
     expectTypeOf<client.CartCodeAnswer>().toEqualTypeOf<z.output<typeof CartCodeAnswer>>()
     expectTypeOf<client.CartCheckoutAnswer>().toEqualTypeOf<z.output<typeof CartCheckoutAnswer>>()
     expectTypeOf<client.Product>().toEqualTypeOf<z.output<typeof ProductAnswer>>()
+    expectTypeOf<client.OrderStatus>().toEqualTypeOf<z.output<typeof OrderStatusAnswer>>()
+    expectTypeOf<client.MyOrders>().toEqualTypeOf<z.output<typeof MyOrdersAnswer>>()
   })
 })

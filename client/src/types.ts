@@ -102,6 +102,43 @@ export interface CartCheckoutAnswer {
   pay: string
 }
 
+/** `GET /order-status`: an order by its id, which only its customer's browser holds. */
+export interface OrderStatusQuery {
+  order: string
+}
+
+/**
+ * An order's number and status for its order page. The status is one of `awaiting-approval`, `pending` (the payment
+ * is being processed), `paid`, `failed`, `expired`, `fulfilled` (sent), `cancelled` and `refunded`.
+ */
+export interface OrderStatus {
+  number: string
+  status: string
+  /** Once sent with a tracking number: the carrier, the number, and a known carrier's https tracking page (else null). */
+  tracking: { carrier: string, number: string, url: string | null } | null
+}
+
+/** `GET /my/orders`: the page's language, for the amounts. */
+export interface MyOrdersQuery {
+  locale?: string
+}
+
+/** One of a signed-in visitor's orders, with its total in the page's language. */
+export interface MyOrder {
+  id: string
+  number: string
+  /** When it was placed: an ISO date and time. */
+  placed: string
+  /** As `OrderStatus.status`. */
+  status: string
+  total: string
+}
+
+/** A signed-in visitor's own orders, newest first (the newest 50). */
+export interface MyOrders {
+  orders: MyOrder[]
+}
+
 /** `GET /product`: a published product by its slug. */
 export interface ProductQuery {
   slug: string

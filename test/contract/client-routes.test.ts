@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import payments from '@shadestack/plugin-payments'
-import { fakeMollie, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import { isShadeError } from '@shadestack/plugin-sdk/server'
-import { createEntry, grantCapability, memoryCounters, publishEntry, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import { createCart, getProduct, viewCart } from '../../client/src/index.ts'
+import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
+import { isShadeError, type PluginAccount } from '@shadestack/plugin-sdk/server'
+import { createEntry, grantCapability, memoryCounters, publishEntry, runQueuedJobs, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { createCart, createMyOrders, createOrderStatus, getProduct, viewCart } from '../../client/src/index.ts'
 import commerce from '../../plugin.ts'
 import { routes } from '../../server/routes.ts'
 import { commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
@@ -29,6 +29,9 @@ describe('the client package on the shop\'s routes', () => {
   let mollie: FakeMollie
   /** Checkout answers the server gave that the browser never got (the connection dropped). */
   let dropNextCheckout = false
+  /** The visitor signed in on the site, for the account's routes; none by default. */
+  let signedIn: PluginAccount | undefined
+  const form = { fullName: 'Ann de Vries', email: 'ann@example.org', line1: 'Voorbeeldstraat', houseNumber: '1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
   /** An idempotent route's kept answers by key, as the API keeps them: a retry with the same body gets the answer again. */
   const kept = new Map<string, { body: string, status: number, answer: unknown }>()
@@ -41,7 +44,8 @@ describe('the client package on the shop\'s routes', () => {
         query: Object.fromEntries(url.searchParams),
         body: typeof init.body === 'string' ? JSON.parse(init.body) as unknown : undefined,
         headers: Object.fromEntries(new Headers(init.headers)),
-        ip: '203.0.113.1'
+        ip: '203.0.113.1',
+        ...(signedIn ? { account: signedIn } : {})
       })
       return { status: 200, answer: route.answer ? route.answer.parse(answer) : answer }
     } catch (error) {
@@ -50,13 +54,14 @@ describe('the client package on the shop\'s routes', () => {
     }
   }
 
-  /** A fetch that serves the plugin's public routes as SHADE's account API does, for a visitor who isn't signed in. */
+  /** A fetch that serves the plugin's visitor routes as SHADE's account API does: the account's only to `signedIn`. */
   const shop: typeof fetch = async (input, init = {}) => {
     const url = new URL(String(input), 'https://example.org')
     const method = init.method ?? 'GET'
     const path = url.pathname.replace(/^\/api\/v1\/account\/commerce/, '')
-    const route = routes.find(each => each.method === method && each.path === path && each.auth === 'public')
+    const route = routes.find(each => each.method === method && each.path === path && (each.auth === 'public' || each.auth === 'account'))
     if (!route || !url.pathname.startsWith('/api/v1/account/commerce/')) return json(404, { error: { code: 'NOT_FOUND', message: 'Not found' } })
+    if (route.auth === 'account' && !signedIn) return json(401, { error: { code: 'UNAUTHORIZED', message: 'Sign in first' } })
     const key = new Headers(init.headers).get('idempotency-key')
     const body = typeof init.body === 'string' ? init.body : ''
     const before = route.idempotent && key ? kept.get(key) : undefined
@@ -88,8 +93,12 @@ describe('the client package on the shop\'s routes', () => {
     await storeMollieKey(test)
     // A fresh database, migrations and products: more than the default 10 seconds on a busy machine.
   }, 60_000)
-  afterAll(() => test.close())
-  afterEach(() => mollie?.restore())
+  // One fake Mollie for every checkout here: its payment ids count up, and the payments table holds each once.
+  beforeAll(() => void (mollie = fakeMollie()))
+  afterAll(async () => {
+    mollie.restore()
+    await test.close()
+  })
 
   it('read a product and an empty cart, as a server rendering a page does', async () => {
     expect(await getProduct({ slug: 'mok', locale: 'nl' }, { fetch: shop })).toMatchObject({ title: 'Mok', choose: false, sku: 'MOK', variants: [{ sku: 'MOK', available: true }] })
@@ -98,7 +107,6 @@ describe('the client package on the shop\'s routes', () => {
   })
 
   it('fill a cart, try a code, and check out once however often the answer is lost', async () => {
-    mollie = fakeMollie()
     const cart = createCart({ fetch: shop, storage: null, locale: 'nl' })
     expect(await cart.add('MOK', 2)).toMatchObject({ count: 2, lines: [{ sku: 'MOK', quantity: 2 }] })
     const id = cart.store.getSnapshot().data.id
@@ -108,7 +116,6 @@ describe('the client package on the shop\'s routes', () => {
     expect(await cart.setCode('BESTAATNIET')).toMatchObject({ applied: false })
     expect(await cart.set('MOK', 1)).toMatchObject({ id, count: 1 })
 
-    const form = { fullName: 'Ann de Vries', email: 'ann@example.org', line1: 'Voorbeeldstraat', houseNumber: '1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
     await expect(cart.checkout({ ...form, email: 'not an address' })).rejects.toMatchObject({ status: 422 })
     expect(Object.keys(cart.store.getSnapshot().error?.issues ?? {})).toEqual(['email'])
     // The server places the order but the browser never hears it: the retry, with the same key, gets that order.
@@ -118,5 +125,31 @@ describe('the client package on the shop\'s routes', () => {
     expect(placed).toEqual({ order: expect.stringMatching(/^[0-9a-f-]{36}$/), number: expect.stringMatching(/^\d{4}-\d{6}$/), pay: expect.stringMatching(/^https:\/\//) })
     expect(await test.db.select({ id: commerceOrders.id }).from(commerceOrders)).toEqual([{ id: placed.order }])
     expect(cart.store.getSnapshot()).toMatchObject({ status: 'idle', data: { id: '', view: null } })
+  })
+
+  it('show an order from checkout until it is paid, and a signed-in visitor\'s own orders', async () => {
+    const cart = createCart({ fetch: shop, storage: null, locale: 'nl' })
+    await cart.add('MOK')
+    const placed = await cart.checkout(form)
+    const order = createOrderStatus({ fetch: shop, order: placed.order })
+    expect(await order.load()).toEqual({ number: placed.number, status: 'pending', tracking: null })
+    // Mollie says it is paid, and the shop hears it from the payments plugin.
+    const [payment] = await test.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, placed.order))
+    mollie.report(payment!.providerPaymentId!, { status: 'paid' })
+    await callMollieWebhook(test, payment!.providerPaymentId!)
+    await runQueuedJobs(test.ctx())
+    expect(await order.load()).toEqual({ number: placed.number, status: 'paid', tracking: null })
+    await expect(createOrderStatus({ fetch: shop, order: crypto.randomUUID() }).load()).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' })
+
+    // Ann ordered as a guest; signed in with that address, the orders are hers, newest first.
+    await expect(createMyOrders({ fetch: shop }).load()).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' })
+    signedIn = { id: crypto.randomUUID(), email: 'ann@example.org', roles: [] }
+    try {
+      const mine = await createMyOrders({ fetch: shop, locale: 'en' }).load()
+      expect(mine).toHaveLength(2)
+      expect(mine[0]).toEqual({ id: placed.order, number: placed.number, placed: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), status: 'paid', total: expect.stringMatching(/^€\d+\.\d\d$/) })
+    } finally {
+      signedIn = undefined
+    }
   })
 })

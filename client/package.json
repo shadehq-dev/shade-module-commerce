@@ -16,7 +16,7 @@
     "url": "git+https://github.com/shadehq-dev/shade-plugin-commerce.git",
     "directory": "client"
   },
-  "description": "The shop's state and actions for any frontend, without the website plugin: typed route functions and a cart store for the commerce plugin's visitor routes.",
+  "description": "The shop's state and actions for any frontend, without the website plugin: typed route functions and stores for the cart, the order page and a visitor's own orders, on the commerce plugin's visitor routes.",
   "exports": {
     ".": "./src/index.ts"
   },

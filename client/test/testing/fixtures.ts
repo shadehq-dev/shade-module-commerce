@@ -1,4 +1,32 @@
 import type { KeptStorage } from '@shadestack/client/kept'
+import { vi } from 'vitest'
+
+/** A browser as far as the stores need one: `window` and the page's events. Undone by `vi.unstubAllGlobals()`. */
+export function inBrowser() {
+  const page = new EventTarget()
+  vi.stubGlobal('window', globalThis)
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
+  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
+  vi.stubGlobal('dispatchEvent', page.dispatchEvent.bind(page))
+  return page
+}
+
+/** The browser's `EventSource` as far as `listenForChanges` uses it: each one made, to tell a change on or check closed. */
+export function fakeEventSource() {
+  const made: { url: string, withCredentials: boolean, closed: boolean, changed: () => void }[] = []
+  class FakeEventSource extends EventTarget {
+    constructor(url: string, init?: EventSourceInit) {
+      super()
+      const source = { url, withCredentials: init?.withCredentials ?? false, closed: false, changed: () => void this.dispatchEvent(new Event('changed')) }
+      made.push(source)
+      this.close = () => void (source.closed = true)
+    }
+
+    close: () => void
+  }
+  vi.stubGlobal('EventSource', FakeEventSource)
+  return made
+}
 
 /** One call the fake fetch got: method, path with its query, headers and the JSON body. */
 export interface Call {

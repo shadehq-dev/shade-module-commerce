@@ -2,17 +2,7 @@ import { ShadeApiError } from '@shadestack/client'
 import { announceKept, listenKept, writeKept, type KeptChange } from '@shadestack/client/kept'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCart, type CartState } from '../src/cart.ts'
-import { CART, cartView, fakeFetch, memoryStorage, OTHER_CART, type Answer, type Call } from './testing/fixtures.ts'
-
-/** A browser as far as the cart needs one: `window` and the page's events. */
-function inBrowser() {
-  const page = new EventTarget()
-  vi.stubGlobal('window', globalThis)
-  vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
-  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
-  vi.stubGlobal('dispatchEvent', page.dispatchEvent.bind(page))
-  return page
-}
+import { CART, cartView, fakeFetch, inBrowser, memoryStorage, OTHER_CART, type Answer, type Call } from './testing/fixtures.ts'
 
 /** The shop's routes as far as the cart uses them: one cart, `CART`, with `count` items. */
 function shop(overrides: (call: Call) => Answer | undefined = () => undefined) {
@@ -163,6 +153,8 @@ describe('checkout', () => {
     const failures: Answer[] = [new TypeError('Failed to fetch'), refusal(503, 'UNAVAILABLE', undefined, 'api.errors.maintenance'), refusal(429, 'RATE_LIMITED')]
     const { fetch, calls } = shop(call => (call.url.pathname.endsWith('/cart/checkout') ? failures.shift() : undefined))
     const cart = createCart({ fetch, storage, locale: 'nl' })
+    const told: KeptChange[] = []
+    const stop = listenKept(change => void told.push(change))
     await cart.load()
     for (let i = 0; i < 3; i++) await expect(cart.checkout(form)).rejects.toThrow()
     expect(cart.store.getSnapshot().error).toMatchObject({ status: 429, code: 'RATE_LIMITED' })
@@ -175,6 +167,10 @@ describe('checkout', () => {
     expect(calls.at(-1)!.body).toEqual({ ...form, cart: CART, locale: 'nl' })
     expect(cart.store.getSnapshot()).toMatchObject({ status: 'idle', data: { id: '', view: null } })
     expect(kept.get('shade.kept.cart')).toBe('""')
+    // The order is kept for the order page, as the Cart starter keeps it, and told to the page's Order status.
+    expect(kept.get('shade.kept.order')).toBe(JSON.stringify(placed.order))
+    expect(told).toContainEqual({ name: 'order', type: 'text', value: placed.order, from: expect.stringMatching(/^commerce-cart:/) })
+    stop()
     // The next order is a new attempt.
     await cart.add('MOK')
     await cart.checkout(form)

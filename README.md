@@ -157,8 +157,9 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   `order`, which Order status asks about while it is pending: as soon as the order changes (realtime updates, SHADE decision 0010
   point 24) and every 30 seconds in case it missed one.
 - `client/`: `@shadestack/commerce-client`, the shop's state and actions for frontends without the website plugin
-  (SHADE decision 0017 point 3): typed functions for the cart and product routes and `createCart`, a cart store that
-  keeps its id under `shade.kept.cart`, the Cart starter's kept state. A package of its own in the workspace
+  (SHADE decision 0017 point 3): typed functions for the cart, product and order routes; `createCart`, a cart store that
+  keeps its id under `shade.kept.cart`, the Cart starter's kept state; `createOrderStatus`, the order kept under
+  `shade.kept.order` followed as Order status follows it; and `createMyOrders`. A package of its own in the workspace
   (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run time, released with the plugin at
   its version (`.github/workflows/release.yml`, the workspace's `pnpm release:client plugins/commerce`). Its README is
   the contract.

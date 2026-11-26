@@ -1,6 +1,6 @@
 import { ShadeApiError } from '@shadestack/client'
 import { describe, expect, it } from 'vitest'
-import { addToCart, checkoutCart, getProduct, setCartCode, setCartQuantity, viewCart } from '../src/routes.ts'
+import { addToCart, checkoutCart, getMyOrders, getOrderStatus, getProduct, routeAddress, setCartCode, setCartQuantity, viewCart } from '../src/routes.ts'
 import { CART, cartView, fakeFetch } from './testing/fixtures.ts'
 
 describe('the route functions', () => {
@@ -38,5 +38,22 @@ describe('the route functions', () => {
     await expect(refused).rejects.toBeInstanceOf(ShadeApiError)
     await expect(refused).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' })
     expect(calls[0]!.url.pathname + calls[0]!.url.search).toBe('/api/v1/account/commerce/product?slug=mok&locale=nl')
+  })
+
+  it('read an order\'s status by its id, and a signed-in visitor\'s own orders', async () => {
+    const { fetch, calls } = fakeFetch(call => ({ body: call.url.pathname.endsWith('/order-status') ? { number: '2026-000001', status: 'paid', tracking: null } : { orders: [] } }))
+    expect(await getOrderStatus({ order: CART }, { fetch })).toEqual({ number: '2026-000001', status: 'paid', tracking: null })
+    expect(await getMyOrders({}, { fetch })).toEqual({ orders: [] })
+    await getMyOrders({ locale: 'en' }, { fetch })
+    expect(calls.map(call => call.url.pathname + call.url.search)).toEqual([
+      `/api/v1/account/commerce/order-status?order=${CART}`,
+      '/api/v1/account/commerce/my/orders',
+      '/api/v1/account/commerce/my/orders?locale=en'
+    ])
+  })
+
+  it('give a route\'s address as callAccountRoute makes it, for its server-sent events', () => {
+    expect(routeAddress('/order-status', { order: CART })).toBe(`/api/v1/account/commerce/order-status?order=${CART}`)
+    expect(routeAddress('/order-status', { order: 'a b' }, { baseUrl: 'https://api.voorbeeld.test/' })).toBe('https://api.voorbeeld.test/api/v1/account/commerce/order-status?order=a+b')
   })
 })
