@@ -140,6 +140,26 @@ describe('commerce', () => {
     expect(await test.db.select().from(commerceOrders)).toHaveLength(0)
   })
 
+  it('refuses more than 99 of one SKU over several lines, naming the SKU', async () => {
+    const error = await order([{ sku: 'MOK', quantity: 60 }, { sku: 'POS-S', quantity: 1 }, { sku: 'MOK', quantity: 60 }]).catch((caught: { code: string, issues: { path: string, message: string }[] }) => caught)
+    expect(error).toMatchObject({ code: 'VALIDATION', issues: [{ path: 'lines', message: 'At most 99 of "MOK"' }] })
+    expect(await test.db.select().from(commerceOrders)).toHaveLength(0)
+  })
+
+  it('refuses a retry of an order that has no checkout to go back to', async () => {
+    const lines = [{ sku: 'MOK', quantity: 1 }]
+    // The payment could not be started: the order failed and holds no payment, so its key can't be used again.
+    mollie.failCreate = async () => { throw new Error('Mollie is down') }
+    await expect(order(lines, 'no-payment')).rejects.toThrow('The payment could not be started')
+    mollie.failCreate = null
+    await expect(order(lines, 'no-payment')).rejects.toMatchObject({ code: 'CONFLICT', message: 'This checkout did not go through. Please start again.' })
+    // A payment that lost its checkout address, with the order still waiting: the same answer, and still one order each.
+    const waiting = await order(lines, 'lost-address')
+    await test.db.update(paymentsPayments).set({ checkoutUrl: null }).where(eq(paymentsPayments.reference, waiting.orderId))
+    await expect(order(lines, 'lost-address')).rejects.toMatchObject({ code: 'CONFLICT', message: 'This checkout did not go through. Please start again.' })
+    expect(await test.db.select().from(commerceOrders)).toHaveLength(2)
+  })
+
   it('never sells the last one twice', async () => {
     await test.db.update(commerceStock).set({ onHand: 1 })
     const results = await Promise.allSettled(Array.from({ length: 4 }, () => order([{ sku: 'MOK', quantity: 1 }])))

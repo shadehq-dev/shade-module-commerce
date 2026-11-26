@@ -67,6 +67,23 @@ describe('applyPromotions', () => {
     expect(applyPromotions(LINES, [huge], null, flatShipping(0)).lineDiscounts).toEqual([0, 1_090])
   })
 
+  it('takes nothing off for a promotion whose scope holds none of the lines, or that has no number to take off', () => {
+    const cases: Partial<PromotionRule>[] = [
+      { kind: 'amount', amountCents: 500, scope: 'skus', skus: ['NOPE'] },
+      { kind: 'amount', amountCents: null },
+      { kind: 'percent', percent: null }
+    ]
+    for (const partial of cases) {
+      expect(applyPromotions(LINES, [rule(partial)], null, flatShipping(0))).toMatchObject({ lineDiscounts: [0, 0], applied: [] })
+    }
+  })
+
+  it('adds nothing of a combining code that takes nothing off the goods, but still gives its free shipping', () => {
+    const free = rule({ kind: 'free-shipping', trigger: 'code', combines: true })
+    const result = applyPromotions(LINES, [], { rule: free, code: 'FREE' }, flatShipping(695))
+    expect(result).toEqual({ lineDiscounts: [0, 0], shippingCents: 695, shippingDiscountCents: 695, applied: [{ rule: free, code: 'FREE', goodsCents: 0, shippingCents: 695 }], codeRefusal: null })
+  })
+
   it('applies a promotion only from its minimum, counting the products in its scope', () => {
     const bookMinimum = rule({ percent: 50, scope: 'skus', skus: ['BOEK-01'], minimumCents: 2_000 })
     expect(applyPromotions(LINES, [bookMinimum], null, flatShipping(0)).lineDiscounts).toEqual([0, 0])
