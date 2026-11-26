@@ -91,13 +91,3 @@ export function promotionState(rule: Pick<PromotionRule, 'startsAt' | 'endsAt'>,
   if (rule.startsAt > now) return 'scheduled'
   return rule.endsAt && rule.endsAt <= now ? 'ended' : 'running'
 }
-
-/** A discount an order got, as the order keeps it. */
-export interface OrderDiscount {
-  name: string
-  kind: PromotionKind
-  /** The code typed, for a code promotion. */
-  code: string | null
-  /** Off the order, as charged (without VAT for a reverse-charge sale or an export). */
-  amountCents: number
-}
