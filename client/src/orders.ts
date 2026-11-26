@@ -9,9 +9,10 @@ import type { MyOrder, OrderStatus } from './types.ts'
 /*
  * A visitor's orders, framework-free, as the shop's Order status and My orders starter components show them:
  * - `createOrderStatus` is the order page's: the order the browser keeps under `shade.kept.order` (the cart's checkout
- *   keeps it there, the starter Cart too), or one it is given. While its payment is being processed it is followed as
- *   the Order status starter follows it: asked again as soon as SHADE says it changed (the route's server-sent events)
- *   and every 30 seconds in case the page missed that (or the browser has no `EventSource`), for two minutes at most.
+ *   keeps it there, the starter Cart too), or one it is given. While it is open (awaiting the shop's approval, or its
+ *   payment being processed) it is followed: asked again as soon as SHADE says it changed (the route's server-sent
+ *   events) and every 30 seconds in case the page missed that (or the browser has no `EventSource`), for two minutes at
+ *   most.
  * - `createMyOrders` is the account page's: a signed-in visitor's own orders.
  * Both are made per use, never a module's, and touch the browser's storage, events and timers only in a browser.
  */
@@ -19,9 +20,12 @@ import type { MyOrder, OrderStatus } from './types.ts'
 /** The kept state's name: `shade.kept.order` in local storage. A contract with the starter components. */
 export const ORDER_KEPT_NAME = 'order'
 
-/** How often a pending order is asked again when no change was heard: the Order status starter's `repeat.every`. */
+/** The statuses an order is followed in: it has yet to settle (paid, failed, expired and the rest). */
+const OPEN_STATUSES: ReadonlySet<string> = new Set(['awaiting-approval', 'pending'])
+
+/** How often an open order is asked again when no change was heard: the Order status starter's `repeat.every`. */
 const FOLLOW_EVERY_MS = 30_000
-/** How long after `load` a pending order is followed: the islands' longest repeat (`@shadestack/tree`'s `MAX_REPEAT_MS`). */
+/** How long after `load` an open order is followed: the islands' longest repeat (`@shadestack/tree`'s `MAX_REPEAT_MS`). */
 const FOLLOW_FOR_MS = 120_000
 
 export interface OrderStatusData {
@@ -45,7 +49,7 @@ export interface OrderStatusOptions extends RouteOptions {
 
 export interface OrderStatusStore {
   store: Store<OrderStatusState>
-  /** Reads the kept order (once) and asks its status; follows it while it is `pending`. Null when there is no order. */
+  /** Reads the kept order (once) and asks its status; follows it while it is open (`awaiting-approval` or `pending`). Null when there is no order. */
   load: () => Promise<OrderStatus | null>
   /** Stops following the order and hearing other islands and tabs. */
   stop: () => void
@@ -77,11 +81,11 @@ export function createOrderStatus(options: OrderStatusOptions = {}): OrderStatus
     listening = null
   }
 
-  /** After each answer: again in a while and at once on a change, while the payment is being processed. */
+  /** After each answer: again in a while and at once on a change, while the order is open. */
   const follow = () => {
     clearTimeout(timer)
     const { id, order } = data()
-    if (!inBrowser() || order?.status !== 'pending' || Date.now() - since + FOLLOW_EVERY_MS > FOLLOW_FOR_MS) return unfollow()
+    if (!inBrowser() || !order || !OPEN_STATUSES.has(order.status) || Date.now() - since + FOLLOW_EVERY_MS > FOLLOW_FOR_MS) return unfollow()
     timer = setTimeout(again, FOLLOW_EVERY_MS)
     const address = routeAddress('/order-status', { order: id }, route)
     if (listening?.address === address) return

@@ -140,11 +140,13 @@ Its state's `data` is `{ id, order }`, with `order` the route's answer `{ number
 is `{ carrier, number, url }` once the order is sent with a tracking number (`url` a known carrier's https page, else
 null). `error` is as the cart's; an unknown order is a 404.
 
-A payment provider often confirms a few seconds after the customer is back, so while the order is `pending` it is
-followed the way the Order status starter follows it: it listens to the route's server-sent events (the kit's
-`listenForChanges`, with the visitor's cookies) and asks again as soon as SHADE says the order changed, and every 30
-seconds in case the page missed that or the browser has no `EventSource`. It stops once the order is no longer
-pending, after a failed call (held in the state), or two minutes after `load`; `load()` again follows it anew. When
+A payment provider often confirms a few seconds after the customer is back, and a shop that approves orders first
+may approve one while the customer waits. So while the order is open (`awaiting-approval` or `pending`) it is
+followed: it listens to the route's server-sent events (the kit's `listenForChanges`, with the visitor's cookies) and
+asks again as soon as SHADE says the order changed, and every 30 seconds in case the page missed that or the browser
+has no `EventSource`. An approved order goes on to `pending` and is followed on through its payment. It stops once
+the order has settled, after a failed call (held in the state), or two minutes after `load`; `load()` again follows
+it anew. When
 another island or tab keeps another order, it shows that one (if it was loaded). On a server it asks only an order
 it is given, once, and follows nothing.
 

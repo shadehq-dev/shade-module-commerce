@@ -68,15 +68,38 @@ describe('createOrderStatus', () => {
     expect(calls).toHaveLength(7)
   })
 
-  it('follows nothing for an order that is not pending', async () => {
+  it('follows an order awaiting approval until it settles, through its payment', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     inBrowser()
     const sources = fakeEventSource()
-    const { fetch, calls } = shop(['awaiting-approval'])
-    await createOrderStatus({ fetch, order: ORDER }).load()
+    const { fetch, calls } = shop(['awaiting-approval', 'pending', 'paid'])
+    const order = createOrderStatus({ fetch, order: ORDER })
+    await order.load()
+    expect(sources).toEqual([{ url: `/api/v1/account/commerce/order-status?order=${ORDER}`, withCredentials: true, closed: false, changed: expect.any(Function) }])
+    // Approved: asked again at once, and followed on while its payment is processed, with the same events.
+    sources[0]!.changed()
+    await vi.waitFor(() => expect(order.store.getSnapshot().data.order?.status).toBe('pending'))
+    expect(sources[0]!.closed).toBe(false)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(order.store.getSnapshot().data.order?.status).toBe('paid')
+    expect(calls).toHaveLength(3)
+    expect(sources).toHaveLength(1)
+    expect(sources[0]!.closed).toBe(true)
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(calls).toHaveLength(1)
-    expect(sources).toEqual([])
+    expect(calls).toHaveLength(3)
+  })
+
+  it('follows nothing for an order that has settled', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    inBrowser()
+    for (const settled of ['paid', 'failed', 'expired', 'fulfilled', 'cancelled', 'refunded']) {
+      const sources = fakeEventSource()
+      const { fetch, calls } = shop([settled])
+      await createOrderStatus({ fetch, order: ORDER }).load()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(calls).toHaveLength(1)
+      expect(sources).toEqual([])
+    }
   })
 
   it('asks nothing while there is no order, and shows the one a checkout keeps', async () => {
