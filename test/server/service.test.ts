@@ -160,6 +160,13 @@ describe('commerce', () => {
     expect(await test.db.select().from(commerceOrders)).toHaveLength(2)
   })
 
+  it.each<PaymentStatus>(['canceled', 'failed', 'expired'])('refuses a retry of an order whose payment was %s, not its old checkout address', async (status) => {
+    const lines = [{ sku: 'MOK', quantity: 1 }]
+    const placed = await order(lines, `ended-${status}`)
+    await report(placed.orderId, status)
+    await expect(order(lines, `ended-${status}`)).rejects.toMatchObject({ code: 'CONFLICT', message: 'This checkout did not go through. Please start again.' })
+  })
+
   it('never sells the last one twice', async () => {
     await test.db.update(commerceStock).set({ onHand: 1 })
     const results = await Promise.allSettled(Array.from({ length: 4 }, () => order([{ sku: 'MOK', quantity: 1 }])))

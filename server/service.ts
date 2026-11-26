@@ -319,7 +319,8 @@ interface Placement {
 /** What a retry with an order's idempotency key answers: its checkout again, nothing to pay for an order that waits for approval, or the refusal; null when the key is new. */
 async function retryOf(ctx: ServiceContext, idempotencyKey: string): Promise<CheckoutResult | null> {
   const [existing] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, idempotencyKey))
-  if (existing?.paymentId) {
+  // An order whose payment ended unpaid keeps its payment's checkout address, which no longer works: only the refusal fits.
+  if (existing?.paymentId && !['failed', 'expired', 'cancelled'].includes(existing.status)) {
     const payment = await getPayment(ctx, existing.paymentId)
     if (payment.checkoutUrl) return { orderId: existing.id, orderNumber: existing.number, checkoutUrl: payment.checkoutUrl }
   }
