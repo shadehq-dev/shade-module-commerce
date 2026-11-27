@@ -32,7 +32,7 @@ import {
   type EmailDriver,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { checkout, contactOrders, getOrder, listOrders, myOrders, ordersToShip, orderStatus, ordersToShipInbox, refundOrder, releaseExpiredReservations, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
+import { checkout, contactOrders, getOrder, listOrders, myOrders, ordersToShip, orderStatus, ordersToShipInbox, refundOrder, releaseExpiredReservations, searchOrders, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, listStock, reservedOf, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
@@ -862,6 +862,15 @@ describe('commerce', () => {
     // SHADE's Inbox: the order by its number, the customer under it.
     expect((await ordersToShipInbox(ctx('editor'))).items).toEqual([{ id: paid.orderId, title: expect.any(String), detail: 'Ann de Vries', at: expect.any(String), to: `/plugins/commerce/orders?status=paid&order=${paid.orderId}` }])
     await expect(ordersToShipInbox(ctx('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    // SHADE's search palette: by number, name or email, opening the list searched for that order.
+    const number = (await getOrder(ctx(), paid.orderId)).number
+    const found = { id: paid.orderId, title: number, detail: 'Ann de Vries', to: `/plugins/commerce/orders?search=${encodeURIComponent(number)}&order=${paid.orderId}` }
+    expect((await searchOrders(ctx('editor'), { q: number })).items).toEqual([found])
+    expect((await searchOrders(ctx('editor'), { q: 'de vries' })).items).toContainEqual(found)
+    expect((await searchOrders(ctx('editor'), { q: 'ANN@example' })).items).toContainEqual(found)
+    expect((await searchOrders(ctx('editor'), { q: 'nobody-by-this-name' })).items).toEqual([])
+    await expect(searchOrders(ctx('editor'), { q: 'a' })).rejects.toMatchObject({ code: 'VALIDATION' })
+    await expect(searchOrders(ctx('ai'), { q: number })).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await deliver()
     sent = []
     const shipped = await updateOrderStatus(ctx(), paid.orderId, { status: 'fulfilled' })

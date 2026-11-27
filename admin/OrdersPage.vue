@@ -27,11 +27,12 @@ const toast = useToast()
 const confirm = useConfirm()
 
 const tab = ref<'orders' | 'stock'>('orders')
-// Opened from SHADE's Inbox: `?status=paid&order=<id>` filters the list to what is to ship and opens that order.
+// Opened from SHADE's Inbox: `?status=paid&order=<id>` filters the list to what is to ship and opens that order; from
+// its search palette, `?search=<number>&order=<id>` searches the list for that order and opens it.
 const route = useRoute()
 const askedStatus = OrderStatus.safeParse(route.query.status)
 const status = ref<OrderStatus | 'all'>(askedStatus.success ? askedStatus.data : 'all')
-const search = ref('')
+const search = ref(typeof route.query.search === 'string' ? route.query.search : '')
 /** Searched once typing pauses, not on every key. */
 const debouncedSearch = refDebounced(search, 300)
 const { list: data, page, error, refresh } = useApiList<Order>('/api/plugins/commerce/orders', {
@@ -40,6 +41,12 @@ const { list: data, page, error, refresh } = useApiList<Order>('/api/plugins/com
 const { data: stock, error: stockError, refresh: refreshStock } = await useFetch<{ sku: string, title: string, onHand: number, reserved: number }[]>('/api/plugins/commerce/stock-levels', { default: () => [] })
 
 const selectedId = ref<string | null>(typeof route.query.order === 'string' ? route.query.order : null)
+// Another order chosen in the search palette while this screen is open: the same screen, a new address.
+watch(() => route.query.order, (order) => {
+  if (typeof order !== 'string') return
+  if (typeof route.query.search === 'string') search.value = route.query.search
+  selectedId.value = order
+})
 const selected = computed(() => data.value.items.find(order => order.id === selectedId.value) ?? null)
 /** Whether an order is open beside the list (or as a sheet); closing it forgets which. */
 const open = computed({
@@ -53,10 +60,11 @@ const refundReason = ref('')
 /** What the order is shipped with (SH3): a known carrier offered by name, any other typed. Filled from the order opened. */
 const carrier = ref('')
 const trackingNumber = ref('')
-watch(selectedId, () => {
+// The order found in the list, not only its id: one opened from a link (`?order=`) is filled once the list is read.
+watch(() => selected.value?.id, () => {
   carrier.value = selected.value?.carrier ?? ''
   trackingNumber.value = selected.value?.trackingNumber ?? ''
-})
+}, { immediate: true })
 /** Both, or neither: the service refuses one without the other. */
 const trackingBody = () => carrier.value.trim() || trackingNumber.value.trim() ? { carrier: carrier.value, trackingNumber: trackingNumber.value } : {}
 const busy = ref(false)

@@ -6,7 +6,8 @@
     },
     "sidebar": {
       "orders": "Orders",
-      "promotions": "Promotions"
+      "promotions": "Promotions",
+      "ordersKeywords": "invoice, sale, purchase, shipping, tracking"
     },
     "tabs": {
       "orders": "Orders",

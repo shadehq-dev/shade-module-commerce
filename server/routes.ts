@@ -5,7 +5,7 @@ import { createPromotion, deletePromotion, endPromotion, issueCodes, listPromoti
 import { invoiceFile } from './invoices.ts'
 import { deleteMyProfile, myProfile, saveMyProfile } from './profile.ts'
 import { approveForOrganisation, checkoutForOrganisation, deleteOrganisationAddress, organisationAddresses, organisationOrders, organisationPanel, organisationShopSettings, rejectForOrganisation, saveOrganisationAddress, saveOrganisationShopSettings, saveOrganisationShopSettingsByTeam } from './organisations.ts'
-import { approveOrder, contactOrders, getOrder, rejectOrder, listOrders, myOrders, orderStatus, ordersToShip, ordersToShipInbox, refundOrder, setOrderTracking, toShipCount, updateOrderStatus } from './service.ts'
+import { approveOrder, contactOrders, getOrder, rejectOrder, listOrders, myOrders, orderStatus, ordersToShip, ordersToShipInbox, refundOrder, searchOrders, setOrderTracking, toShipCount, updateOrderStatus } from './service.ts'
 import { listStock, setStock } from './stock.ts'
 
 /**
@@ -239,6 +239,8 @@ export const routes: PluginRoute[] = [
   { method: 'GET', path: '/orders/to-ship', handler: ctx => ordersToShip(ctx) },
   // SHADE's Inbox lists these beside what else waits (the manifest's `admin.inbox`).
   { method: 'GET', path: '/orders/to-ship/inbox', handler: ctx => ordersToShipInbox(ctx) },
+  // SHADE's search palette finds orders by number, name or email (the manifest's `admin.search`).
+  { method: 'GET', path: '/orders/search', handler: (ctx, request) => searchOrders(ctx, request.query) },
   { method: 'GET', path: '/orders/:id', handler: (ctx, request) => getOrder(ctx, request.params.id ?? '') },
   // A contact's orders, for its panel on SHADE's People screen (SHADE decision 0002 point 24.5).
   { method: 'GET', path: '/contacts/:id/orders', handler: (ctx, request) => contactOrders(ctx, request.params.id ?? '') },

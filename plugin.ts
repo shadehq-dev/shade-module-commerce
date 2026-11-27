@@ -144,13 +144,17 @@ export default definePlugin({
     ],
     sidebar: [
       // The badge: paid orders not marked shipped yet (decision 12).
-      { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count', section: 'sales' },
+      { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count', section: 'sales', keywords: ['commerce.sidebar.ordersKeywords'] },
       // Discount codes and automatic promotions (SH1).
       { label: 'commerce.sidebar.promotions', icon: 'i-lucide-badge-percent', to: '/plugins/commerce/promotions', requires: 'commerce.promotions.manage', section: 'sales' }
     ],
     // What waits: the same paid orders to ship, in SHADE's Inbox too.
     inbox: [
       { id: 'orders-to-ship', label: 'commerce.widgets.toShip', icon: 'i-lucide-package', requires: 'commerce.orders.read', count: '/orders/to-ship-count', items: '/orders/to-ship/inbox', to: '/plugins/commerce/orders?status=paid' }
+    ],
+    // SHADE's search palette (Ctrl+K): orders by number, name or email.
+    search: [
+      { id: 'orders', label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', requires: 'commerce.orders.read', route: '/orders/search' }
     ],
     // What a person ordered, on SHADE's People screen (SHADE decision 0002 point 24.5).
     contactPanels: [

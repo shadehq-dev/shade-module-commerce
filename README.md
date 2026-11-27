@@ -225,6 +225,7 @@ API routes (`server/routes.ts`):
 | `GET /api/plugins/commerce/orders/:id/invoices/:invoice` | session, `commerce.orders.read` | The invoice or credit invoice as a PDF to download |
 | `GET /api/plugins/commerce/orders/to-ship-count` | session, `commerce.orders.read` | Paid orders not shipped yet: the sidebar badge and the Inbox's count |
 | `GET /api/plugins/commerce/orders/to-ship/inbox` | session, `commerce.orders.read` | The newest 20 of them for the admin's Inbox (the manifest's inbox source), each opening at `?status=paid&order=<id>` |
+| `GET /api/plugins/commerce/orders/search?q=` | session, `commerce.orders.read` | Orders by number, name or email, newest first, at most five, for the admin's search (the manifest's search source), each opening at `?search=<number>&order=<id>` |
 | `GET /api/plugins/commerce/stock-levels` | session | Tracked SKUs with stock |
 | `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count (`{ onHand, expectedOnHand }`: CONFLICT when the count it replaces changed meanwhile) |
 

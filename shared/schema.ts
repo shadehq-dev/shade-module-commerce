@@ -149,6 +149,9 @@ export const OrderListQuery = ListQuery.extend({
   status: OrderStatus.optional()
 })
 
+/** SHADE's search palette: what was typed, two characters or more. */
+export const OrderSearchQuery = z.object({ q: z.string().trim().min(2).max(200) })
+
 /**
  * A carrier's name (SH3): PostNL, DHL, DPD, UPS and GLS get a tracking link (`KNOWN_CARRIERS`), any other is shown by
  * name: letters, digits, spaces, dots, dashes, ampersands and apostrophes.

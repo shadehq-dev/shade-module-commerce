@@ -274,9 +274,10 @@ test('an order opens beside the list with its state in words and its history, an
   await expectAccessible(page)
 })
 
-test('a paid order waits in the Inbox, and opens there in the list of what is to ship', async ({ page }) => {
+test('a paid order waits in the Inbox, and opens there in the list of what is to ship, with its tracking', async ({ page }) => {
   await switchShopOn(page)
-  const shown = order('paid', false)
+  // Paid, with tracking set by a carrier plugin before it is marked as shipped.
+  const shown = order('paid', false, { carrier: 'DHL', trackingNumber: 'JVGL0123456789' })
   await page.route('**/api/plugins/commerce/orders/to-ship-count', route => route.fulfill({ json: { count: 1 } }))
   await page.route('**/api/plugins/commerce/orders/to-ship/inbox', route => route.fulfill({ json: { items: [{ id: shown.id, title: shown.number, detail: shown.name, at: shown.createdAt, to: `/plugins/commerce/orders?status=paid&order=${shown.id}` }] } }))
   const listed: string[] = []
@@ -292,4 +293,35 @@ test('a paid order waits in the Inbox, and opens there in the list of what is to
   await expect(page).toHaveURL(new RegExp(`/plugins/commerce/orders\\?status=paid&order=${shown.id}$`))
   await expect(page.getByRole('complementary', { name: 'Order 2026-000001' })).toBeVisible()
   expect(listed).toContain('paid')
+  // Opened by its link, its carrier and tracking number fill the shipment form, as when it is chosen in the list.
+  const shipment = page.getByTestId('commerce-shipment')
+  await expect(shipment.getByLabel('Carrier')).toHaveValue('DHL')
+  await expect(shipment.getByLabel('Tracking number')).toHaveValue('JVGL0123456789')
+})
+
+test('search finds an order by its customer and opens it, the list searched for its number', async ({ page }) => {
+  await switchShopOn(page)
+  const shown = order('paid', false)
+  const asked: string[] = []
+  await page.route('**/api/plugins/commerce/orders/search?*', (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('q') ?? '')
+    return route.fulfill({ json: { items: [{ id: shown.id, title: shown.number, detail: shown.name, to: `/plugins/commerce/orders?search=${shown.number}&order=${shown.id}` }] } })
+  })
+  const searched: string[] = []
+  await page.route('**/api/plugins/commerce/orders?*', (route) => {
+    searched.push(new URL(route.request().url()).searchParams.get('search') ?? '')
+    return route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } })
+  })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/')
+  await page.locator('#dashboard-sidebar-default').getByRole('button', { name: /Search/ }).click()
+  const search = page.getByRole('dialog')
+  await search.locator('input').first().fill('Ann de')
+  const found = search.getByRole('option', { name: /2026-000001/ })
+  await expect(found).toContainText('Ann de Vries')
+  expect(asked).toContain('Ann de')
+  await found.click()
+  await expect(page).toHaveURL(new RegExp(`/plugins/commerce/orders\\?search=2026-000001&order=${shown.id}$`))
+  await expect(page.getByRole('complementary', { name: 'Order 2026-000001' })).toBeVisible()
+  expect(searched).toContain('2026-000001')
 })

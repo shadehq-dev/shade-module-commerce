@@ -41,12 +41,13 @@ import {
   type Paginated,
   type PluginAccount,
   type PluginInboxItems,
+  type PluginSearchItems,
   type PublishCheck,
   type ServiceContext,
   type ShadeEvent
 } from '@shadestack/plugin-sdk/server'
 import { acceptedText, addMoney, multiplyMoney } from '@shadestack/plugin-sdk/shared'
-import { CheckoutInput, MyOrdersQuery, OrderListQuery, RefundInput, RejectOrderInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
+import { CheckoutInput, MyOrdersQuery, OrderListQuery, OrderSearchQuery, RefundInput, RejectOrderInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { trackingOf, type Tracking } from '../shared/tracking.ts'
 import { commerceOrderDiscounts, commerceOrderLines, commerceOrders, commerceStock } from './commerce.sql.ts'
 import { releaseOrderCode, retakeOrderCode, useCode } from './discount-codes.ts'
@@ -782,6 +783,30 @@ export async function ordersToShipInbox(ctx: ServiceContext): Promise<PluginInbo
   const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, name: commerceOrders.name, createdAt: commerceOrders.createdAt })
     .from(commerceOrders).where(eq(commerceOrders.status, 'paid')).orderBy(desc(commerceOrders.createdAt), desc(commerceOrders.id)).limit(20)
   return { items: rows.map(row => ({ id: row.id, title: row.number, ...(row.name ? { detail: row.name } : {}), at: row.createdAt.toISOString(), to: `/plugins/commerce/orders?status=paid&order=${row.id}` })) }
+}
+
+/** The most orders SHADE's search palette shows (its limit for one source). */
+const SEARCH_ORDERS = 5
+
+/**
+ * Orders for SHADE's search palette (the manifest's `admin.search`): by number, name or email, newest first, at most
+ * five, each opening on the orders screen with the list searched for its number. Permission `commerce.orders.read`.
+ */
+export async function searchOrders(ctx: ServiceContext, input: unknown): Promise<PluginSearchItems> {
+  assertCan(ctx.actor, 'commerce.orders.read')
+  const { q } = parseInput(OrderSearchQuery, input)
+  const pattern = likePattern(q)
+  const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, name: commerceOrders.name, email: contactEmail(commerceOrders.contactId) })
+    .from(commerceOrders)
+    .where(or(ilike(commerceOrders.number, pattern), ilike(commerceOrders.name, pattern), ilike(contactEmail(commerceOrders.contactId), pattern)))
+    .orderBy(desc(commerceOrders.createdAt), desc(commerceOrders.id))
+    .limit(SEARCH_ORDERS)
+  return {
+    items: rows.map((row) => {
+      const detail = row.name ?? row.email
+      return { id: row.id, title: row.number, ...(detail ? { detail } : {}), to: `/plugins/commerce/orders?search=${encodeURIComponent(row.number)}&order=${row.id}` }
+    })
+  }
 }
 
 /** The most orders a contact's panel on the People screen shows: the newest. */

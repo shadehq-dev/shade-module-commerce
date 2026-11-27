@@ -6,7 +6,8 @@
     },
     "sidebar": {
       "orders": "Bestellingen",
-      "promotions": "Acties"
+      "promotions": "Acties",
+      "ordersKeywords": "factuur, verkoop, aankoop, verzending, track-and-trace"
     },
     "tabs": {
       "orders": "Bestellingen",
