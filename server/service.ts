@@ -40,6 +40,7 @@ import {
   type DbOrTx,
   type Paginated,
   type PluginAccount,
+  type PluginInboxItems,
   type PublishCheck,
   type ServiceContext,
   type ShadeEvent
@@ -770,6 +771,17 @@ export async function ordersToShip(ctx: ServiceContext, limit = 5): Promise<{ co
     ctx.db.select({ value: count() }).from(commerceOrders).where(paid)
   ])
   return { count: total?.value ?? 0, items: rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString() })) }
+}
+
+/**
+ * The newest 20 orders to ship, for SHADE's Inbox (the `admin.inbox` source): the order's number and customer, each
+ * opening the orders. Permission `commerce.orders.read`.
+ */
+export async function ordersToShipInbox(ctx: ServiceContext): Promise<PluginInboxItems> {
+  assertCan(ctx.actor, 'commerce.orders.read')
+  const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, name: commerceOrders.name, createdAt: commerceOrders.createdAt })
+    .from(commerceOrders).where(eq(commerceOrders.status, 'paid')).orderBy(desc(commerceOrders.createdAt), desc(commerceOrders.id)).limit(20)
+  return { items: rows.map(row => ({ id: row.id, title: row.number, ...(row.name ? { detail: row.name } : {}), at: row.createdAt.toISOString(), to: `/plugins/commerce/orders?status=paid&order=${row.id}` })) }
 }
 
 /** The most orders a contact's panel on the People screen shows: the newest. */

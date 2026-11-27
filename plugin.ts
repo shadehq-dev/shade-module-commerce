@@ -148,6 +148,10 @@ export default definePlugin({
       // Discount codes and automatic promotions (SH1).
       { label: 'commerce.sidebar.promotions', icon: 'i-lucide-badge-percent', to: '/plugins/commerce/promotions', requires: 'commerce.promotions.manage', section: 'sales' }
     ],
+    // What waits: the same paid orders to ship, in SHADE's Inbox too.
+    inbox: [
+      { id: 'orders-to-ship', label: 'commerce.widgets.toShip', icon: 'i-lucide-package', requires: 'commerce.orders.read', count: '/orders/to-ship-count', items: '/orders/to-ship/inbox', to: '/plugins/commerce/orders?status=paid' }
+    ],
     // What a person ordered, on SHADE's People screen (SHADE decision 0002 point 24.5).
     contactPanels: [
       { id: 'orders', label: 'commerce.contactPanel.title', file: 'admin/ContactOrders.vue', requires: 'commerce.orders.read' }

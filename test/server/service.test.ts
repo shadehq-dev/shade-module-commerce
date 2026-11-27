@@ -32,7 +32,7 @@ import {
   type EmailDriver,
   type TestInstance
 } from '@shadestack/plugin-sdk/testing'
-import { checkout, contactOrders, getOrder, listOrders, myOrders, ordersToShip, orderStatus, refundOrder, releaseExpiredReservations, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
+import { checkout, contactOrders, getOrder, listOrders, myOrders, ordersToShip, orderStatus, ordersToShipInbox, refundOrder, releaseExpiredReservations, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, listStock, reservedOf, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
@@ -859,6 +859,9 @@ describe('commerce', () => {
     // The dashboard's list: the same order, with its number, customer and total.
     expect(await ordersToShip(ctx('editor'))).toMatchObject({ count: 1, items: [{ id: paid.orderId, name: 'Ann de Vries', totalCents: expect.any(Number) }] })
     await expect(ordersToShip(ctx('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    // SHADE's Inbox: the order by its number, the customer under it.
+    expect((await ordersToShipInbox(ctx('editor'))).items).toEqual([{ id: paid.orderId, title: expect.any(String), detail: 'Ann de Vries', at: expect.any(String), to: `/plugins/commerce/orders?status=paid&order=${paid.orderId}` }])
+    await expect(ordersToShipInbox(ctx('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await deliver()
     sent = []
     const shipped = await updateOrderStatus(ctx(), paid.orderId, { status: 'fulfilled' })
@@ -868,6 +871,7 @@ describe('commerce', () => {
     expect(sent[0]!.text).toContain('Voorbeeldstraat 1')
     expect(await toShipCount(ctx())).toEqual({ count: 0 })
     expect(await ordersToShip(ctx())).toEqual({ count: 0, items: [] })
+    expect(await ordersToShipInbox(ctx())).toEqual({ items: [] })
   })
 
   it('charges a country its own shipping when the shop sets one', async () => {

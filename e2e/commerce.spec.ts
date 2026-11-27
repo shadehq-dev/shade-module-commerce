@@ -273,3 +273,23 @@ test('an order opens beside the list with its state in words and its history, an
   await expect(sheet.getByTestId('commerce-history')).toContainText('Order placed')
   await expectAccessible(page)
 })
+
+test('a paid order waits in the Inbox, and opens there in the list of what is to ship', async ({ page }) => {
+  await switchShopOn(page)
+  const shown = order('paid', false)
+  await page.route('**/api/plugins/commerce/orders/to-ship-count', route => route.fulfill({ json: { count: 1 } }))
+  await page.route('**/api/plugins/commerce/orders/to-ship/inbox', route => route.fulfill({ json: { items: [{ id: shown.id, title: shown.number, detail: shown.name, at: shown.createdAt, to: `/plugins/commerce/orders?status=paid&order=${shown.id}` }] } }))
+  const listed: string[] = []
+  await page.route('**/api/plugins/commerce/orders?*', (route) => {
+    listed.push(new URL(route.request().url()).searchParams.get('status') ?? '')
+    return route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } })
+  })
+  await page.goto('/inbox?source=commerce%3Aorders-to-ship')
+  await expect(page.getByTestId('inbox-see-all')).toHaveAttribute('href', '/plugins/commerce/orders?status=paid')
+  const waiting = page.getByTestId('inbox-list').getByRole('link', { name: /2026-000001/ })
+  await expect(waiting).toContainText('Ann de Vries')
+  await waiting.click()
+  await expect(page).toHaveURL(new RegExp(`/plugins/commerce/orders\\?status=paid&order=${shown.id}$`))
+  await expect(page.getByRole('complementary', { name: 'Order 2026-000001' })).toBeVisible()
+  expect(listed).toContain('paid')
+})

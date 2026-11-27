@@ -6,7 +6,7 @@ import { isEuCountry } from '../shared/countries'
 import { formatVatRate } from '../shared/format'
 import { formatMoney } from '@shadestack/plugin-sdk/shared'
 import { eur } from '../shared/money'
-import type { Order, OrderStatus } from '../shared/schema'
+import { OrderStatus, type Order } from '../shared/schema'
 import { KNOWN_CARRIERS, trackingOf } from '../shared/tracking'
 import { orderHistory } from './order-history'
 import { ORDER_STATUS_TONES } from './order-status'
@@ -27,7 +27,10 @@ const toast = useToast()
 const confirm = useConfirm()
 
 const tab = ref<'orders' | 'stock'>('orders')
-const status = ref<OrderStatus | 'all'>('all')
+// Opened from SHADE's Inbox: `?status=paid&order=<id>` filters the list to what is to ship and opens that order.
+const route = useRoute()
+const askedStatus = OrderStatus.safeParse(route.query.status)
+const status = ref<OrderStatus | 'all'>(askedStatus.success ? askedStatus.data : 'all')
 const search = ref('')
 /** Searched once typing pauses, not on every key. */
 const debouncedSearch = refDebounced(search, 300)
@@ -36,7 +39,7 @@ const { list: data, page, error, refresh } = useApiList<Order>('/api/plugins/com
 })
 const { data: stock, error: stockError, refresh: refreshStock } = await useFetch<{ sku: string, title: string, onHand: number, reserved: number }[]>('/api/plugins/commerce/stock-levels', { default: () => [] })
 
-const selectedId = ref<string | null>(null)
+const selectedId = ref<string | null>(typeof route.query.order === 'string' ? route.query.order : null)
 const selected = computed(() => data.value.items.find(order => order.id === selectedId.value) ?? null)
 /** Whether an order is open beside the list (or as a sheet); closing it forgets which. */
 const open = computed({

@@ -223,7 +223,8 @@ API routes (`server/routes.ts`):
 | `PUT /api/plugins/commerce/orders/:id/tracking` | session or service, `commerce.orders.manage` | Set or correct the carrier and tracking number of a paid or shipped order (SH3; how a carrier plugin sets them) |
 | `POST /api/plugins/commerce/orders/:id/refund` | session | Refund (amount, reason); makes its credit invoice |
 | `GET /api/plugins/commerce/orders/:id/invoices/:invoice` | session, `commerce.orders.read` | The invoice or credit invoice as a PDF to download |
-| `GET /api/plugins/commerce/orders/to-ship-count` | session | Paid orders not shipped yet: the sidebar badge |
+| `GET /api/plugins/commerce/orders/to-ship-count` | session, `commerce.orders.read` | Paid orders not shipped yet: the sidebar badge and the Inbox's count |
+| `GET /api/plugins/commerce/orders/to-ship/inbox` | session, `commerce.orders.read` | The newest 20 of them for the admin's Inbox (the manifest's inbox source), each opening at `?status=paid&order=<id>` |
 | `GET /api/plugins/commerce/stock-levels` | session | Tracked SKUs with stock |
 | `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count (`{ onHand, expectedOnHand }`: CONFLICT when the count it replaces changed meanwhile) |
 
