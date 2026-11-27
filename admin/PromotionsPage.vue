@@ -215,14 +215,11 @@ async function copy() {
 <template>
   <UDashboardPanel id="commerce-promotions">
     <template #header>
-      <UDashboardNavbar :title="t('commerce.promotions.title')">
-        <template #leading>
-          <UDashboardSidebarCollapse />
-        </template>
+      <AdminTopBar :title="t('commerce.promotions.title')">
         <template #right>
           <UButton :label="t('commerce.promotions.new')" icon="i-lucide-plus" @click="selectedId = 'new'" />
         </template>
-      </UDashboardNavbar>
+      </AdminTopBar>
     </template>
     <template #body>
       <ListDetail
