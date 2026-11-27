@@ -17,7 +17,7 @@ export const categories = defineCollection({
     { kind: 'textarea', name: 'description', label: 'Description' },
     { kind: 'image', name: 'image', label: 'Image' }
   ],
-  admin: { group: 'Shop', icon: 'i-lucide-folder', listColumns: ['title', 'slug', 'status'] },
+  admin: { section: 'sales', group: 'Shop', icon: 'i-lucide-folder', listColumns: ['title', 'slug', 'status'] },
   publicApi: {}
 })
 
@@ -76,7 +76,7 @@ export const products = defineCollection({
       ]
     }
   ],
-  admin: { group: 'Shop', icon: 'i-lucide-package', listColumns: ['title', 'category', 'status', 'updatedAt'] },
+  admin: { section: 'sales', group: 'Shop', icon: 'i-lucide-package', listColumns: ['title', 'category', 'status', 'updatedAt'] },
   publicApi: {},
   // Every product gets its own page, built from the page marked as the products' template (decision 0012).
   itemPages: true,
