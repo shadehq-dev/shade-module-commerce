@@ -450,8 +450,8 @@ async function reloadStock() {
           </div>
         </template>
       </ListDetail>
-      <section v-else class="flex max-w-3xl flex-col gap-2" data-testid="commerce-stock">
-        <p class="text-sm text-muted">
+      <section v-else class="flex flex-col gap-2" data-testid="commerce-stock">
+        <p class="max-w-[70ch] text-sm text-muted">
           {{ t('commerce.stock.intro') }}
         </p>
         <UAlert
