@@ -60,6 +60,8 @@ describe('switching off and uninstalling a plugin with item pages', () => {
     await publishEntry(admin(), 'commerce-products', mug.id, {})
     const template = await createEntry(admin(), PAGES, { data: { title: 'Product', slug: 'sjabloon', templateFor: 'commerce-products', itemPath: 'winkel', content: { version: 2, nodes: [] } } })
     await publishEntry(admin(), PAGES, template.id, {})
+    // SHADE follows the addresses after each publish on the worker; the site's `/pages` reads what it stored.
+    await deliver(admin())
   })
   afterAll(() => test.close())
 
