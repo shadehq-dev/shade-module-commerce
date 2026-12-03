@@ -38,13 +38,13 @@ describe('commerce VAT rates', () => {
   })
   beforeEach(async () => {
     mollie = fakeMollie()
-    await storeMollieKey(test)
-    await test.db.delete(tables.vatRates)
-    await test.db.delete(tables.taxSettings)
-    await test.db.delete(tables.holds)
-    await test.db.delete(commerceOrderLines)
-    await test.db.delete(commerceOrders)
-    await test.db.delete(paymentsPayments)
+    await storeMollieKey({ ...test, db: test.owner })
+    await test.owner.delete(tables.vatRates)
+    await test.owner.delete(tables.taxSettings)
+    await test.owner.delete(tables.holds)
+    await test.owner.delete(commerceOrderLines)
+    await test.owner.delete(commerceOrders)
+    await test.owner.delete(paymentsPayments)
   })
 
   afterEach(() => mollie.restore())
@@ -56,7 +56,7 @@ describe('commerce VAT rates', () => {
     lines: [{ sku: 'MOK', quantity: 1 }], email: `klant${++orders}@voorbeeld.test`, name: 'Klant', shippingAddress: germany, locale: 'en',
     ...(vatNumber ? { business: { company: 'Firma GmbH', vatNumber } } : {})
   }, { idempotencyKey: `vat-${orders}` }, now)
-  const chargedLine = async (orderId: string) => (await test.db.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, orderId)))[0]!.vatRate
+  const chargedLine = async (orderId: string) => (await test.owner.select().from(commerceOrderLines).where(eq(commerceOrderLines.orderId, orderId)))[0]!.vatRate
   const cartVat = async (now: Date, extra: Record<string, string> = {}) => {
     const cart = await changeCart(ctx(null), { sku: 'MOK', quantity: 1 }, true)
     return viewCart(ctx(null), { cart: cart.id, locale: 'en', country: 'DE', ...extra }, now)
@@ -65,17 +65,17 @@ describe('commerce VAT rates', () => {
   it('charges a rate of the business’s own in the cart and at checkout', async () => {
     const now = new Date()
     expect((await cartVat(now)).vat).toEqual([{ rate: '19%', amount: '€1.90' }])
-    await test.db.insert(tables.vatRates).values({ country: 'DE', kind: 'standard', rate: 20 })
+    await test.owner.insert(tables.vatRates).values({ country: 'DE', kind: 'standard', rate: 20 })
     // The same price, with 20% inside it (1190 × 20 / 120 = 198.33).
     expect((await cartVat(now)).vat).toEqual([{ rate: '20%', amount: '€1.98' }])
     expect(await chargedLine((await order(now)).orderId)).toBe(20)
     // A Dutch rate of its own changes the price a business abroad pays (the Dutch VAT comes off it).
-    await test.db.insert(tables.vatRates).values({ country: 'NL', kind: 'standard', rate: 19 })
+    await test.owner.insert(tables.vatRates).values({ country: 'NL', kind: 'standard', rate: 19 })
     expect((await cartVat(now, { vatNumber: 'DE123456789' })).total).toBe('€10.00')
   })
 
   it('charges a pending rate from 00:00 on its date in the site’s time zone', async () => {
-    await test.db.insert(tables.vatRates).values({ country: 'DE', kind: 'standard', pendingRate: 20, pendingFrom: '2027-01-01' })
+    await test.owner.insert(tables.vatRates).values({ country: 'DE', kind: 'standard', pendingRate: 20, pendingFrom: '2027-01-01' })
     // Midnight in Amsterdam is 23:00 UTC in winter.
     const before = new Date('2026-12-31T22:59:59Z')
     const at = new Date('2026-12-31T23:00:00Z')
@@ -87,8 +87,8 @@ describe('commerce VAT rates', () => {
 
   it('leaves orders already placed as they were charged', async () => {
     const placed = await order(new Date())
-    const [stored] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, placed.orderId))
-    await test.db.insert(tables.vatRates).values({ country: 'DE', kind: 'standard', rate: 22 })
+    const [stored] = await test.owner.select().from(commerceOrders).where(eq(commerceOrders.id, placed.orderId))
+    await test.owner.insert(tables.vatRates).values({ country: 'DE', kind: 'standard', rate: 22 })
     const after = (await listOrders(ctx(), {})).items.find(item => item.id === placed.orderId)!
     expect(after).toMatchObject({ vatCents: stored!.vatCents, vat: stored!.vat, lines: [{ vatRate: 19 }] })
     expect(stored!.vat).toEqual([{ rate: 19, grossCents: 1190, vatCents: 190 }])
@@ -103,7 +103,7 @@ describe('commerce VAT rates', () => {
       resolve: async () => ['147.67.34.30'],
       send: async () => (valid === null ? new Response('busy', { status: 503 }) : Response.json({ valid }))
     })
-    await test.db.insert(tables.taxSettings).values({ vies: true })
+    await test.owner.insert(tables.taxSettings).values({ vies: true })
     expect(await checkOf((await order(new Date(), 'DE123456789')).orderId)).toMatchObject({ reverseCharge: true, vatNumberCheck: 'vies' })
     // VIES says no: refused, on the number.
     valid = false

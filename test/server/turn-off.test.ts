@@ -53,7 +53,7 @@ describe('switching off and uninstalling a plugin with item pages', () => {
       pluginsDir,
       site: { languages: { default: 'nl', others: [{ code: 'en', visible: true }] } }
     })
-    await refreshPluginSwitch(test.db)
+    await refreshPluginSwitch(test.owner)
     await updateEmailSettings(admin(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     const mug = await createEntry(admin(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', priceCents: 1250 }] } })
@@ -67,7 +67,7 @@ describe('switching off and uninstalling a plugin with item pages', () => {
 
   const admin = () => test.ctx('admin')
 
-  const deleteRedirectsFrom = (from: string) => test.db.delete(websiteRedirects).where(eq(websiteRedirects.fromPath, from))
+  const deleteRedirectsFrom = (from: string) => test.owner.delete(websiteRedirects).where(eq(websiteRedirects.fromPath, from))
   // The site's pages and redirects as the read API serves them, under the website plugin's prefix (decision 0012).
   const paths = async () => (await readPluginModel(admin(), '/website/pages') as { path: string }[]).map(page => page.path)
   const redirects = async () => (await readPluginModel(admin(), '/website/redirects') as { from: string, to: string, status: number }[]).map(redirect => `${redirect.from} → ${redirect.to} (${redirect.status})`).sort()
@@ -82,12 +82,12 @@ describe('switching off and uninstalling a plugin with item pages', () => {
     expect(await paths()).not.toContain('/winkel/mok')
     expect(await redirects()).toEqual(['/en/winkel/mok → / (302)', '/winkel/mok → / (302)'])
 
-    await refreshPluginSwitch(test.db)
+    await refreshPluginSwitch(test.owner)
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     expect(await paths()).toContain('/winkel/mok')
     expect(await redirects()).toEqual([])
     // Removed when the website plugin hears the switch, and audited.
-    const audit = await test.db.select().from(tables.auditLog)
+    const audit = await test.owner.select().from(tables.auditLog)
     expect(audit.map(entry => entry.summary)).toContain('Removed 2 redirect(s) of the commerce plugin\'s item pages')
   })
 
@@ -100,7 +100,7 @@ describe('switching off and uninstalling a plugin with item pages', () => {
     // While it is off, the old address leads home (no chain through the product page).
     expect(await redirects()).toContain('/oude-mok → / (301)')
 
-    await refreshPluginSwitch(test.db)
+    await refreshPluginSwitch(test.owner)
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     expect(await redirects()).toEqual(['/oude-mok → /winkel/mok (301)'])
     await deleteRedirectsFrom('/oude-mok')
@@ -112,7 +112,7 @@ describe('switching off and uninstalling a plugin with item pages', () => {
     }
     await turnOffPlugin(admin(), 'commerce', { redirectItemsTo: '/aanbod/' })
     expect(await redirects()).toEqual(['/en/winkel/mok → /aanbod (302)', '/winkel/mok → /aanbod (302)'])
-    await refreshPluginSwitch(test.db)
+    await refreshPluginSwitch(test.owner)
     await setPluginEnabled(admin(), 'commerce', { enabled: true })
     expect(await redirects()).toEqual([])
   })
@@ -121,7 +121,7 @@ describe('switching off and uninstalling a plugin with item pages', () => {
     await turnOffPlugin(admin(), 'commerce', {})
     expect(await redirects()).toEqual([])
     const backup = await uninstallPlugin(admin(), 'commerce', { confirm: 'commerce' })
-    expect(await test.db.select().from(commerceProducts)).toEqual([])
+    expect(await test.owner.select().from(commerceProducts)).toEqual([])
     const data = await getPluginBackup(admin(), backup.id) as { collections: Record<string, { data: { title: string } }[]> }
     expect(data.collections['commerce-products']!.map(entry => entry.data.title)).toEqual(['Mok'])
   })

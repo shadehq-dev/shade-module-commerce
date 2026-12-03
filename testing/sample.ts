@@ -1,9 +1,9 @@
-import { eq, inArray } from 'drizzle-orm'
+import { inArray } from 'drizzle-orm'
 import type { ServiceContext } from '@shadestack/plugin-sdk/server'
 import { pluginContext, runQueuedJobs } from '@shadestack/plugin-sdk/testing'
-import { fakeMollie, mollieWebhook, paymentsPayments } from '@shadestack/plugin-payments/testing'
+import { fakeMollie, mollieWebhook } from '@shadestack/plugin-payments/testing'
 import { commerceOrders } from '../server/commerce.sql.ts'
-import { checkout, refundOrder, updateOrderStatus } from '../server/service.ts'
+import { checkout, getOrder, refundOrder, updateOrderStatus } from '../server/service.ts'
 import type { Address } from '../shared/schema.ts'
 
 /*
@@ -51,8 +51,8 @@ export async function seedSampleOrders(ctx: ServiceContext, options: { skus: rea
         shippingAddress: customer.address,
         locale: 'nl'
       }, { idempotencyKey: keys[n]! })
-      const [payment] = await ctx.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, orderId))
-      const id = payment?.providerPaymentId
+      // The payment as the shop knows it: the payments plugin's own table is its own.
+      const id = (await getOrder(ctx, orderId)).providerPaymentId
       if (!id || !mollie.remote.has(id)) throw new Error(`The order of ${customer.name} has no payment`)
       // Mollie reports it paid and calls the payments plugin's webhook; the shop hears it when the queued jobs run.
       mollie.report(id, { status: 'paid' })

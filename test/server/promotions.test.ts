@@ -65,15 +65,15 @@ describe('promotions', () => {
   beforeEach(async () => {
     vi.setSystemTime(Date.now() + 61_000)
     mollie = fakeMollie()
-    await test.db.delete(tables.holds)
-    await test.db.delete(commerceOrders)
-    await test.db.delete(commercePromotions)
-    await test.db.delete(paymentsPayments)
-    await storeMollieKey(test)
+    await test.owner.delete(tables.holds)
+    await test.owner.delete(commerceOrders)
+    await test.owner.delete(commercePromotions)
+    await test.owner.delete(paymentsPayments)
+    await storeMollieKey({ ...test, db: test.owner })
   })
 
   it('keeps each SKU\'s price over time, from its publishing', async () => {
-    const history = await test.db.select().from(commercePriceHistory).where(eq(commercePriceHistory.sku, 'REM-01')).orderBy(commercePriceHistory.from)
+    const history = await test.owner.select().from(commercePriceHistory).where(eq(commercePriceHistory.sku, 'REM-01')).orderBy(commercePriceHistory.from)
     expect(history.map(period => [period.priceCents, period.to === null])).toEqual([[5_000, false], [4_840, true]])
     expect(history[0]!.to).toEqual(history[1]!.from)
   })
@@ -81,10 +81,10 @@ describe('promotions', () => {
   it('takes an automatic promotion off before the VAT, and keeps it with the order', async () => {
     await running({ name: 'Onderdelenweek', kind: 'percent', trigger: 'automatic', percent: 10, scope: 'categories', categoryIds: [parts] })
     const placed = await order([{ sku: 'REM-01', quantity: 1 }, { sku: 'BOEK-01', quantity: 1 }])
-    const [row] = await test.db.select().from(commerceOrders)
+    const [row] = await test.owner.select().from(commerceOrders)
     // 48.40 less 4.84, the manual as it is, and shipping.
     expect(row).toMatchObject({ subtotalCents: 4_356 + 1_090, shippingCents: 695, totalCents: 4_356 + 1_090 + 695 })
-    const lines = await test.db.select().from(commerceOrderLines).orderBy(commerceOrderLines.position)
+    const lines = await test.owner.select().from(commerceOrderLines).orderBy(commerceOrderLines.position)
     expect(lines.map(line => [line.sku, line.totalCents, line.discountCents])).toEqual([['REM-01', 4_840, 484], ['BOEK-01', 1_090, 0]])
     // The VAT is on 43.56 at 21%, not on 48.40.
     expect(row!.vat.find(line => line.rate === 21)!.grossCents - Math.round(695 * 4_356 / 5_446)).toBe(4_356)
@@ -99,9 +99,9 @@ describe('promotions', () => {
     await expect(order([{ sku: 'BOEK-01', quantity: 1 }], 'WRONG12345')).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'code', message: 'This code does not work' }] })
     const placed = await order([{ sku: 'REM-01', quantity: 1 }, { sku: 'BOEK-01', quantity: 1 }], codes[0]!.toLowerCase())
     // 5.00 over 48.40 and 10.90, in proportion.
-    const lines = await test.db.select().from(commerceOrderLines).orderBy(commerceOrderLines.position)
+    const lines = await test.owner.select().from(commerceOrderLines).orderBy(commerceOrderLines.position)
     expect(lines.map(line => line.discountCents)).toEqual([408, 92])
-    expect(await test.db.select({ code: commerceOrderDiscounts.code, goodsCents: commerceOrderDiscounts.goodsCents }).from(commerceOrderDiscounts)).toEqual([{ code: codes[0], goodsCents: 500 }])
+    expect(await test.owner.select({ code: commerceOrderDiscounts.code, goodsCents: commerceOrderDiscounts.goodsCents }).from(commerceOrderDiscounts)).toEqual([{ code: codes[0], goodsCents: 500 }])
     // Used up: the same person or anyone else.
     await expect(order([{ sku: 'BOEK-01', quantity: 1 }], codes[0])).rejects.toMatchObject({ issues: [{ path: 'code' }] })
     expect((await listPromotions(ctx())).items[0]).toMatchObject({ id: promotion.id, orders: 1, codesIssued: 1 })
@@ -110,7 +110,7 @@ describe('promotions', () => {
 
   /** "Mollie" reports a status for the order's payment, and calls the webhook. */
   async function report(orderId: string, status: PaymentStatus) {
-    const [payment] = await test.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, orderId))
+    const [payment] = await test.owner.select().from(paymentsPayments).where(eq(paymentsPayments.reference, orderId))
     mollie.report(payment!.providerPaymentId!, { status })
     await callMollieWebhook(test, payment!.providerPaymentId!)
     await runQueuedJobs(ctx())
@@ -148,7 +148,7 @@ describe('promotions', () => {
     const [code] = (await issueCodes(ctx(), promotion.id, {})).codes
     const results = await Promise.allSettled([order([{ sku: 'BOEK-01', quantity: 1 }], code), order([{ sku: 'BOEK-01', quantity: 1 }], code)])
     expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
-    expect(await test.db.select().from(commerceOrders)).toHaveLength(1)
+    expect(await test.owner.select().from(commerceOrders)).toHaveLength(1)
   })
 
   it('gives the larger of a code that does not combine and the automatic promotion', async () => {
@@ -162,8 +162,8 @@ describe('promotions', () => {
     expect(view).toMatchObject({ code: code, codeMessage: 'The running promotion takes more off, so your code is not used.', discounts: [{ name: 'Alles 10%', amount: expect.stringContaining('4.84') }] })
     // Checkout places it with the automatic promotion, and the code keeps its use.
     await checkoutCart(ctx(null), { cart: cart.id, fullName: 'Noah van Dijk', email: 'noah@example.org', line1: 'Voorbeeldstraat', houseNumber: '12', postalCode: '3511 AB', city: 'Utrecht', country: 'NL' }, { idempotencyKey: 'cart-key', ip: null })
-    expect(await test.db.select({ name: commerceOrderDiscounts.name, code: commerceOrderDiscounts.code }).from(commerceOrderDiscounts)).toEqual([{ name: 'Alles 10%', code: null }])
-    expect(await test.db.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])
+    expect(await test.owner.select({ name: commerceOrderDiscounts.name, code: commerceOrderDiscounts.code }).from(commerceOrderDiscounts)).toEqual([{ name: 'Alles 10%', code: null }])
+    expect(await test.owner.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])
   })
 
   it('refuses a code that does not work in the cart, without keeping it', async () => {
@@ -177,14 +177,14 @@ describe('promotions', () => {
     await running({ name: 'Onderdelenweek', kind: 'percent', trigger: 'automatic', percent: 10, scope: 'skus', skus: ['REM-01'] })
     const [code] = (await issueCodes(ctx(), free.id, { uses: 10 })).codes
     const placed = await order([{ sku: 'REM-01', quantity: 1 }], code)
-    const [row] = await test.db.select().from(commerceOrders)
+    const [row] = await test.owner.select().from(commerceOrders)
     // Free shipping (6.95) beats 10% off (4.84): the code alone.
     expect(row).toMatchObject({ shippingCents: 0, subtotalCents: 4_840, totalCents: 4_840 })
-    const [payment] = await test.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, placed.orderId))
+    const [payment] = await test.owner.select().from(paymentsPayments).where(eq(paymentsPayments.reference, placed.orderId))
     mollie.report(payment!.providerPaymentId!, { status: 'paid' })
     await callMollieWebhook(test, payment!.providerPaymentId!)
     await runQueuedJobs(ctx())
-    expect(await test.db.select({ totalCents: commerceInvoices.totalCents }).from(commerceInvoices)).toEqual([{ totalCents: 4_840 }])
+    expect(await test.owner.select({ totalCents: commerceInvoices.totalCents }).from(commerceInvoices)).toEqual([{ totalCents: 4_840 }])
   })
 
   it('shows the lowest price of the 30 days before a reduction on the product\'s pages', async () => {

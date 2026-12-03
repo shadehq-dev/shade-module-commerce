@@ -89,8 +89,8 @@ describe('the client package on the shop\'s routes', () => {
     await updateEmailSettings(test.ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     const mug = await createEntry(test.ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
     await publishEntry(test.ctx(), 'commerce-products', mug.id, {})
-    await test.db.update(commerceStock).set({ onHand: 5 }).where(eq(commerceStock.sku, 'MOK'))
-    await storeMollieKey(test)
+    await test.owner.update(commerceStock).set({ onHand: 5 }).where(eq(commerceStock.sku, 'MOK'))
+    await storeMollieKey({ ...test, db: test.owner })
     // A fresh database, migrations and products: more than the default 10 seconds on a busy machine.
   }, 60_000)
   // One fake Mollie for every checkout here: its payment ids count up, and the payments table holds each once.
@@ -123,7 +123,7 @@ describe('the client package on the shop\'s routes', () => {
     await expect(cart.checkout(form)).rejects.toThrow('Failed to fetch')
     const placed = await cart.checkout(form)
     expect(placed).toEqual({ order: expect.stringMatching(/^[0-9a-f-]{36}$/), number: expect.stringMatching(/^\d{4}-\d{6}$/), pay: expect.stringMatching(/^https:\/\//) })
-    expect(await test.db.select({ id: commerceOrders.id }).from(commerceOrders)).toEqual([{ id: placed.order }])
+    expect(await test.owner.select({ id: commerceOrders.id }).from(commerceOrders)).toEqual([{ id: placed.order }])
     expect(cart.store.getSnapshot()).toMatchObject({ status: 'idle', data: { id: '', view: null } })
   })
 
@@ -134,7 +134,7 @@ describe('the client package on the shop\'s routes', () => {
     const order = createOrderStatus({ fetch: shop, order: placed.order })
     expect(await order.load()).toEqual({ number: placed.number, status: 'pending', tracking: null })
     // Mollie says it is paid, and the shop hears it from the payments plugin.
-    const [payment] = await test.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, placed.order))
+    const [payment] = await test.owner.select().from(paymentsPayments).where(eq(paymentsPayments.reference, placed.order))
     mollie.report(payment!.providerPaymentId!, { status: 'paid' })
     await callMollieWebhook(test, payment!.providerPaymentId!)
     await runQueuedJobs(test.ctx())
