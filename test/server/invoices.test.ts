@@ -56,14 +56,14 @@ describe('commerce', () => {
     published = []
     counters = memoryCounters()
     mollie = fakeMollie()
-    await test.db.delete(tables.queueOutbox)
-    await test.db.delete(tables.holds)
-    await test.db.delete(commerceOrderLines)
-    await test.db.delete(commerceOrders)
-    await test.db.delete(paymentsPayments)
-    await storeMollieKey(test)
-    await test.db.delete(commerceStock)
-    await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
+    await test.owner.delete(tables.queueOutbox)
+    await test.owner.delete(tables.holds)
+    await test.owner.delete(commerceOrderLines)
+    await test.owner.delete(commerceOrders)
+    await test.owner.delete(paymentsPayments)
+    await storeMollieKey({ ...test, db: test.owner })
+    await test.owner.delete(commerceStock)
+    await test.owner.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
   // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
@@ -73,7 +73,7 @@ describe('commerce', () => {
     checkout(ctx(null), { lines, email: 'ann@example.org', name: 'Ann de Vries', shippingAddress: address, locale: 'nl' }, { idempotencyKey: key })
   /** "Mollie" reports a status for the order's payment, and calls the webhook. */
   async function report(orderId: string, status: PaymentStatus, amountCents?: number) {
-    const [payment] = await test.db.select().from(paymentsPayments).where(eq(paymentsPayments.reference, orderId))
+    const [payment] = await test.owner.select().from(paymentsPayments).where(eq(paymentsPayments.reference, orderId))
     mollie.report(payment!.providerPaymentId!, { status, ...(amountCents ? { amountCents } : {}) })
     await callMollieWebhook(test, payment!.providerPaymentId!)
     await runQueuedJobs(ctx())
@@ -82,8 +82,8 @@ describe('commerce', () => {
   it('makes an invoice when an order is paid, numbered without gaps, attached to the customer\'s email, and a credit invoice for a refund', async () => {
     await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' })
     // The seller is the business's main location (SHADE's locations, decision 0002 point 21.3).
-    await test.db.delete(tables.locations)
-    await test.db.insert(tables.locations).values({ name: 'Voorbeeld B.V.', line1: 'Kade 9', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL', main: true })
+    await test.owner.delete(tables.locations)
+    await test.owner.insert(tables.locations).values({ name: 'Voorbeeld B.V.', line1: 'Kade 9', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL', main: true })
     const pdfText = (content: string) => new TextDecoder('latin1').decode(Uint8Array.from(atob(content), char => char.charCodeAt(0)))
     // An order never paid gets no invoice; the next one paid gets the next number.
     const unpaid = await order([{ sku: 'MOK', quantity: 1 }])
@@ -92,14 +92,14 @@ describe('commerce', () => {
     await report(orderId, 'paid')
     const second = await order([{ sku: 'POS-L', quantity: 1 }])
     await report(second.orderId, 'paid')
-    const invoices = await test.db.select().from(commerceInvoices).orderBy(commerceInvoices.number)
+    const invoices = await test.owner.select().from(commerceInvoices).orderBy(commerceInvoices.number)
     expect(invoices.map(row => [row.orderId, row.kind])).toEqual([[orderId, 'invoice'], [second.orderId, 'invoice']])
     const [first, next] = invoices.map(row => row.number)
     expect(first).toMatch(/^\d{4}-\d{4}$/)
     expect(Number(next!.slice(5))).toBe(Number(first!.slice(5)) + 1)
     // Paid again (Mollie tells twice): still one invoice.
     await report(orderId, 'paid')
-    expect(await test.db.select().from(commerceInvoices).where(eq(commerceInvoices.orderId, orderId))).toHaveLength(1)
+    expect(await test.owner.select().from(commerceInvoices).where(eq(commerceInvoices.orderId, orderId))).toHaveLength(1)
     // The customer's email carries it; it says who sells and what, with the VAT.
     await runQueuedJobs(ctx())
     const mail = sent.find(message => message.to.includes('ann@example.org') && message.attachments?.length)!
@@ -116,7 +116,7 @@ describe('commerce', () => {
     await expect(invoiceFile(ctx(null), orderId, listed.invoices[0]!.id)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     await expect(invoiceFile(ctx(), second.orderId, listed.invoices[0]!.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
     // One of SHADE's fiscal records (decision 0002 point 21.9): the PDF as issued, kept until the end of seven whole years.
-    const [record] = await test.db.select().from(tables.fiscalRecords).where(eq(tables.fiscalRecords.number, first!))
+    const [record] = await test.owner.select().from(tables.fiscalRecords).where(eq(tables.fiscalRecords.number, first!))
     expect(record).toMatchObject({ owner: 'commerce', series: 'invoices', kind: 'invoice', contentType: 'application/pdf' })
     expect(record!.keptUntil.getUTCFullYear()).toBe(Number(first!.slice(0, 4)) + 7)
     expect(new TextDecoder('latin1').decode(record!.body)).toBe(pdf)
@@ -125,7 +125,7 @@ describe('commerce', () => {
     sent = []
     await refundOrder(ctx(), orderId, { amountCents: 1000 })
     await runQueuedJobs(ctx())
-    const [credit] = await test.db.select().from(commerceInvoices).where(and(eq(commerceInvoices.orderId, orderId), eq(commerceInvoices.kind, 'credit')))
+    const [credit] = await test.owner.select().from(commerceInvoices).where(and(eq(commerceInvoices.orderId, orderId), eq(commerceInvoices.kind, 'credit')))
     expect(credit).toMatchObject({ credits: first, totalCents: -1000 })
     // 21% of €10 including VAT is €1,74 VAT.
     expect(credit!.vatCents).toBe(-174)
@@ -150,15 +150,15 @@ describe('commerce', () => {
   }
 
   it('keeps one invoice per order in the database, with as many credit invoices as refunds, and a paid order with its paid_at (the state machines audit, S2)', async () => {
-    const [placed] = await test.db.insert(commerceOrders).values({ number: '2026-9001', status: 'pending', contactId: await findOrAddContact(ctx(), { email: 'ann@example.org' }), name: 'Ann', shippingAddress: address, subtotalCents: 1000, totalCents: 1000, expiresAt: new Date() }).returning()
+    const [placed] = await test.owner.insert(commerceOrders).values({ number: '2026-9001', status: 'pending', contactId: await findOrAddContact(ctx(), { email: 'ann@example.org' }), name: 'Ann', shippingAddress: address, subtotalCents: 1000, totalCents: 1000, expiresAt: new Date() }).returning()
     const invoice = { orderId: placed!.id, totalCents: 1000, vatCents: 174 }
-    await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9001', kind: 'invoice' })
-    await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9002', kind: 'credit', credits: '2026-9001' })
-    await test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9003', kind: 'credit', credits: '2026-9001' })
-    expect(await codeOf(test.db.insert(commerceInvoices).values({ ...invoice, number: '2026-9004', kind: 'invoice' }))).toBe('23505')
+    await test.owner.insert(commerceInvoices).values({ ...invoice, number: '2026-9001', kind: 'invoice' })
+    await test.owner.insert(commerceInvoices).values({ ...invoice, number: '2026-9002', kind: 'credit', credits: '2026-9001' })
+    await test.owner.insert(commerceInvoices).values({ ...invoice, number: '2026-9003', kind: 'credit', credits: '2026-9001' })
+    expect(await codeOf(test.owner.insert(commerceInvoices).values({ ...invoice, number: '2026-9004', kind: 'invoice' }))).toBe('23505')
     // A paid order without paid_at is refused; with it, the same write is allowed.
-    expect(await codeOf(test.db.update(commerceOrders).set({ status: 'paid' }).where(eq(commerceOrders.id, placed!.id)))).toBe('23514')
-    await test.db.update(commerceOrders).set({ status: 'paid', paidAt: new Date() }).where(eq(commerceOrders.id, placed!.id))
+    expect(await codeOf(test.owner.update(commerceOrders).set({ status: 'paid' }).where(eq(commerceOrders.id, placed!.id)))).toBe('23514')
+    await test.owner.update(commerceOrders).set({ status: 'paid', paidAt: new Date() }).where(eq(commerceOrders.id, placed!.id))
   })
 
   it('gives the business’s One-Stop-Shop report its invoices and credit invoices at another EU country’s VAT, not reverse-charged sales (SHADE decision 0002 point 21.6)', async () => {
@@ -172,7 +172,7 @@ describe('commerce', () => {
       // A German business with a VAT number: reverse charge, not One-Stop-Shop.
       const business = await checkout(ctx(null), { lines: [{ sku: 'MOK', quantity: 1 }], email: 'firma@example.de', name: 'Firma', shippingAddress: germany, locale: 'en', business: { company: 'Firma GmbH', vatNumber: 'DE123456789' } }, { idempotencyKey: 'oss-business' })
       await report(business.orderId, 'paid')
-      expect((await test.db.select({ check: commerceOrders.vatNumberCheck }).from(commerceOrders).where(eq(commerceOrders.id, business.orderId)))[0]!.check).toBe('format')
+      expect((await test.owner.select({ check: commerceOrders.vatNumberCheck }).from(commerceOrders).where(eq(commerceOrders.id, business.orderId)))[0]!.check).toBe('format')
       // A Dutch consumer: Dutch VAT, not One-Stop-Shop.
       const dutch = await order([{ sku: 'POS-S', quantity: 1 }])
       await report(dutch.orderId, 'paid')

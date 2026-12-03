@@ -56,14 +56,14 @@ describe('commerce', () => {
     published = []
     counters = memoryCounters()
     mollie = fakeMollie()
-    await test.db.delete(tables.queueOutbox)
-    await test.db.delete(tables.holds)
-    await test.db.delete(commerceOrderLines)
-    await test.db.delete(commerceOrders)
-    await test.db.delete(paymentsPayments)
-    await storeMollieKey(test)
-    await test.db.delete(commerceStock)
-    await test.db.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
+    await test.owner.delete(tables.queueOutbox)
+    await test.owner.delete(tables.holds)
+    await test.owner.delete(commerceOrderLines)
+    await test.owner.delete(commerceOrders)
+    await test.owner.delete(paymentsPayments)
+    await storeMollieKey({ ...test, db: test.owner })
+    await test.owner.delete(commerceStock)
+    await test.owner.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
   // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
@@ -105,7 +105,7 @@ describe('commerce', () => {
         changeCart(ctx(null), { cart: cart.id, sku: 'MOK' }, true),
         changeCart(ctx(null), { cart: cart.id, sku: 'POS-L' }, true)
       ])
-      const [row] = await test.db.select({ lines: commerceCarts.lines }).from(commerceCarts).where(eq(commerceCarts.id, cart.id))
+      const [row] = await test.owner.select({ lines: commerceCarts.lines }).from(commerceCarts).where(eq(commerceCarts.id, cart.id))
       expect(row!.lines.map(line => line.sku).sort()).toEqual(['MOK', 'POS-L', 'POS-S'])
     })
 
@@ -123,9 +123,9 @@ describe('commerce', () => {
       const placed = await checkoutCart(ctx(null), form, { idempotencyKey: 'cart-1', ip: null })
       expect(CartCheckoutAnswer.safeParse(placed).success).toBe(true)
       expect(await orderStatus(ctx(null), placed.order)).toEqual({ number: placed.number, status: 'pending', tracking: null })
-      const [row] = await test.db.select().from(commerceOrders)
+      const [row] = await test.owner.select().from(commerceOrders)
       expect(row).toMatchObject({ name: 'Ann de Vries', totalCents: 1250 + 495 })
-      expect(await test.db.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])
+      expect(await test.owner.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])
       await expect(checkoutCart(ctx(null), form, { idempotencyKey: 'cart-2', ip: null })).rejects.toMatchObject({ code: 'VALIDATION' })
     })
 
@@ -135,7 +135,7 @@ describe('commerce', () => {
       await checkoutCart(ctx(null), { ...form, cart: first.id, isBusiness: true, company: 'Voorbeeld B.V.', vatNumber: 'NL123456789B01', kvkNumber: '12345678' }, { idempotencyKey: 'cart-kvk', ip: null })
       const second = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
       await checkoutCart(ctx(null), { ...form, cart: second.id, houseNumber: '', isBusiness: true, company: 'Voorbeeld B.V.', vatNumber: 'NL123456789B01', kvkNumber: '' }, { idempotencyKey: 'cart-nokvk', ip: null })
-      const rows = await test.db.select().from(commerceOrders).orderBy(commerceOrders.createdAt)
+      const rows = await test.owner.select().from(commerceOrders).orderBy(commerceOrders.createdAt)
       expect(rows.map(row => [row.shippingAddress.line1, row.company, row.kvkNumber])).toEqual([['Voorbeeldstraat 12', 'Voorbeeld B.V.', '12345678'], ['Voorbeeldstraat', 'Voorbeeld B.V.', null]])
       await expect(checkoutCart(ctx(null), { ...form, cart: first.id, kvkNumber: '123' }, { idempotencyKey: 'cart-bad', ip: null })).rejects.toMatchObject({ code: 'VALIDATION' })
     })
@@ -144,15 +144,15 @@ describe('commerce', () => {
       const cart = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
       const gone = await changeCart(ctx(null), { cart: '', sku: 'POS-S' }, true)
       // A poster's SKU was renamed after it was added: the cart still holds the old one.
-      await test.db.update(commerceCarts).set({ lines: [{ sku: 'MOK', quantity: 1 }, { sku: 'OLD-SKU', quantity: 2 }] }).where(eq(commerceCarts.id, cart.id))
-      await test.db.update(commerceCarts).set({ lines: [{ sku: 'OLD-SKU', quantity: 2 }] }).where(eq(commerceCarts.id, gone.id))
+      await test.owner.update(commerceCarts).set({ lines: [{ sku: 'MOK', quantity: 1 }, { sku: 'OLD-SKU', quantity: 2 }] }).where(eq(commerceCarts.id, cart.id))
+      await test.owner.update(commerceCarts).set({ lines: [{ sku: 'OLD-SKU', quantity: 2 }] }).where(eq(commerceCarts.id, gone.id))
       const form = { fullName: 'Ann de Vries', email: 'ann@example.org', line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL', locale: 'nl', website: '', elapsedMs: 5000 }
       const shown = await viewCart(ctx(null), { cart: cart.id, locale: 'nl' })
       await checkoutCart(ctx(null), { ...form, cart: cart.id }, { idempotencyKey: 'cart-dead', ip: null })
-      const [row] = await test.db.select().from(commerceOrders)
+      const [row] = await test.owner.select().from(commerceOrders)
       expect(shown.lines.map(line => line.sku)).toEqual(['MOK'])
       expect(row).toMatchObject({ totalCents: 1250 + 495 })
-      expect(await test.db.select({ sku: commerceOrderLines.sku }).from(commerceOrderLines)).toEqual([{ sku: 'MOK' }])
+      expect(await test.owner.select({ sku: commerceOrderLines.sku }).from(commerceOrderLines)).toEqual([{ sku: 'MOK' }])
       await expect(checkoutCart(ctx(null), { ...form, cart: gone.id }, { idempotencyKey: 'cart-none', ip: null })).rejects.toMatchObject({ code: 'VALIDATION' })
     })
 
@@ -167,9 +167,9 @@ describe('commerce', () => {
 
     it('leaves carts behind 30 days after their last change', async () => {
       const cart = await changeCart(ctx(null), { cart: '', sku: 'MOK' }, true)
-      await test.db.update(commerceCarts).set({ updatedAt: new Date(Date.now() - 31 * 86_400_000) }).where(eq(commerceCarts.id, cart.id))
+      await test.owner.update(commerceCarts).set({ updatedAt: new Date(Date.now() - 31 * 86_400_000) }).where(eq(commerceCarts.id, cart.id))
       await purgeExpired(ctx())
-      expect(await test.db.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])
+      expect(await test.owner.select().from(commerceCarts).where(eq(commerceCarts.id, cart.id))).toEqual([])
     })
   })
 })

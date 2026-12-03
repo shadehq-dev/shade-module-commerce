@@ -30,7 +30,7 @@ describe('a third language for the shop', () => {
       context: () => ({ mail: { send: async message => void sent.push(message) } })
     })
     await grantCapability(test.db, 'payments', 'network', { hosts: ['api.mollie.com'] })
-    await storeMollieKey(test)
+    await storeMollieKey({ ...test, db: test.owner })
     await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: false }] } })
     await publishEntry(ctx(), 'commerce-products', mug.id, {})

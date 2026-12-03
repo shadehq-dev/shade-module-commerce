@@ -24,32 +24,32 @@ describe('the MCP tools', () => {
   }, 60_000)
   afterAll(() => test.close())
   beforeEach(async () => {
-    await test.db.delete(tables.holds)
-    await test.db.delete(commerceOrderLines)
-    await test.db.delete(commerceOrders)
-    await test.db.delete(commerceStock)
+    await test.owner.delete(tables.holds)
+    await test.owner.delete(commerceOrderLines)
+    await test.owner.delete(commerceOrders)
+    await test.owner.delete(commerceStock)
   })
 
   const run = (name: string, input: Record<string, unknown>, role: 'admin' | 'editor' | 'ai' | null = 'ai') => {
     const { spec } = commerceTools.find(tool => tool.spec.name === name)!
     return spec.handler(test.ctx(role), spec.input.parse(input))
   }
-  const tables_ = () => Promise.all([commerceOrders, commerceOrderLines, commerceStock].map(table => test.db.select().from(table)))
+  const tables_ = () => Promise.all([commerceOrders, commerceOrderLines, commerceStock].map(table => test.owner.select().from(table)))
 
   async function seed() {
     const later = new Date(Date.now() + 3600_000)
     const base = { contactId: await findOrAddContact(test.ctx('admin'), { email: 'ann@example.org' }), name: 'Ann de Vries', company: 'Voorbeeld BV', vatNumber: 'NL123456789B01', shippingAddress: address, subtotalCents: 1250, totalCents: 1250, vatCents: 217, expiresAt: later }
-    const [paid, shipped, pending] = await test.db.insert(commerceOrders).values([
+    const [paid, shipped, pending] = await test.owner.insert(commerceOrders).values([
       { ...base, number: '2026-1', status: 'paid', paidAt: new Date(), refundedCents: 250 },
       { ...base, number: '2026-2', status: 'fulfilled', paidAt: new Date() },
       { ...base, number: '2026-3', status: 'pending' }
     ]).returning()
-    await test.db.insert(commerceOrderLines).values([
+    await test.owner.insert(commerceOrderLines).values([
       { orderId: paid!.id, position: 0, sku: 'MOK', title: 'Mok', unitCents: 1250, quantity: 1, totalCents: 1250 },
       { orderId: shipped!.id, position: 0, sku: 'MOK', title: 'Mok', unitCents: 1250, quantity: 1, totalCents: 1250 },
       { orderId: pending!.id, position: 0, sku: 'MOK', title: 'Mok', unitCents: 1250, quantity: 1, totalCents: 1250 }
     ])
-    await test.db.insert(commerceStock).values([{ sku: 'MOK', onHand: 2 }, { sku: 'KOM', onHand: 40 }])
+    await test.owner.insert(commerceStock).values([{ sku: 'MOK', onHand: 2 }, { sku: 'KOM', onHand: 40 }])
     // The pending order's mug, held for it (SHADE's holds).
     await hold(test.ctx('admin'), { resource: 'sku:MOK', expiresAt: later, group: `order:${pending!.id}` })
   }

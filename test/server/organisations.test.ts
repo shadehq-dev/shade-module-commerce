@@ -50,14 +50,14 @@ describe('commerce for organisations (SHADE decision 0009)', () => {
     counters = memoryCounters()
     sent = []
     mollie = fakeMollie()
-    await test.db.delete(tables.queueOutbox)
-    await test.db.delete(tables.holds)
-    await test.db.delete(commerceOrderLines)
-    await test.db.delete(commerceOrders)
-    await test.db.delete(paymentsPayments)
-    await test.db.delete(tables.organisations)
-    await test.db.delete(tables.accounts)
-    await storeMollieKey(test)
+    await test.owner.delete(tables.queueOutbox)
+    await test.owner.delete(tables.holds)
+    await test.owner.delete(commerceOrderLines)
+    await test.owner.delete(commerceOrders)
+    await test.owner.delete(paymentsPayments)
+    await test.owner.delete(tables.organisations)
+    await test.owner.delete(tables.accounts)
+    await storeMollieKey({ ...test, db: test.owner })
   })
 
   const site = () => test.ctx(null)
@@ -67,15 +67,15 @@ describe('commerce for organisations (SHADE decision 0009)', () => {
    * hands them over.
    */
   async function member(email: string, organisationId: OrganisationKey, roles: ('buyer' | 'viewer' | 'approver')[], rank: 'owner' | 'manager' | 'member' = 'member'): Promise<PluginAccount> {
-    const [account] = await test.db.insert(tables.accounts).values({ email, name: email.split('@')[0]! }).returning()
-    await test.db.insert(tables.accountLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
-    await test.db.insert(tables.organisationMembers).values({ organisationId, accountId: account!.id, rank })
-    if (roles.length) await test.db.insert(tables.accountRoles).values(roles.map(role => ({ accountId: account!.id, role: `commerce:${role}`, scope: organisationId, scopeTable: 'organisation' })))
+    const [account] = await test.owner.insert(tables.accounts).values({ email, name: email.split('@')[0]! }).returning()
+    await test.owner.insert(tables.accountLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
+    await test.owner.insert(tables.organisationMembers).values({ organisationId, accountId: account!.id, rank })
+    if (roles.length) await test.owner.insert(tables.accountRoles).values(roles.map(role => ({ accountId: account!.id, role: `commerce:${role}`, scope: organisationId, scopeTable: 'organisation' })))
     const abilities = { viewer: ['organisation-orders.read'], buyer: ['organisation-orders.place', 'organisation-addresses.manage', 'organisation-orders.read'], approver: ['organisation-orders.approve', 'organisation-orders.read'] }
     return { id: account!.id, email, roles: roles.map(role => ({ role, scope: organisationId, abilities: abilities[role] })) }
   }
   async function organisation(name: string): Promise<OrganisationKey> {
-    const [row] = await test.db.insert(tables.organisations).values({ name }).returning()
+    const [row] = await test.owner.insert(tables.organisations).values({ name }).returning()
     return row!.id
   }
   const cart = async () => (await changeCart(site(), { sku: 'MOK', quantity: 2 }, true)).id
@@ -134,10 +134,10 @@ describe('commerce for organisations (SHADE decision 0009)', () => {
     const found = await findPersonalData(test.ctx('admin'), { email: 'inkoop@acme.test' })
     expect(found.kinds.find(kind => kind.key === 'commerce.organisation-addresses')).toMatchObject({ records: [{ label: 'Warehouse' }], erasable: false })
 
-    await test.db.delete(tables.organisations).where(eq(tables.organisations.id, acme))
-    const [row] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, placed.order))
+    await test.owner.delete(tables.organisations).where(eq(tables.organisations.id, acme))
+    const [row] = await test.owner.select().from(commerceOrders).where(eq(commerceOrders.id, placed.order))
     expect(row).toMatchObject({ organisationId: null, organisationName: 'Acme BV' })
-    expect(await test.db.select().from(commerceOrganisationAddresses)).toEqual([])
+    expect(await test.owner.select().from(commerceOrganisationAddresses)).toEqual([])
   })
 
   it('lets the organisation\'s owners and managers set its approval amount, and every member read it (M4d)', async () => {
@@ -165,7 +165,7 @@ describe('commerce for organisations (SHADE decision 0009)', () => {
     const placed = await checkoutForOrganisation(site(), buyer, acme, { cart: await cart(), address: saved!.id }, { idempotencyKey: 'approve-1', ip: null })
     expect(placed).toMatchObject({ pay: null, awaitingApproval: true })
     expect(await checkoutForOrganisation(site(), buyer, acme, { cart: await cart(), address: saved!.id }, { idempotencyKey: 'approve-1', ip: null })).toMatchObject({ order: placed.order, pay: null })
-    const [waiting] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, placed.order))
+    const [waiting] = await test.owner.select().from(commerceOrders).where(eq(commerceOrders.id, placed.order))
     expect(waiting).toMatchObject({ status: 'awaiting-approval', paymentId: null })
     // Held for the shop's approval hours (72 by default).
     expect(waiting!.expiresAt.getTime() - checkoutAt).toBeGreaterThan(71 * 3_600_000)
@@ -179,7 +179,7 @@ describe('commerce for organisations (SHADE decision 0009)', () => {
     await expect(approveForOrganisation(site(), viewer, acme, placed.order)).rejects.toMatchObject({ code: 'FORBIDDEN' })
     const approved = await approveForOrganisation(site(), approver, acme, placed.order)
     expect(approved.pay).toMatch(/^https:\/\/mollie\.test\/checkout\//)
-    const [now] = await test.db.select().from(commerceOrders).where(eq(commerceOrders.id, placed.order))
+    const [now] = await test.owner.select().from(commerceOrders).where(eq(commerceOrders.id, placed.order))
     expect(now).toMatchObject({ status: 'pending' })
     expect(now!.approvedAt).not.toBeNull()
     // The payment window starts now: the shop's reservation (30 minutes here).
