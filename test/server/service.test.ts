@@ -297,12 +297,12 @@ describe('commerce', () => {
     expect((await orderStatus(ctx(null), orderId)).status).toBe('paid')
     // The emails are jobs written with the payment's change: none is lost when SHADE stops right after the commit.
     expect(sent).toEqual([])
-    const emailJobs = async () => (await test.owner.select({ queue: tables.queueOutbox.queue }).from(tables.queueOutbox)).map(row => row.queue).filter(queue => queue === 'plugin:commerce:emails')
-    expect(await emailJobs()).toEqual(['plugin:commerce:emails', 'plugin:commerce:emails'])
+    const emailJobs = async () => (await test.owner.select({ queue: tables.queueOutbox.queue }).from(tables.queueOutbox)).map(row => row.queue).filter(queue => queue === 'package:commerce:emails')
+    expect(await emailJobs()).toEqual(['package:commerce:emails', 'package:commerce:emails'])
     // Mollie says the same again: nothing changes, and no more emails are made (the report runs the jobs, so these two go out now).
     await report(orderId, 'paid')
     expect(await stock()).toMatchObject({ onHand: 1, reserved: 0 })
-    expect(await emailJobs()).toEqual(['plugin:commerce:emails', 'plugin:commerce:emails'])
+    expect(await emailJobs()).toEqual(['package:commerce:emails', 'package:commerce:emails'])
     expect(sent.map(message => message.to)).toEqual([['ann@example.org'], ['winkel@voorbeeld.test']])
     expect(sent[0]!.subject).toMatch(/^Je bestelling \d{4}-\d{6} bij Voorbeeld$/)
     expect(sent[0]!.text).toContain('2 × Mok')
