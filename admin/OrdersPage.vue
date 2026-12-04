@@ -35,10 +35,10 @@ const status = ref<OrderStatus | 'all'>(askedStatus.success ? askedStatus.data :
 const search = ref(typeof route.query.search === 'string' ? route.query.search : '')
 /** Searched once typing pauses, not on every key. */
 const debouncedSearch = refDebounced(search, 300)
-const { list: data, page, error, refresh } = useApiList<Order>('/api/plugins/commerce/orders', {
+const { list: data, page, error, refresh } = useApiList<Order>('/api/packages/commerce/orders', {
   query: () => ({ status: status.value === 'all' ? undefined : status.value, search: debouncedSearch.value })
 })
-const { data: stock, error: stockError, refresh: refreshStock } = await useFetch<{ sku: string, title: string, onHand: number, reserved: number }[]>('/api/plugins/commerce/stock-levels', { default: () => [] })
+const { data: stock, error: stockError, refresh: refreshStock } = await useFetch<{ sku: string, title: string, onHand: number, reserved: number }[]>('/api/packages/commerce/stock-levels', { default: () => [] })
 
 const selectedId = ref<string | null>(typeof route.query.order === 'string' ? route.query.order : null)
 // Another order chosen in the search palette while this screen is open: the same screen, a new address.
@@ -117,7 +117,7 @@ const history = computed(() => selected.value
         case 'placed': return { key: event.key, at: event.at, title: t('commerce.orders.history.placed'), by: selected.value!.name }
         case 'paid': return { key: event.key, at: event.at, title: t('commerce.orders.history.paid'), tone: 'success' as const }
         case 'invoice':
-        case 'credit': return { key: event.key, at: event.at, title: t(event.kind === 'credit' ? 'commerce.orders.creditInvoice' : 'commerce.orders.invoice', { number: event.number }), detail: formatted(event.totalCents), download: `/api/plugins/commerce/orders/${selected.value!.id}/invoices/${event.id}` }
+        case 'credit': return { key: event.key, at: event.at, title: t(event.kind === 'credit' ? 'commerce.orders.creditInvoice' : 'commerce.orders.invoice', { number: event.number }), detail: formatted(event.totalCents), download: `/api/packages/commerce/orders/${selected.value!.id}/invoices/${event.id}` }
         case 'fulfilled': return { key: event.key, title: t('commerce.orders.history.fulfilled'), tone: 'info' as const, detail: trackingOf(selected.value!) ? `${trackingOf(selected.value!)!.carrier} · ${trackingOf(selected.value!)!.number}` : undefined }
         case 'failed': return { key: event.key, title: t('commerce.orders.history.failed'), tone: 'error' as const }
         default: return { key: event.key, title: t(`commerce.orders.history.${event.kind}`) }
@@ -148,7 +148,7 @@ async function setStatus(order: Order, next: 'fulfilled' | 'cancelled') {
     if (!ok) return
   }
   await act(
-    () => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/status` as string, { method: 'PATCH', body: { status: next, ...(next === 'fulfilled' ? trackingBody() : {}) } }),
+    () => $fetch<Order>(`/api/packages/commerce/orders/${order.id}/status` as string, { method: 'PATCH', body: { status: next, ...(next === 'fulfilled' ? trackingBody() : {}) } }),
     t(next === 'fulfilled' ? 'commerce.orders.shippedDone' : 'commerce.orders.cancelledDone')
   )
 }
@@ -160,7 +160,7 @@ async function setStatus(order: Order, next: 'fulfilled' | 'cancelled') {
 async function approve(order: Order) {
   const ok = await confirm({ title: t('commerce.orders.approveTitle', { number: order.number }), description: t('commerce.orders.approveDescription'), confirmLabel: t('commerce.orders.approve') })
   if (!ok) return
-  await act(() => $fetch<{ order: string, pay: string }>(`/api/plugins/commerce/orders/${order.id}/approve` as string, { method: 'POST' }), t('commerce.orders.approvedDone'))
+  await act(() => $fetch<{ order: string, pay: string }>(`/api/packages/commerce/orders/${order.id}/approve` as string, { method: 'POST' }), t('commerce.orders.approvedDone'))
 }
 
 /** Rejects a waiting order, with the reason the buyer is told. */
@@ -168,13 +168,13 @@ const rejectReason = ref('')
 async function reject(order: Order) {
   const reason = rejectReason.value.trim()
   if (!reason) return
-  await act(() => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/reject` as string, { method: 'POST', body: { reason } }), t('commerce.orders.rejectedDone'))
+  await act(() => $fetch<Order>(`/api/packages/commerce/orders/${order.id}/reject` as string, { method: 'POST', body: { reason } }), t('commerce.orders.rejectedDone'))
   rejectReason.value = ''
 }
 
 /** Sets or corrects the carrier and tracking number of a shipped order (SH3); the customer's order page shows them. */
 async function saveTracking(order: Order) {
-  await act(() => $fetch<Order>(`/api/plugins/commerce/orders/${order.id}/tracking` as string, { method: 'PUT', body: trackingBody() }), t('commerce.orders.trackingSaved'))
+  await act(() => $fetch<Order>(`/api/packages/commerce/orders/${order.id}/tracking` as string, { method: 'PUT', body: trackingBody() }), t('commerce.orders.trackingSaved'))
 }
 
 async function refund(order: Order) {
@@ -185,7 +185,7 @@ async function refund(order: Order) {
   const ok = await confirm({ title: t('commerce.orders.refundTitle', { number: order.number }), description: t('commerce.orders.refundDescription', { amount: formatted(cents) }), confirmLabel: t('commerce.orders.refund'), danger: true })
   if (!ok) return
   // A plain string: Nuxt's typed routes give up on this template literal.
-  const url: string = `/api/plugins/commerce/orders/${order.id}/refund`
+  const url: string = `/api/packages/commerce/orders/${order.id}/refund`
   await act(() => $fetch<Order>(url, { method: 'POST', body: { amountCents: cents, ...(refundReason.value.trim() ? { reason: refundReason.value.trim() } : {}) } }), t('commerce.orders.refundDone'))
   refundAmount.value = undefined
   refundReason.value = ''
@@ -214,7 +214,7 @@ async function saveStock(sku: string, onHand: number) {
   const expectedOnHand = bases.value[sku] ?? stock.value.find(row => row.sku === sku)?.onHand ?? 0
   busy.value = true
   try {
-    await $fetch<unknown>(`/api/plugins/commerce/stock/${encodeURIComponent(sku)}` as string, { method: 'PUT', body: { onHand, expectedOnHand } })
+    await $fetch<unknown>(`/api/packages/commerce/stock/${encodeURIComponent(sku)}` as string, { method: 'PUT', body: { onHand, expectedOnHand } })
     forgetEdit(sku)
     toast.add({ title: t('commerce.stock.saved'), color: 'success' })
     await refreshStock()

@@ -9,7 +9,7 @@ import { eur } from '../shared/money'
 const { t, locale } = useI18n()
 
 interface ToShip { count: number, items: { id: string, number: string, name: string, totalCents: number, createdAt: string }[] }
-const { data, status, error, refresh } = await useFetch<ToShip>('/api/plugins/commerce/orders/to-ship', {
+const { data, status, error, refresh } = await useFetch<ToShip>('/api/packages/commerce/orders/to-ship', {
   default: () => ({ count: 0, items: [] })
 })
 const more = computed(() => data.value.count - data.value.items.length)

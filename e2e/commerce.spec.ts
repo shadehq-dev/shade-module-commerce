@@ -6,7 +6,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   // The shop needs email, and the payments module it requires with a made-up Mollie test key (nothing calls Mollie here).
   await setUpEmail(page.request)
   await setUpPayments(page)
-  expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
   // A product with tracked stock, published.
   const sku = `MUG-${Date.now()}`
@@ -43,7 +43,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   await expect(shipping).toHaveValue('€4.95')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Settings saved').first()).toBeVisible()
-  const catalog = await (await page.request.get('/api/plugins/catalog')).json() as { name: string, settings?: { values: Record<string, unknown> } }[]
+  const catalog = await (await page.request.get('/api/packages/catalog')).json() as { name: string, settings?: { values: Record<string, unknown> } }[]
   expect(catalog.find(plugin => plugin.name === 'commerce')?.settings?.values.shippingCents).toBe(495)
   // Shipping by weight (decision 0017): bands of a surcharge from a parcel weight.
   await expect(page.getByText('Shipping by weight', { exact: true })).toBeVisible()
@@ -57,18 +57,18 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   await amount.press('Enter')
   await page.getByRole('button', { name: `Save stock of ${sku}` }).click()
   await expect(page.getByText('Stock saved').first()).toBeVisible()
-  const levels = await (await page.request.get('/api/plugins/commerce/stock-levels')).json() as { sku: string, onHand: number }[]
+  const levels = await (await page.request.get('/api/packages/commerce/stock-levels')).json() as { sku: string, onHand: number }[]
   expect(levels.find(level => level.sku === sku)?.onHand).toBe(5)
 
   // Changed meanwhile (an order paid, another tab saving): the number typed here is refused, and the screen offers to
   // reload (concurrency pass C1).
   await amount.fill('9')
   await amount.press('Enter')
-  expect((await page.request.put(`/api/plugins/commerce/stock/${sku}`, { data: { onHand: 7, expectedOnHand: 5 } })).ok()).toBe(true)
+  expect((await page.request.put(`/api/packages/commerce/stock/${sku}`, { data: { onHand: 7, expectedOnHand: 5 } })).ok()).toBe(true)
   await page.getByRole('button', { name: `Save stock of ${sku}` }).click()
   const conflict = page.getByTestId('commerce-stock-conflict')
   await expect(conflict).toContainText(`The stock of ${sku} changed meanwhile`)
-  expect((await (await page.request.get('/api/plugins/commerce/stock-levels')).json() as { sku: string, onHand: number }[]).find(level => level.sku === sku)?.onHand).toBe(7)
+  expect((await (await page.request.get('/api/packages/commerce/stock-levels')).json() as { sku: string, onHand: number }[]).find(level => level.sku === sku)?.onHand).toBe(7)
   await conflict.getByRole('button', { name: 'Reload the stock' }).click()
   await expect(conflict).toHaveCount(0)
   await expect(amount).toHaveValue('7')
@@ -76,10 +76,10 @@ test('switches the shop on and keeps stock', async ({ page }) => {
 
 test('switching the shop off can send its product pages elsewhere', async ({ page }) => {
   // Product pages and redirects are the website module's (decision 0012).
-  expect((await page.request.put('/api/plugins/catalog/website/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/website/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await setUpEmail(page.request)
   await setUpPayments(page)
-  expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
 
   // A published product and the products' template, so the product has a page.
   const slug = `poster-${Date.now()}`
@@ -99,11 +99,11 @@ test('switching the shop off can send its product pages elsewhere', async ({ pag
   await dialog.getByRole('button', { name: 'Switch off' }).click()
   await expect(page.getByTestId('plugin-commerce').getByText('Off, data kept', { exact: true })).toBeVisible()
   // The website module hears the switch on SHADE's worker, just after it (SHADE decision 0014).
-  const redirects = async () => (await (await page.request.get('/api/plugins/website/redirects?perPage=100')).json() as { items: { from: string, to: string, status: number, source: string }[] }).items
+  const redirects = async () => (await (await page.request.get('/api/packages/website/redirects?perPage=100')).json() as { items: { from: string, to: string, status: number, source: string }[] }).items
   await expect.poll(async () => (await redirects()).find(item => item.from.endsWith(`/${slug}`))).toMatchObject({ to: '/', status: 302, source: 'plugin' })
 
   // On again: the product page is back, the redirects are gone.
-  expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await expect.poll(async () => (await redirects()).some(item => item.from.endsWith(`/${slug}`))).toBe(false)
 })
 
@@ -147,21 +147,21 @@ const order = (status: 'pending' | 'paid' | 'fulfilled', oversold: boolean, trac
 
 /** The payments module, which the shop requires, with a made-up Mollie test key in its settings (nothing calls Mollie), switched on. */
 async function setUpPayments(page: Page) {
-  expect((await page.request.put('/api/plugins/catalog/payments/settings', { data: { values: { mollieApiKey: `test_${'x'.repeat(30)}` } } })).ok()).toBe(true)
-  expect((await page.request.put('/api/plugins/catalog/payments/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/payments/settings', { data: { values: { mollieApiKey: `test_${'x'.repeat(30)}` } } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/payments/enabled', { data: { enabled: true } })).ok()).toBe(true)
 }
 
 /** The shop needs email and the payments module before it can be switched on. */
 async function switchShopOn(page: Page) {
   await setUpEmail(page.request)
   await setUpPayments(page)
-  expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
+  expect((await page.request.put('/api/packages/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
 }
 
 test('a Stock tab that could not be loaded says so, and loads again on retry', async ({ page }) => {
   await switchShopOn(page)
   let fail = true
-  await page.route('**/api/plugins/commerce/stock-levels', route => (fail ? route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'Something went wrong' } } }) : route.fallback()))
+  await page.route('**/api/packages/commerce/stock-levels', route => (fail ? route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'Something went wrong' } } }) : route.fallback()))
   await page.goto('/plugins/commerce/orders')
   await page.getByRole('tab', { name: 'Stock' }).click()
   await expect(page.getByTestId('commerce-stock').getByRole('alert').filter({ hasText: 'This could not be loaded.' })).toBeVisible()
@@ -175,8 +175,8 @@ test('cancelling an order, and shipping one paid after its stock ran out, ask fi
   await switchShopOn(page)
   let shown = order('pending', false)
   const changes: string[] = []
-  await page.route('**/api/plugins/commerce/orders?*', route => route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } }))
-  await page.route('**/api/plugins/commerce/orders/*/status', async (route) => {
+  await page.route('**/api/packages/commerce/orders?*', route => route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } }))
+  await page.route('**/api/packages/commerce/orders/*/status', async (route) => {
     changes.push((route.request().postDataJSON() as { status: string }).status)
     await route.fulfill({ json: shown })
   })
@@ -203,7 +203,7 @@ test('an order is shipped with its carrier and tracking number, linked to the ca
   await switchShopOn(page)
   let shown = order('paid', false)
   const sent: { url: string, method: string, body: unknown }[] = []
-  await page.route('**/api/plugins/commerce/orders?*', route => route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } }))
+  await page.route('**/api/packages/commerce/orders?*', route => route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } }))
   await page.route(/\/api\/plugins\/commerce\/orders\/[^/]+\/(status|tracking)$/, async (route) => {
     sent.push({ url: route.request().url().replace(/.*\/orders\/[^/]+/, ''), method: route.request().method(), body: route.request().postDataJSON() })
     await route.fulfill({ json: shown })
@@ -237,7 +237,7 @@ test('an order opens beside the list with its state in words and its history, an
       { id: '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e', number: '2026-0002', kind: 'credit', totalCents: -500, createdAt: '2026-11-03T09:00:00.000Z' }
     ]
   }
-  await page.route('**/api/plugins/commerce/orders?*', route => route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } }))
+  await page.route('**/api/packages/commerce/orders?*', route => route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } }))
   await page.goto('/plugins/commerce/orders')
   // The state is a word beside its dot, in the list and in the order.
   await expect(page.getByRole('row', { name: /2026-000001/ })).toContainText('Refunded')
@@ -252,7 +252,7 @@ test('an order opens beside the list with its state in words and its history, an
   const history = page.getByTestId('commerce-history')
   await expect(history.locator('li p.font-medium')).toHaveText(['Order placed', 'Payment received', 'Invoice 2026-0001', 'Credit invoice 2026-0002'])
   await expect(history.locator('time').first()).toHaveAttribute('datetime', '2026-11-01T10:00:00.000Z')
-  await expect(history.getByRole('link', { name: 'Download' }).last()).toHaveAttribute('href', `/api/plugins/commerce/orders/${shown.id}/invoices/7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e`)
+  await expect(history.getByRole('link', { name: 'Download' }).last()).toHaveAttribute('href', `/api/packages/commerce/orders/${shown.id}/invoices/7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e`)
   await expectAccessible(page)
   // Escape closes it, and the focus is back on the order's number.
   await page.keyboard.press('Escape')
@@ -278,10 +278,10 @@ test('a paid order waits in the Inbox, and opens there in the list of what is to
   await switchShopOn(page)
   // Paid, with tracking set by a carrier module before it is marked as shipped.
   const shown = order('paid', false, { carrier: 'DHL', trackingNumber: 'JVGL0123456789' })
-  await page.route('**/api/plugins/commerce/orders/to-ship-count', route => route.fulfill({ json: { count: 1 } }))
-  await page.route('**/api/plugins/commerce/orders/to-ship/inbox', route => route.fulfill({ json: { items: [{ id: shown.id, title: shown.number, detail: shown.name, at: shown.createdAt, to: `/plugins/commerce/orders?status=paid&order=${shown.id}` }] } }))
+  await page.route('**/api/packages/commerce/orders/to-ship-count', route => route.fulfill({ json: { count: 1 } }))
+  await page.route('**/api/packages/commerce/orders/to-ship/inbox', route => route.fulfill({ json: { items: [{ id: shown.id, title: shown.number, detail: shown.name, at: shown.createdAt, to: `/plugins/commerce/orders?status=paid&order=${shown.id}` }] } }))
   const listed: string[] = []
-  await page.route('**/api/plugins/commerce/orders?*', (route) => {
+  await page.route('**/api/packages/commerce/orders?*', (route) => {
     listed.push(new URL(route.request().url()).searchParams.get('status') ?? '')
     return route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } })
   })
@@ -303,12 +303,12 @@ test('search finds an order by its customer and opens it, the list searched for 
   await switchShopOn(page)
   const shown = order('paid', false)
   const asked: string[] = []
-  await page.route('**/api/plugins/commerce/orders/search?*', (route) => {
+  await page.route('**/api/packages/commerce/orders/search?*', (route) => {
     asked.push(new URL(route.request().url()).searchParams.get('q') ?? '')
     return route.fulfill({ json: { items: [{ id: shown.id, title: shown.number, detail: shown.name, to: `/plugins/commerce/orders?search=${shown.number}&order=${shown.id}` }] } })
   })
   const searched: string[] = []
-  await page.route('**/api/plugins/commerce/orders?*', (route) => {
+  await page.route('**/api/packages/commerce/orders?*', (route) => {
     searched.push(new URL(route.request().url()).searchParams.get('search') ?? '')
     return route.fulfill({ json: { items: [shown], total: 1, page: 1, perPage: 25 } })
   })

@@ -10,7 +10,7 @@ import { listStock, setStock } from './stock.ts'
 
 /**
  * Thin: parse, call the service, return. Public routes (`auth: 'public'`) and account routes (`auth: 'account'`, SHADE
- * decision 0009) are served at /api/v1/account/commerce/*, the rest at /api/plugins/commerce/*. Payments come in through the payments service. The
+ * decision 0009) are served at /api/v1/account/commerce/*, the rest at /api/packages/commerce/*. Payments come in through the payments service. The
  * routes the shop's starter components call (the cart on the server, a product's variants, an order's status) say
  * what they answer (SHADE decision 0015): SHADE sends only that.
  */
