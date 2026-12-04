@@ -25,7 +25,7 @@ const text = (value: string) => ({ type: 'doc', content: [{ type: 'paragraph', c
  */
 export async function seedSite(ctx: ServiceContext): Promise<void> {
   // The payments module's key (its secret setting, sealed with the API's vault as the Modules page seals it) and its network.
-  await ctx.db.update(tables.plugins).set({ secrets: { mollieApiKey: ctx.vault!.seal(`test_${'e2e'.repeat(10)}`) } } as never).where(eq(tables.plugins.name, 'payments'))
+  await ctx.db.update(tables.modules).set({ secrets: { mollieApiKey: ctx.vault!.seal(`test_${'e2e'.repeat(10)}`) } } as never).where(eq(tables.modules.name, 'payments'))
   await grantCapability(ctx.db, 'payments', 'network', { hosts: ['api.mollie.com'] })
   await setModuleSettings(ctx.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, confirmationPath: 'commerce-order-status', notify: [], requireTerms: true, shippingWeights: [{ fromGrams: 5000, cents: 300 }] })
   const mug = await createEntry(ctx, 'commerce-products', { data: { title: 'Mok', slug: 'mok', description: text('Een stevige mok.'), variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
