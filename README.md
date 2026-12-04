@@ -8,7 +8,7 @@ orders and stock in the admin, order confirmations by email. It uses SHADE only 
 works with SHADE `^0.1.0`.
 
 ## Working on it
-In the SHADE workspace (`shade-workspace`, with this repository at `plugins/commerce`), `pnpm dev` loads it from its
+In the SHADE workspace (`shade-workspace`, with this repository at `modules/commerce`), `pnpm dev` loads it from its
 folder as if it were installed: its routes, tables, collections, admin page, texts and blocks (in `astro dev` too).
 Install the package and switch it on under *Modules* in the admin; the payments module (with its Mollie key) and email
 must be set up first.
@@ -29,8 +29,8 @@ collection and field labels and error messages are in `admin/locales/labels.nl.j
 
 ## Releasing it
 ```
-pnpm package                                       # dist/commerce-<version>.shade-plugin.json
-pnpm exec shade-module sign dist/commerce-<version>.shade-plugin.json --name <key name> --key <private key file>
+pnpm package                                       # dist/commerce-<version>.shade-module.json
+pnpm exec shade-module sign dist/commerce-<version>.shade-module.json --name <key name> --key <private key file>
 ```
 
 An instance installs the signed package on its Modules screen when it trusts the key (`SHADE_TRUSTED_MODULE_KEYS`).
@@ -61,7 +61,7 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/plugins/shop) i
   `locales/<language>.json`, no code (`test/flows/third-language.test.ts`; keys checked in `test/shared/locales.test.ts`).
 - Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/module.test.ts`
   (`checkModuleTexts`).
-- Module: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
+- Module: `modules/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
   routes, the payments module it requires and the payment events it hears (`on`), admin page with its badge, permissions, guards, publish check, job). See
   [modules](https://docs.shadehq.dev/developers/plugins).
 - Permissions: `shared/actions.ts` (`commerce.orders.read`, `.manage`, `.refund`, `commerce.stock.manage`,
@@ -160,8 +160,8 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/plugins/shop) i
   (SHADE decision 0016 point 3): typed functions for the cart, product and order routes; `createCart`, a cart store that
   keeps its id under `shade.kept.cart`, the Cart starter's kept state; `createOrderStatus`, the order kept under
   `shade.kept.order` followed as Order status follows it; and `createMyOrders`. A package of its own in the workspace
-  (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run time, released with the module at
-  its version (`.github/workflows/release.yml`, the workspace's `pnpm release:client plugins/commerce`). Its README is
+  (`modules/*/client`), with its peer `@shadestack/client` and nothing else at run time, released with the module at
+  its version (`.github/workflows/release.yml`, the workspace's `pnpm release:client modules/commerce`). Its README is
   the contract.
 - Promotions and discount codes (SH1): rules and the price history in `shared/promotions.ts` and `server/promotions.ts`
   (team functions behind `commerce.promotions.manage`; `recordPrices`, a publish check after `uniqueSkus`, keeps
@@ -237,18 +237,18 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
 
 ### Tests
 
-- `plugins/commerce/test/server/order-transitions.test.ts`: `ORDER_TRANSITIONS` (`server/order-transitions.ts`), the one table of the moves an order's status may make, on SHADE's lifecycle guard (`ORDER_LIFECYCLE`, `defineLifecycle`, decision 0002 point 21.10); every status write in `server/service.ts` is its `move`: only from a source status, with the audit entry and the order event in the same transaction. `service.test.ts` "does not undo a payment when the checkout fails after it": the checkout failure branch leaves a paid order paid.
-- `plugins/commerce/test/module.test.ts`: the manifest passes the loader checks.
-- `plugins/commerce/test/server/pdf.test.ts`: a valid PDF (every object where the cross-reference table says), € and Dutch
+- `modules/commerce/test/server/order-transitions.test.ts`: `ORDER_TRANSITIONS` (`server/order-transitions.ts`), the one table of the moves an order's status may make, on SHADE's lifecycle guard (`ORDER_LIFECYCLE`, `defineLifecycle`, decision 0002 point 21.10); every status write in `server/service.ts` is its `move`: only from a source status, with the audit entry and the order event in the same transaction. `service.test.ts` "does not undo a payment when the checkout fails after it": the checkout failure branch leaves a paid order paid.
+- `modules/commerce/test/module.test.ts`: the manifest passes the loader checks.
+- `modules/commerce/test/server/pdf.test.ts`: a valid PDF (every object where the cross-reference table says), € and Dutch
   letters in WinAnsi, widths, right alignment and wrapping.
-- `plugins/commerce/test/server/invoices.test.ts`: "makes an invoice when an order is paid, numbered without gaps, attached
+- `modules/commerce/test/server/invoices.test.ts`: "makes an invoice when an order is paid, numbered without gaps, attached
   to the customer's email, and a credit invoice for a refund" (what the PDF says, the download's permission, the
   person's data).
   Its part of the One-Stop-Shop report: a German consumer's invoice and credit invoice at Germany's VAT, not a
   reverse-charged business or a Dutch sale, and nothing outside the period.
-- `plugins/commerce/test/server/service.test.ts`: "tells other systems about its orders": nothing while the capability is
+- `modules/commerce/test/server/service.test.ts`: "tells other systems about its orders": nothing while the capability is
   off; then placed, paid, refunded and a failed payment's cancel, each with the order's data.
-- `plugins/commerce/test/server/service.test.ts` (Postgres, fake Mollie provider): checkout with server prices,
+- `modules/commerce/test/server/service.test.ts` (Postgres, fake Mollie provider): checkout with server prices,
   merging lines, stock holds and idempotent retry; unknown, unpublished and sold-out items refused; the last item
   never sold twice under concurrency; stock taken once on payment and both emails queued with it, sent by the job
   (`runQueuedJobs`); a refund made in Mollie's dashboard recorded once, with its credit invoice and email, and only
@@ -267,30 +267,30 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
   nobody else's, and none without an account; a country outside the shop's shipping countries refused, Czech VAT with
   One-Stop-Shop once the shop ships there, and an export to the United States at 0% (a business there too), its
   email saying so.
-- `plugins/commerce/test/server/pricing.test.ts`: stacking (the best automatic promotion per product, a combining
+- `modules/commerce/test/server/pricing.test.ts`: stacking (the best automatic promotion per product, a combining
   code on top, the larger of the two otherwise, free shipping counted in), a promotion's minimum and scope, an amount
   spread over the lines without losing a cent, the lowest price of the 30 days before a reduction, and VAT after the
   discount (reverse charge too).
-- `plugins/commerce/test/server/promotions.test.ts` (Postgres, the Voorbeeld parts catalogue): prices kept from
+- `modules/commerce/test/server/promotions.test.ts` (Postgres, the Voorbeeld parts catalogue): prices kept from
   publishing; an automatic promotion off before VAT and kept with the order; a code's use the order's, never past its
   limit with two checkouts at once; a code with a chosen text, its use given back when the order fails, lapses or is
   cancelled and taken again when it is paid after all; the larger of a code and the automatic promotion; a refused code not kept; free
   shipping with a code and the invoice's discount; the lowest price of 30 days on the product's pages; only the end of
   a started promotion changes; the shop manager's, not editors' or order handlers'.
-- `plugins/commerce/test/shared/shipping.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
+- `modules/commerce/test/shared/shipping.test.ts`: `shippingFor` per country, free shipping, and the heaviest weight band
   reached.
-- `plugins/commerce/test/server/eu-vat.test.ts`: the shop's VAT on SHADE's tax part: all 27 EU countries with rates and
+- `modules/commerce/test/server/eu-vat.test.ts`: the shop's VAT on SHADE's tax part: all 27 EU countries with rates and
   VAT number formats (Greece's `EL`), a product's VAT category read or refused, rates per country and category, the same price with another country's
   VAT, a business abroad charged without VAT, an export outside the EU without VAT at 0%, and charging from the rates
   in force.
-- `plugins/commerce/test/server/vat-rates.test.ts` (Postgres): the business's own rate (SHADE's `vat_rates`) in the
+- `modules/commerce/test/server/vat-rates.test.ts` (Postgres): the business's own rate (SHADE's `vat_rates`) in the
   cart and at checkout; a pending rate before and at 00:00 in the site's time zone; past orders unchanged; a business's
   VAT number decided by its format while VIES is off, by VIES once on, refused when VIES says no, and left to the
   format, recorded, when VIES does not answer.
-- `plugins/commerce/test/scripts/vat-rates-check.test.ts`: the release warning after 12 months.
-- `plugins/commerce/test/server/turn-off.test.ts` (Postgres): product pages redirected while off and restored when
+- `modules/commerce/test/scripts/vat-rates-check.test.ts`: the release warning after 12 months.
+- `modules/commerce/test/server/turn-off.test.ts` (Postgres): product pages redirected while off and restored when
   on; uninstall backs up and deletes the products.
-- `plugins/commerce/e2e/commerce.spec.ts` (Playwright): switching the shop on and setting stock on the Stock tab; a
+- `modules/commerce/e2e/commerce.spec.ts` (Playwright): switching the shop on and setting stock on the Stock tab; a
   duplicate SKU refused on publish; the *Require accepting the terms* and *Shipping by weight* settings; switching it
   off with redirects for product pages; the *VAT rates* section (a rate from now, from a date, back to the default).
 - `test/server/cart.test.ts`: the cart on the server (a new cart then the same, lines kept in place, at today's
@@ -305,13 +305,13 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
   addresses, query, body and idempotency key; the cart's state replaced on every change, its id kept and told as the
   starters keep it, heard from islands and other tabs; checkout's key reused through no answer, 5xx, 429 and a 409
   still running, new after a success, a refusal or a changed form; nothing touched on a server.
-- `plugins/commerce/e2e/site/shop.spec.ts` ("a customer buys from the shop and pays"), on the pages the website
+- `modules/commerce/e2e/site/shop.spec.ts` ("a customer buys from the shop and pays"), on the pages the website
   module's site seed made for the starters and the products' template this module's `e2e/site-seed.ts` adds
   (/winkel/<slug>, Add to cart bound to the slug): grid prices, axe; the mug added, the poster's large size chosen,
   the cart's id kept in the browser; the cart total with shipping and VAT, axe; checkout through a fake Mollie; the
   order page shows paid and the cart id is cleared; the order and stock in the admin API. "The cart adds the weight
   surcharge …": two large posters (2 kg each) ship for € 4,95, three for € 7,95; removed, the cart is empty.
-- `plugins/commerce/e2e/site/my-orders.spec.ts`, on `/account` (the website module's site seed puts My orders there):
+- `modules/commerce/e2e/site/my-orders.spec.ts`, on `/account` (the website module's site seed puts My orders there):
   signed out it asks to sign in; Ann, signed in, sees her shipped order from the seed (placed as a guest), axe. Her
   order's page shows its PostNL tracking number linked to PostNL's tracking page, axe.
 - The browser tests run against SHADE's test instance with commerce installed as a package (`pnpm test:e2e`,

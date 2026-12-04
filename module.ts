@@ -139,18 +139,18 @@ export default defineModule({
   admin: {
     locales: 'admin/locales',
     pages: [
-      { path: '/plugins/commerce/orders', name: 'commerce-orders', file: 'admin/OrdersPage.vue' },
-      { path: '/plugins/commerce/promotions', name: 'commerce-promotions', file: 'admin/PromotionsPage.vue' }
+      { path: '/modules/commerce/orders', name: 'commerce-orders', file: 'admin/OrdersPage.vue' },
+      { path: '/modules/commerce/promotions', name: 'commerce-promotions', file: 'admin/PromotionsPage.vue' }
     ],
     sidebar: [
       // The badge: paid orders not marked shipped yet (decision 12).
-      { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/plugins/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count', section: 'sales', keywords: ['commerce.sidebar.ordersKeywords'] },
+      { label: 'commerce.sidebar.orders', icon: 'i-lucide-shopping-bag', to: '/modules/commerce/orders', requires: 'commerce.orders.read', badge: '/orders/to-ship-count', section: 'sales', keywords: ['commerce.sidebar.ordersKeywords'] },
       // Discount codes and automatic promotions (SH1).
-      { label: 'commerce.sidebar.promotions', icon: 'i-lucide-badge-percent', to: '/plugins/commerce/promotions', requires: 'commerce.promotions.manage', section: 'sales' }
+      { label: 'commerce.sidebar.promotions', icon: 'i-lucide-badge-percent', to: '/modules/commerce/promotions', requires: 'commerce.promotions.manage', section: 'sales' }
     ],
     // What waits: the same paid orders to ship, in SHADE's Inbox too.
     inbox: [
-      { id: 'orders-to-ship', label: 'commerce.widgets.toShip', icon: 'i-lucide-package', requires: 'commerce.orders.read', count: '/orders/to-ship-count', items: '/orders/to-ship/inbox', to: '/plugins/commerce/orders?status=paid' }
+      { id: 'orders-to-ship', label: 'commerce.widgets.toShip', icon: 'i-lucide-package', requires: 'commerce.orders.read', count: '/orders/to-ship-count', items: '/orders/to-ship/inbox', to: '/modules/commerce/orders?status=paid' }
     ],
     // SHADE's search palette (Ctrl+K): orders by number, name or email.
     search: [

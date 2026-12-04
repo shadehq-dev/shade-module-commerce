@@ -37,7 +37,7 @@ const more = computed(() => data.value.count - data.value.items.length)
     :error="error"
     :empty="t('commerce.contactPanel.none')"
     :more="more > 0 ? t('commerce.contactPanel.more', more) : undefined"
-    to="/plugins/commerce/orders"
+    to="/modules/commerce/orders"
     :open="t('commerce.contactPanel.open')"
     data-testid="commerce-contact-orders"
     @retry="refresh()"

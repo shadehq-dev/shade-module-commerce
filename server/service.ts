@@ -782,7 +782,7 @@ export async function ordersToShipInbox(ctx: ServiceContext): Promise<ModuleInbo
   assertCan(ctx.actor, 'commerce.orders.read')
   const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, name: commerceOrders.name, createdAt: commerceOrders.createdAt })
     .from(commerceOrders).where(eq(commerceOrders.status, 'paid')).orderBy(desc(commerceOrders.createdAt), desc(commerceOrders.id)).limit(20)
-  return { items: rows.map(row => ({ id: row.id, title: row.number, ...(row.name ? { detail: row.name } : {}), at: row.createdAt.toISOString(), to: `/plugins/commerce/orders?status=paid&order=${row.id}` })) }
+  return { items: rows.map(row => ({ id: row.id, title: row.number, ...(row.name ? { detail: row.name } : {}), at: row.createdAt.toISOString(), to: `/modules/commerce/orders?status=paid&order=${row.id}` })) }
 }
 
 /** The most orders SHADE's search palette shows (its limit for one source). */
@@ -804,7 +804,7 @@ export async function searchOrders(ctx: ServiceContext, input: unknown): Promise
   return {
     items: rows.map((row) => {
       const detail = row.name ?? row.email
-      return { id: row.id, title: row.number, ...(detail ? { detail } : {}), to: `/plugins/commerce/orders?search=${encodeURIComponent(row.number)}&order=${row.id}` }
+      return { id: row.id, title: row.number, ...(detail ? { detail } : {}), to: `/modules/commerce/orders?search=${encodeURIComponent(row.number)}&order=${row.id}` }
     })
   }
 }
