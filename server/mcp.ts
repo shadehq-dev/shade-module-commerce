@@ -1,5 +1,5 @@
 import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm'
-import { addDays, assertCan, localParts, readSiteSettings, zonedInstant, defineMcpTool, type PluginMcpTool, type PluginMcpToolSpec, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { addDays, assertCan, localParts, readSiteSettings, zonedInstant, defineMcpTool, type ModuleMcpTool, type ModuleMcpToolSpec, type ServiceContext } from '@shadestack/module-sdk/server'
 import * as z from 'zod'
 import { commerceOrderLines, commerceOrders, commerceStock } from './commerce.sql.ts'
 import { commerceProducts, commerceProductsVersions, commerceProductsVersionsVariants } from './collections.generated.sql.ts'
@@ -15,14 +15,14 @@ import { publishedVariants, reservedOf } from './stock.ts'
  */
 
 /** A tool, safe for the AI and read-only (core checks its action at load and before each call). */
-function tool<I extends z.ZodObject>(spec: Omit<PluginMcpToolSpec<I>, 'action' | 'readOnly'>): PluginMcpTool {
+function tool<I extends z.ZodObject>(spec: Omit<ModuleMcpToolSpec<I>, 'action' | 'readOnly'>): ModuleMcpTool {
   return defineMcpTool({ ...spec, action: 'commerce.read', readOnly: true })
 }
 
 /** Stock this low or lower counts as low, as the product pages' "low" does. */
 const LOW_STOCK = 3
 
-export const commerceTools: PluginMcpTool[] = [
+export const commerceTools: ModuleMcpTool[] = [
   tool({
     name: 'commerce_orders_to_ship',
     description: 'The paid orders not shipped yet, oldest first (the first to ship): number, when it was paid, the amount in cents with its currency, the country it goes to, whether it was paid after the stock ran out (oversold: check the stock first), and what is in it (SKU, title, quantity). Also the total number waiting. Nothing about who ordered: no name, email address or street address.',

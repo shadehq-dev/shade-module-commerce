@@ -1,23 +1,23 @@
 import { fileURLToPath } from 'node:url'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { PaymentStatus } from '@shadestack/plugin-payments/shared'
-import payments from '@shadestack/plugin-payments'
-import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import commerce from '../../plugin.ts'
+import type { PaymentStatus } from '@shadestack/module-payments/shared'
+import payments from '@shadestack/module-payments'
+import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/module-payments/testing'
+import commerce from '../../module.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 import { invoiceFile } from '../../server/invoices.ts'
 import { ossSales } from '../../server/oss.ts'
-import { createEntry, findPersonalData, grantCapability, publishEntry, runQueuedJobs, tables, updateEmailSettings, setPluginSettings, memoryCounters } from '@shadestack/plugin-sdk/testing'
-import { findOrAddContact } from '@shadestack/plugin-sdk/server'
+import { createEntry, findPersonalData, grantCapability, publishEntry, runQueuedJobs, tables, updateEmailSettings, setModuleSettings, memoryCounters } from '@shadestack/module-sdk/testing'
+import { findOrAddContact } from '@shadestack/module-sdk/server'
 import {
   testInstance,
   type EmailDriver,
   type TestInstance
-} from '@shadestack/plugin-sdk/testing'
+} from '@shadestack/module-sdk/testing'
 import { checkout, listOrders, refundOrder } from '../../server/service.ts'
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
 describe('commerce', () => {
@@ -30,7 +30,7 @@ describe('commerce', () => {
 
   beforeAll(async () => {
     test = await testInstance([commerce, payments], {
-      pluginsDir,
+      modulesDir,
       settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } },
       // What every context carries: the mail, the messages between containers and the payment provider of the moment.
       context: () => ({
@@ -66,7 +66,7 @@ describe('commerce', () => {
     await test.owner.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
+  // As core calls the module: its code reads its own settings only on such a context (decision 0011).
   const ctx = (role: 'admin' | 'editor' | 'ai' | null = 'admin') => test.ctx(role)
 
   const order = (lines: { sku: string, quantity: number }[], key = `key-${Math.random()}`) =>
@@ -80,7 +80,7 @@ describe('commerce', () => {
   }
 
   it('makes an invoice when an order is paid, numbered without gaps, attached to the customer\'s email, and a credit invoice for a refund', async () => {
-    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' })
+    await setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], kvkNumber: '12345678', sellerVatNumber: 'NL123456789B01' })
     // The seller is the business's main location (SHADE's locations, decision 0002 point 21.3).
     await test.owner.delete(tables.locations)
     await test.owner.insert(tables.locations).values({ name: 'Voorbeeld B.V.', line1: 'Kade 9', postalCode: '1011 AA', city: 'Amsterdam', country: 'NL', main: true })
@@ -162,7 +162,7 @@ describe('commerce', () => {
   })
 
   it('gives the business’s One-Stop-Shop report its invoices and credit invoices at another EU country’s VAT, not reverse-charged sales (SHADE decision 0002 point 21.6)', async () => {
-    await setPluginSettings(test.db, 'commerce', { shippingCents: 0, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], oss: true, businessCustomers: true })
+    await setModuleSettings(test.db, 'commerce', { shippingCents: 0, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], oss: true, businessCustomers: true })
     try {
       const germany = { line1: 'Hauptstraße 1', postalCode: '10115', city: 'Berlin', country: 'DE' as const }
       const from = new Date()
@@ -186,7 +186,7 @@ describe('commerce', () => {
       // Outside the period: nothing.
       expect(await ossSales(ctx(), { from: new Date(Date.now() + 60_000), to: new Date(Date.now() + 120_000) })).toEqual([])
     } finally {
-      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
+      await setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
   })
 })

@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { createEntry, publishEntry, tables, testInstance, validatePlugin, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import { findOrAddContact, hold } from '@shadestack/plugin-sdk/server'
-import payments from '@shadestack/plugin-payments'
-import commerce from '../../plugin.ts'
+import { createEntry, publishEntry, tables, testInstance, validateModule, type TestInstance } from '@shadestack/module-sdk/testing'
+import { findOrAddContact, hold } from '@shadestack/module-sdk/server'
+import payments from '@shadestack/module-payments'
+import commerce from '../../module.ts'
 import { commerceOrderLines, commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 import { commerceTools } from '../../server/mcp.ts'
 
@@ -13,7 +13,7 @@ describe('the MCP tools', () => {
   const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
   beforeAll(async () => {
-    test = await testInstance([commerce, payments], { pluginsDir: fileURLToPath(new URL('../../..', import.meta.url)) })
+    test = await testInstance([commerce, payments], { modulesDir: fileURLToPath(new URL('../../..', import.meta.url)) })
     const admin = test.ctx('admin')
     const mug = await createEntry(admin, 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: true }] } })
     await publishEntry(admin, 'commerce-products', mug.id, {})
@@ -60,7 +60,7 @@ describe('the MCP tools', () => {
       expect({ exposure, action: spec.action, readOnly: spec.readOnly, destructive: spec.destructive }).toEqual({ exposure: 'safe-for-ai', action: 'commerce.read', readOnly: true, destructive: undefined })
     }
     expect(commerce.permissions?.grants?.ai).toEqual(['commerce.read'])
-    expect(() => validatePlugin(commerce)).not.toThrow()
+    expect(() => validateModule(commerce)).not.toThrow()
   })
 
   it('refuse an actor without commerce.read', async () => {

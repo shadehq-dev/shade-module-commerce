@@ -1,9 +1,9 @@
-import { defineCollection, type CollectionAction } from '@shadestack/plugin-sdk/shared'
+import { defineCollection, type CollectionAction } from '@shadestack/module-sdk/shared'
 
 /*
  * The catalogue is editable, versioned content: collections (tables generated like any collection).
  * Stock is NOT here: it changes with every order and must never be reset by publishing or restoring an old
- * product version. It lives in the plugin's `commerce_stock` table, keyed by SKU.
+ * product version. It lives in the module's `commerce_stock` table, keyed by SKU.
  */
 
 export const categories = defineCollection({
@@ -88,7 +88,7 @@ export const products = defineCollection({
   }
 })
 
-declare module '@shadestack/plugin-sdk/shared' {
+declare module '@shadestack/module-sdk/shared' {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   interface ActionRegistry extends Record<CollectionAction<'commerce-categories' | 'commerce-products'>, true> {}
 }

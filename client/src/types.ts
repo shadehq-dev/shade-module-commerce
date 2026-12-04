@@ -1,6 +1,6 @@
 /*
- * What the shop's visitor routes take and answer, as JSON (dates as strings). The plugin's schemas (`shared/schema.ts`)
- * are the source: the plugin's own type check holds these to `z.input` and `z.output` of the schemas each route
+ * What the shop's visitor routes take and answer, as JSON (dates as strings). The module's schemas (`shared/schema.ts`)
+ * are the source: the module's own type check holds these to `z.input` and `z.output` of the schemas each route
  * declares (`test/contract/client-types.test.ts`), so a route that changes fails there before a frontend sees it.
  */
 

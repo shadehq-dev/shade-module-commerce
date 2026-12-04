@@ -1,4 +1,4 @@
-import { normalizeUuid, parseInput, validation, type PluginRoute } from '@shadestack/plugin-sdk/server'
+import { normalizeUuid, parseInput, validation, type ModuleRoute } from '@shadestack/module-sdk/server'
 import { CartAnswer, CartChangeAnswer, CartChangeInput, CartCheckoutAnswer, CartCheckoutInput, CartCodeAnswer, CartCodeInput, CartViewQuery, MyOrdersAnswer, MyOrdersQuery, MyProfileAnswer, MyProfileInput, OrganisationAddressInput, OrganisationAddressesAnswer, OrganisationCheckoutAnswer, OrganisationCheckoutInput, OrganisationShopSettings, ApproveOrderAnswer, RejectOrderInput, OrderListQuery, OrderStatusAnswer, ProductAnswer, RefundInput, SetStockInput, TrackingInput, UpdateOrderStatusInput } from '../shared/schema.ts'
 import { changeCart, checkoutCart, productForCart, setCartCode, viewCart } from './cart.ts'
 import { createPromotion, deletePromotion, endPromotion, issueCodes, listPromotions, updatePromotion } from './promotions.ts'
@@ -14,7 +14,7 @@ import { listStock, setStock } from './stock.ts'
  * routes the shop's starter components call (the cart on the server, a product's variants, an order's status) say
  * what they answer (SHADE decision 0015): SHADE sends only that.
  */
-export const routes: PluginRoute[] = [
+export const routes: ModuleRoute[] = [
   // ─── the cart on the server, for the shop's starter components ───
   {
     method: 'GET',
@@ -256,7 +256,7 @@ export const routes: PluginRoute[] = [
     handler: (ctx, request) => updateOrderStatus(ctx, request.params.id ?? '', parseInput(UpdateOrderStatusInput, request.body))
   },
   {
-    // What it is shipped with (SH3): the team after shipping, or a carrier plugin as its service (SH5).
+    // What it is shipped with (SH3): the team after shipping, or a carrier module as its service (SH5).
     method: 'PUT',
     path: '/orders/:id/tracking',
     handler: (ctx, request) => setOrderTracking(ctx, request.params.id ?? '', parseInput(TrackingInput, request.body))
@@ -281,5 +281,5 @@ export const routes: PluginRoute[] = [
     path: '/stock/:sku',
     handler: (ctx, request) => setStock(ctx, request.params.sku ?? '', parseInput(SetStockInput, request.body))
   },
-  // ─── the VAT rates settings section (plugin admins only, checked in the service) ───
+  // ─── the VAT rates settings section (module admins only, checked in the service) ───
 ]

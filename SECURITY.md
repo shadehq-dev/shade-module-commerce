@@ -17,7 +17,7 @@ published. Please give us a reasonable time to fix the issue before you disclose
 
 ## Scope
 
-In scope: the commerce plugin (this repository).
+In scope: the commerce module (this repository).
 
 Out of scope: vulnerabilities in third-party dependencies that SHADE does not make worse (report those upstream), the
 configuration of a particular server or deployment, denial of service by sheer volume, social engineering and

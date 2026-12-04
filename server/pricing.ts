@@ -1,4 +1,4 @@
-import { allocateMoney, scaleMoney, subtractMoney } from '@shadestack/plugin-sdk/shared'
+import { allocateMoney, scaleMoney, subtractMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money.ts'
 import type { PromotionRule } from '../shared/promotions.ts'
 

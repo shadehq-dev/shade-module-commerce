@@ -5,4 +5,4 @@
  */
 
 /** A VAT rate with its percent sign, to one decimal at most (SHADE's tax part): `21%`, `5,5%` in `nl-NL`. */
-export { formatVatRate } from '@shadestack/plugin-sdk/shared'
+export { formatVatRate } from '@shadestack/module-sdk/shared'

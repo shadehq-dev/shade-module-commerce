@@ -3,7 +3,7 @@
  * Browser-safe, though only the server's cart and checkout call it today.
  */
 
-import { addMoney } from '@shadestack/plugin-sdk/shared'
+import { addMoney } from '@shadestack/module-sdk/shared'
 import { eur } from './money.ts'
 
 /** A weight band (the shop's *Shipping by weight*): from this parcel weight, this much on top of the shipping. */

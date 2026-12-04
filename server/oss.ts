@@ -1,4 +1,4 @@
-import { isEuCountry, type ServiceContext, type TaxSale } from '@shadestack/plugin-sdk/server'
+import { isEuCountry, type ServiceContext, type TaxSale } from '@shadestack/module-sdk/server'
 import { and, asc, eq, gte, lt, ne } from 'drizzle-orm'
 import { SHOP_CURRENCY } from '../shared/money.ts'
 import { commerceInvoices, commerceOrders } from './commerce.sql.ts'

@@ -1,4 +1,4 @@
-import { totalVat as totalVatIn, vatBreakdown as vatBreakdownIn, type VatLine } from '@shadestack/plugin-sdk/shared'
+import { totalVat as totalVatIn, vatBreakdown as vatBreakdownIn, type VatLine } from '@shadestack/module-sdk/shared'
 import { SHOP_CURRENCY } from '../shared/money.ts'
 
 /*

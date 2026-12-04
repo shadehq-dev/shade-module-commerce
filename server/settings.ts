@@ -1,5 +1,5 @@
-import { getPluginSettings, readSiteSettings, textsIn, type ServiceContext } from '@shadestack/plugin-sdk/server'
-import { formattingLocale } from '@shadestack/plugin-sdk/shared'
+import { getModuleSettings, readSiteSettings, textsIn, type ServiceContext } from '@shadestack/module-sdk/server'
+import { formattingLocale } from '@shadestack/module-sdk/shared'
 import type { ShopSettingValues } from '../shared/settings.ts'
 import type { Seller } from './invoices.ts'
 
@@ -17,15 +17,15 @@ export async function pageLocale(ctx: ServiceContext, locale: string | null | un
   return formattingLocale(locale?.trim() || (await readSiteSettings(ctx.db)).languages.default)
 }
 
-/** The terms text per language: the shop's own (*Terms text*), else the plugin's `cart.terms` in each of the site's languages. */
+/** The terms text per language: the shop's own (*Terms text*), else the module's `cart.terms` in each of the site's languages. */
 export async function termsTextsOf(ctx: ServiceContext, settings: { termsTexts: readonly { language: string, text: string }[] }): Promise<{ language: string, text: string }[]> {
   if (settings.termsTexts.length) return [...settings.termsTexts]
   return Object.entries(await textsIn(ctx, 'cart.terms')).map(([language, text]) => ({ language, text }))
 }
 
-/** The plugin's settings, typed and with their defaults (SHADE's `getPluginSettings`), in the shapes the shop uses. */
+/** The module's settings, typed and with their defaults (SHADE's `getModuleSettings`), in the shapes the shop uses. */
 export async function shopSettings(ctx: ServiceContext) {
-  const values = await getPluginSettings<ShopSettingValues>(ctx, 'commerce')
+  const values = await getModuleSettings<ShopSettingValues>(ctx, 'commerce')
   return {
     shippingCents: values.shippingCents,
     /** The countries the shop ships to, in the setting's order (*Shipping countries*; the first is the cart's default). */
@@ -43,7 +43,7 @@ export async function shopSettings(ctx: ServiceContext) {
     notify: values.notify,
     /** Checkout needs the customer to accept the terms (decision 11). */
     requireTerms: values.requireTerms,
-    /** The terms text per language the shop set (*Terms text*; none: `termsTextsOf` gives the plugin's own): the only texts checkout keeps. */
+    /** The terms text per language the shop set (*Terms text*; none: `termsTextsOf` gives the module's own): the only texts checkout keeps. */
     termsTexts: values.termsTexts,
     /** One-Stop-Shop: VAT at the delivery country's rate for consumers in other EU countries (decision 0017). */
     oss: values.oss,

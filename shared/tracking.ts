@@ -10,7 +10,7 @@ interface KnownCarrier {
   url: (number: string, address: { postalCode: string, country: string }) => string
 }
 
-/** The carriers with a tracking page, by the names the team and carrier plugins use (matched case-blind). */
+/** The carriers with a tracking page, by the names the team and carrier modules use (matched case-blind). */
 export const KNOWN_CARRIERS: readonly KnownCarrier[] = [
   // PostNL's page asks for the destination's country and postcode with the barcode.
   { name: 'PostNL', url: (number, address) => `https://jouw.postnl.nl/track-and-trace/${encodeURIComponent(`${number}-${address.country}-${address.postalCode.replace(/\s+/g, '').toUpperCase()}`)}` },

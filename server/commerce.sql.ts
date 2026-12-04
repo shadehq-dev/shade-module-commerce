@@ -1,4 +1,4 @@
-import { contactReference, fiscalRecordReference, organisationReference, teamMemberReference, accountReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/plugin-sdk/server'
+import { contactReference, fiscalRecordReference, organisationReference, teamMemberReference, accountReference, type GivenConsent, type VatNumberCheckedBy } from '@shadestack/module-sdk/server'
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { PromotionKind, PromotionScope, PromotionTrigger } from '../shared/promotions.ts'
@@ -6,7 +6,7 @@ import type { Address } from '../shared/schema.ts'
 import type { VatLine } from './vat.ts'
 
 /*
- * Transactional records: hand-written plugin tables (prefixed `commerce_`), not collections — they are
+ * Transactional records: hand-written module tables (prefixed `commerce_`), not collections — they are
  * never edited as content, never versioned, never published.
  */
 
@@ -63,7 +63,7 @@ export const commerceOrders = pgTable('commerce_orders', {
   paymentId: uuid('payment_id').unique(),
   /** Paid after the reservation had lapsed and stock ran out: someone must decide (never refunded silently). */
   oversold: boolean('oversold').notNull().default(false),
-  /** What it was shipped with (SH3), set by the team or a carrier plugin: a carrier's name and its tracking number, both or neither. */
+  /** What it was shipped with (SH3), set by the team or a carrier module: a carrier's name and its tracking number, both or neither. */
   carrier: text('carrier'),
   trackingNumber: text('tracking_number'),
   /** The checkout's Idempotency-Key, so a retried checkout finds its order. */
@@ -167,7 +167,7 @@ export const commerceInvoices = pgTable('commerce_invoices', {
 ])
 
 /**
- * A signed-in customer's delivery details, one row per account (SHADE decision 0009 point 16, the plugin's profile
+ * A signed-in customer's delivery details, one row per account (SHADE decision 0009 point 16, the module's profile
  * table): the name and address a checkout fills in for them. SHADE finds, exports and erases the row with the account,
  * so no personal data source lists it.
  */

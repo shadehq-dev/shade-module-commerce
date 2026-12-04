@@ -6,8 +6,8 @@ import { ANNS_ORDER } from '../site-seed.ts'
 
 /*
  * A visitor's own orders on SHADE's built site (the Features page's "orders of their own"), with e2e/site-seed.ts's
- * shipped order that Ann placed as a guest. She signs in on the site's account page, where the website plugin's site
- * seed also puts this plugin's My orders starter. Run with `pnpm test:site` after building SHADE.
+ * shipped order that Ann placed as a guest. She signs in on the site's account page, where the website module's site
+ * seed also puts this module's My orders starter. Run with `pnpm test:site` after building SHADE.
  */
 
 const { visitor } = JSON.parse(readFileSync(PREVIEW_FILE, 'utf8')) as { visitor: { email: string, password: string } }

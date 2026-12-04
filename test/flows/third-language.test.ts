@@ -3,17 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { textsIn } from '@shadestack/plugin-sdk/server'
-import { createEntry, grantCapability, publishEntry, setPluginLocales, testInstance, updateEmailSettings, type EmailDriver, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import payments from '@shadestack/plugin-payments'
-import { fakeMollie, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import commerce from '../../plugin.ts'
+import { textsIn } from '@shadestack/module-sdk/server'
+import { createEntry, grantCapability, publishEntry, setModuleLocales, testInstance, updateEmailSettings, type EmailDriver, type TestInstance } from '@shadestack/module-sdk/testing'
+import payments from '@shadestack/module-payments'
+import { fakeMollie, storeMollieKey, type FakeMollie } from '@shadestack/module-payments/testing'
+import commerce from '../../module.ts'
 import { changeCart, viewCart } from '../../server/cart.ts'
 import { notifyShipped } from '../../server/notify.ts'
 import { checkout, orderForEmail } from '../../server/service.ts'
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
-const pluginDir = fileURLToPath(new URL('../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
+const moduleDir = fileURLToPath(new URL('../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
 // A third site language needs no code: one more locales/<language>.json (decision 0008 point 7, batch ES2).
@@ -25,7 +25,7 @@ describe('a third language for the shop', () => {
 
   beforeAll(async () => {
     test = await testInstance([commerce, payments], {
-      pluginsDir,
+      modulesDir,
       settings: { commerce: { shippingCents: 0, reservationMinutes: 30, notify: [] } },
       context: () => ({ mail: { send: async message => void sent.push(message) } })
     })
@@ -34,18 +34,18 @@ describe('a third language for the shop', () => {
     await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     const mug = await createEntry(ctx(), 'commerce-products', { data: { title: 'Mok', slug: 'mok', variants: [{ sku: 'MOK', label: '', priceCents: 1250, trackStock: false }] } })
     await publishEntry(ctx(), 'commerce-products', mug.id, {})
-    // The folder: copies of the plugin's own files, and a German one with a few keys.
+    // The folder: copies of the module's own files, and a German one with a few keys.
     const dir = mkdtempSync(join(tmpdir(), 'commerce-locales-'))
-    for (const language of ['en', 'nl']) writeFileSync(join(dir, `${language}.json`), readFileSync(join(pluginDir, 'locales', `${language}.json`)))
+    for (const language of ['en', 'nl']) writeFileSync(join(dir, `${language}.json`), readFileSync(join(moduleDir, 'locales', `${language}.json`)))
     writeFileSync(join(dir, 'de.json'), `${JSON.stringify({
       cart: { free: 'kostenlos' },
       notify: { greeting: 'Hallo {name},', shipped: { subject: 'Deine Bestellung {number} ist unterwegs' } },
       starters: { cart: { label: 'Warenkorb und Kasse' } }
     }, null, 2)}\n`)
-    setPluginLocales('commerce', dir)
+    setModuleLocales('commerce', dir)
   }, 60_000)
   afterAll(async () => {
-    setPluginLocales('commerce', join(pluginDir, 'locales'))
+    setModuleLocales('commerce', join(moduleDir, 'locales'))
     await test.close()
   })
   beforeEach(() => {

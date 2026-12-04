@@ -1,5 +1,5 @@
-import { actAsPlugin, itemPathsOf, listPublicEntries, messages, type DataSource } from '@shadestack/plugin-sdk/server'
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { actAsModule, itemPathsOf, listPublicEntries, messages, type DataSource } from '@shadestack/module-sdk/server'
+import { formatMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money.ts'
 import { categoryIdOf, pricesNow } from './promotions.ts'
 import { pageLocale } from './settings.ts'
@@ -50,9 +50,9 @@ export const productsSource: DataSource = {
     { kind: 'richtext', name: 'description', label: 'Description' }
   ],
   resolve: async (ctx, parameters, { locale }) => {
-    // Products are public content: read them as the plugin itself, with the grants it declares (`uses`, decision
+    // Products are public content: read them as the module itself, with the grants it declares (`uses`, decision
     // 0011), whoever renders the site.
-    const system = actAsPlugin(ctx)
+    const system = actAsModule(ctx)
     const sort = String(parameters.sort ?? 'newest')
     const limit = Number(parameters.limit ?? 12)
     const byPrice = sort === 'price' || sort === '-price'
@@ -71,7 +71,7 @@ export const productsSource: DataSource = {
       if (!byPrice || entries.length >= result.total || !result.items.length) break
     }
     const pathOf = await itemPathsOf(ctx.db, 'commerce-products', locale)
-    // Prices in the page's language, and its word "from" (the plugin's `products.from`); euros (decision 0017).
+    // Prices in the page's language, and its word "from" (the module's `products.from`); euros (decision 0017).
     const [language, words] = await Promise.all([pageLocale(ctx, locale), messages(ctx, locale)])
     const now = await pricesNow(ctx.db, entries.flatMap((entry) => {
       const data = entry.data as Product

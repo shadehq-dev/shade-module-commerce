@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from
 import {
   assertCan, conflict, inTransaction, normalizeUuid, notFound, parseInput, recordAudit, teamMemberIdOf, toIso, toIsoOrNull, validation,
   type DbOrTx, type PublishCheck, type ServiceContext
-} from '@shadestack/plugin-sdk/server'
+} from '@shadestack/module-sdk/server'
 import { IssueCodesInput, PromotionInput, promotionState, type Promotion, type PromotionRule } from '../shared/promotions.ts'
 import { commerceOrderDiscounts, commercePriceHistory, commercePromotions } from './commerce.sql.ts'
 import { issuePromotionCodes, promotionOfCode } from './discount-codes.ts'

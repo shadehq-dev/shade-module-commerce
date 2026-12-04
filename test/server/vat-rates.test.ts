@@ -1,15 +1,15 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import payments from '@shadestack/plugin-payments'
-import { fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import commerce from '../../plugin.ts'
+import payments from '@shadestack/module-payments'
+import { fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/module-payments/testing'
+import commerce from '../../module.ts'
 import { commerceOrderLines, commerceOrders } from '../../server/commerce.sql.ts'
 import { changeCart, viewCart } from '../../server/cart.ts'
 import { checkout, listOrders } from '../../server/service.ts'
-import { createEntry, publishEntry, stubVies, tables, grantCapability, testInstance, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import { createEntry, publishEntry, stubVies, tables, grantCapability, testInstance, type TestInstance } from '@shadestack/module-sdk/testing'
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 const germany = { line1: 'Hauptstraße 1', postalCode: '10115', city: 'Berlin', country: 'DE' as const }
 
 /**
@@ -23,7 +23,7 @@ describe('commerce VAT rates', () => {
 
   beforeAll(async () => {
     test = await testInstance([commerce, payments], {
-      pluginsDir,
+      modulesDir,
       // One-Stop-Shop on and business customers: the delivery country's rates apply, and reverse charge.
       settings: { commerce: { shippingCents: 0, oss: true, businessCustomers: true } }
     })

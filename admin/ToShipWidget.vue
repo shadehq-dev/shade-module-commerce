@@ -3,7 +3,7 @@
  * Orders to ship on the dashboard (decision 0012 point 22): the paid orders not marked shipped yet, the same count as the
  * sidebar's badge, the oldest few of them (number, customer, total), and the way to the orders.
  */
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { formatMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money'
 
 const { t, locale } = useI18n()

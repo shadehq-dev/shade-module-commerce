@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatVatRate } from '../../shared/format.ts'
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { formatMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../../shared/money.ts'
 
 describe('formatVatRate', () => {

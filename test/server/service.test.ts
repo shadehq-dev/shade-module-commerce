@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PaymentStatus } from '@shadestack/plugin-payments/shared'
+import type { PaymentStatus } from '@shadestack/module-payments/shared'
 import type { OrderStatus } from '../../shared/schema.ts'
-import payments from '@shadestack/plugin-payments'
-import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import commerce from '../../plugin.ts'
+import payments from '@shadestack/module-payments'
+import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/module-payments/testing'
+import commerce from '../../module.ts'
 import { commerceInvoices, commerceOrderLines, commerceOrders, commerceProfiles, commerceStock } from '../../server/commerce.sql.ts'
 import { deleteMyProfile, myProfile, saveMyProfile } from '../../server/profile.ts'
 import {
@@ -20,24 +20,24 @@ import {
   runQueuedJobs,
   tables,
   updateEmailSettings,
-  setPluginSettings,
+  setModuleSettings,
   grantCapability,
   memoryCounters
-} from '@shadestack/plugin-sdk/testing'
-import { findOrAddContact, SYSTEM_ACTOR_ID, visitorKey, withDb } from '@shadestack/plugin-sdk/server'
+} from '@shadestack/module-sdk/testing'
+import { findOrAddContact, SYSTEM_ACTOR_ID, visitorKey, withDb } from '@shadestack/module-sdk/server'
 import {
   createVault,
-  setPluginSwitch,
+  setInstalledModuleSwitch,
   testInstance,
   type EmailDriver,
   type TestInstance
-} from '@shadestack/plugin-sdk/testing'
+} from '@shadestack/module-sdk/testing'
 import { checkout, contactOrders, getOrder, listOrders, myOrders, ordersToShip, orderStatus, ordersToShipInbox, refundOrder, releaseExpiredReservations, searchOrders, setOrderTracking, toShipCount, updateOrderStatus } from '../../server/service.ts'
 import { getStockLevels, listStock, reservedOf, setStock } from '../../server/stock.ts'
 import { viewCart } from '../../server/cart.ts'
 import { commerceProducts } from '../../server/collections.generated.sql.ts'
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
 describe('commerce', () => {
@@ -49,10 +49,10 @@ describe('commerce', () => {
   let counters: ReturnType<typeof memoryCounters>
 
   beforeAll(async () => {
-    // SHADE counts a plugin's calls to a host per minute for the whole process (120 at most): a minute passes between tests.
+    // SHADE counts a module's calls to a host per minute for the whole process (120 at most): a minute passes between tests.
     vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
     test = await testInstance([commerce, payments], {
-      pluginsDir,
+      modulesDir,
       settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } },
       // What every context carries: the mail, the messages between containers and the payment provider of the moment.
       context: () => ({
@@ -93,11 +93,11 @@ describe('commerce', () => {
     await test.owner.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
+  // As core calls the module: its code reads its own settings only on such a context (decision 0011).
   const ctx = (role: 'admin' | 'editor' | 'ai' | null = 'admin') => test.ctx(role)
   /** Runs the queued jobs (the order emails), as the worker does. */
   const deliver = () => runQueuedJobs(ctx())
-  /** An editor with one of the shop's roles (plugin roles), as they sign in. */
+  /** An editor with one of the shop's roles (module roles), as they sign in. */
   const as = (role: 'shop-manager' | 'order-handler' | 'stock-clerk') => test.ctx('editor', { extra: { actor: { id: SYSTEM_ACTOR_ID, role: 'editor', name: 'Mia', customRole: `commerce.${role}` } } })
 
   const order = (lines: { sku: string, quantity: number }[], key = `key-${Math.random()}`) =>
@@ -215,7 +215,7 @@ describe('commerce', () => {
     expect(sent[2]!.data).toMatchObject({ id: orderId, amount: { amount: 500, currency: 'EUR' }, refunded: { amount: 500, currency: 'EUR' } })
     expect(sent[4]!.data).toMatchObject({ id: cancelled.orderId, status: 'failed' })
     await test.owner.delete(tables.webhookEndpoints)
-    await test.owner.delete(tables.pluginCapabilities)
+    await test.owner.delete(tables.moduleCapabilities)
   })
 
   it('tells the pages that show an order\'s status when it changes, once it is saved (realtime updates, decision 0014 point 11)', async () => {
@@ -403,13 +403,13 @@ describe('commerce', () => {
 
   it('hears about a payment made while the shop was off once it is on again', async () => {
     const paid = await order([{ sku: 'MOK', quantity: 1 }])
-    setPluginSwitch(['commerce', 'payments'], ['payments'])
+    setInstalledModuleSwitch(['commerce', 'payments'], ['payments'])
     await report(paid.orderId, 'paid')
     // Off: the shop is not told, so the order is still waiting.
     expect((await test.owner.select().from(commerceOrders)).find(row => row.id === paid.orderId)).toMatchObject({ status: 'pending' })
     sent = []
-    setPluginSwitch(['commerce', 'payments'], ['commerce', 'payments'])
-    // The payments plugin's event waits as a queued job while the shop is off; the shop acts when it is on and the jobs run.
+    setInstalledModuleSwitch(['commerce', 'payments'], ['commerce', 'payments'])
+    // The payments module's event waits as a queued job while the shop is off; the shop acts when it is on and the jobs run.
     await deliver()
     expect((await listOrders(ctx(), { search: '' })).items.find(item => item.id === paid.orderId)).toMatchObject({ status: 'paid' })
     await deliver()
@@ -445,7 +445,7 @@ describe('commerce', () => {
     expect(listed.items).toHaveLength(3)
     // The page and its total, then the lines, the invoices and the payments of all its orders: as many for three as for one.
     expect(queries).toBe(forOne)
-    // Compared on the plugin's own handle: the counting stand-in hides its scope from the payments plugin's call.
+    // Compared on the module's own handle: the counting stand-in hides its scope from the payments module's call.
     for (const item of (await listOrders(ctx(), { perPage: 3 })).items) expect(item).toEqual(await getOrder(ctx(), item.id))
     expect(listed.items.find(item => item.id === paid.orderId)).toMatchObject({ invoices: [{ kind: 'invoice' }], lines: [{ sku: 'POS-S' }, { sku: 'MOK' }] })
   })
@@ -458,7 +458,7 @@ describe('commerce', () => {
 
     await expect(updateOrderStatus(ctx('editor'), paid.orderId, { status: 'cancelled' })).rejects.toMatchObject({ code: 'CONFLICT' })
     expect((await updateOrderStatus(ctx('editor'), paid.orderId, { status: 'fulfilled' })).status).toBe('fulfilled')
-    // Refunding is its own action, which the editor defaults don't hold (plugin roles).
+    // Refunding is its own action, which the editor defaults don't hold (module roles).
     await expect(refundOrder(ctx('editor'), paid.orderId, { amountCents: 1000 })).rejects.toMatchObject({ code: 'FORBIDDEN' })
     expect((await refundOrder(as('shop-manager'), paid.orderId, { amountCents: 1000 })).refundedCents).toBe(1000)
     const refunded = await refundOrder(ctx(), paid.orderId, {})
@@ -600,7 +600,7 @@ describe('commerce', () => {
 
   it('ships for free from the threshold in the settings', async () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] }
-    await setPluginSettings(test.db, 'commerce', { ...settings, freeShippingFromCents: 5000 })
+    await setModuleSettings(test.db, 'commerce', { ...settings, freeShippingFromCents: 5000 })
     try {
       await order([{ sku: 'POS-L', quantity: 1 }])
       await order([{ sku: 'POS-L', quantity: 2 }])
@@ -609,7 +609,7 @@ describe('commerce', () => {
       // Free shipping: the VAT is only the goods' (5000 at 9%).
       expect(rows[1]!.vat).toEqual([{ rate: 9, grossCents: 5000, vatCents: 413 }])
     } finally {
-      await setPluginSettings(test.db, 'commerce', settings)
+      await setModuleSettings(test.db, 'commerce', settings)
     }
   })
 
@@ -753,7 +753,7 @@ describe('commerce', () => {
   })
 
   it('requires the terms when the shop says so, and ships only to its countries (decision 11)', async () => {
-    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true })
+    await setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true })
     try {
       await expect(order([{ sku: 'POS-S', quantity: 1 }])).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'terms' }] })
       const placed = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: address, locale: 'nl', terms: 'Ik ga akkoord met de algemene voorwaarden.' }, { idempotencyKey: 'terms-required' })
@@ -762,7 +762,7 @@ describe('commerce', () => {
       const [accepted] = await test.owner.select().from(tables.termsAcceptances).where(eq(tables.termsAcceptances.subjectId, placed.orderId))
       expect(accepted).toMatchObject({ owner: 'commerce', terms: 'checkout', text: 'Ik ga akkoord met de algemene voorwaarden.', subjectType: 'order', withdrawal: 'goods' })
     } finally {
-      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
+      await setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
     const abroad = checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, postalCode: '10001', country: 'US' as const }, locale: 'nl' }, { idempotencyKey: 'abroad' })
     await expect(abroad).rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
@@ -792,11 +792,11 @@ describe('commerce', () => {
   })
 
   it('asks for the shop\'s own terms text in the page\'s language, and keeps only a text it set (security review S9)', async () => {
-    const terms = (termsTexts?: { language: string, text: string }[]) => setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true, ...(termsTexts ? { termsTexts } : {}) })
+    const terms = (termsTexts?: { language: string, text: string }[]) => setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], requireTerms: true, ...(termsTexts ? { termsTexts } : {}) })
     const place = (text: string, key: string) => checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: `${key}@example.org`, name: 'Ann', shippingAddress: address, locale: 'nl', terms: text }, { idempotencyKey: key })
     const site = (others: { code: string, visible: boolean }[]) => test.owner.update(tables.settings).set({ values: { siteName: 'Voorbeeld', siteUrl: 'https://example.org', languages: { default: 'nl', others }, defaultSeo: { titleTemplate: '%s' } } as never })
     try {
-      // The defaults: the plugin's own text in each of the site's languages.
+      // The defaults: the module's own text in each of the site's languages.
       await site([{ code: 'en', visible: true }])
       await terms()
       expect((await viewCart(ctx(null), { locale: 'nl' })).termsText).toBe('Ik ga akkoord met de algemene voorwaarden.')
@@ -813,7 +813,7 @@ describe('commerce', () => {
       expect(row!.terms).toMatchObject({ text: 'I know the terms of Voorbeeld.' })
     } finally {
       await site([])
-      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
+      await setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
   })
 
@@ -885,7 +885,7 @@ describe('commerce', () => {
   })
 
   it('charges a country its own shipping when the shop sets one', async () => {
-    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingCountries: [{ country: 'NL' }, { country: 'BE', cents: 995 }] })
+    await setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingCountries: [{ country: 'NL' }, { country: 'BE', cents: 995 }] })
     try {
       const belgium = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: { ...address, postalCode: '1000', country: 'BE' }, locale: 'nl' }, { idempotencyKey: 'belgium-1' })
       const netherlands = await order([{ sku: 'POS-S', quantity: 1 }])
@@ -893,14 +893,14 @@ describe('commerce', () => {
       expect(rows.find(row => row.id === belgium.orderId)?.shippingCents).toBe(995)
       expect(rows.find(row => row.id === netherlands.orderId)?.shippingCents).toBe(495)
     } finally {
-      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
+      await setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
   })
 
   it('adds the weight surcharge of the parcel to the shipping (decision 0017)', async () => {
     const heavy = await createEntry(ctx(), 'commerce-products', { data: { title: 'Bank', slug: 'bank', variants: [{ sku: 'BANK', label: '', priceCents: 2000, trackStock: false, weightGrams: 3000 }] } })
     await publishEntry(ctx(), 'commerce-products', heavy.id, {})
-    await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingWeights: [{ fromGrams: 5000, cents: 700 }] })
+    await setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'], shippingWeights: [{ fromGrams: 5000, cents: 700 }] })
     try {
       // One bench weighs 3 kg (under the band), two weigh 6 kg; the poster weighs nothing.
       const one = await order([{ sku: 'BANK', quantity: 1 }, { sku: 'POS-S', quantity: 1 }])
@@ -909,13 +909,13 @@ describe('commerce', () => {
       expect(rows.find(row => row.id === one.orderId)?.shippingCents).toBe(495)
       expect(rows.find(row => row.id === two.orderId)?.shippingCents).toBe(495 + 700)
     } finally {
-      await setPluginSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
+      await setModuleSettings(test.db, 'commerce', { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] })
     }
   })
 
   it('charges the VAT of the delivery country with One-Stop-Shop, and none to a business abroad (decision 0017)', async () => {
     const settings = { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] }
-    await setPluginSettings(test.db, 'commerce', { ...settings, oss: true, businessCustomers: true })
+    await setModuleSettings(test.db, 'commerce', { ...settings, oss: true, businessCustomers: true })
     try {
       const germany = { ...address, postalCode: '10115', country: 'DE' as const }
       // A consumer in Germany: the same price, German VAT in it (the poster's 9% becomes 7%).
@@ -937,7 +937,7 @@ describe('commerce', () => {
       await expect(checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'x@firma.de', name: 'X', shippingAddress: germany, business: { company: 'X', vatNumber: 'BE0123456789' } }, { idempotencyKey: 'rc-2' }))
         .rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'business.vatNumber' }] })
     } finally {
-      await setPluginSettings(test.db, 'commerce', settings)
+      await setModuleSettings(test.db, 'commerce', settings)
     }
   })
 
@@ -947,7 +947,7 @@ describe('commerce', () => {
     // Czechia is not among the default shipping countries.
     await expect(checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: czechia }, { idempotencyKey: 'cz-0' }))
       .rejects.toMatchObject({ code: 'VALIDATION', issues: [{ path: 'shippingAddress.country' }] })
-    await setPluginSettings(test.db, 'commerce', { ...settings, oss: true, businessCustomers: true, shippingCountries: [{ country: 'NL' }, { country: 'CZ' }, { country: 'US', cents: 1995 }] })
+    await setModuleSettings(test.db, 'commerce', { ...settings, oss: true, businessCustomers: true, shippingCountries: [{ country: 'NL' }, { country: 'CZ' }, { country: 'US', cents: 1995 }] })
     try {
       // A consumer in Czechia with One-Stop-Shop: the same price, the Czech reduced rate in it.
       const consumer = await checkout(ctx(null), { lines: [{ sku: 'POS-S', quantity: 1 }], email: 'ann@example.org', name: 'Ann', shippingAddress: czechia, locale: 'en' }, { idempotencyKey: 'cz-1' })
@@ -968,7 +968,7 @@ describe('commerce', () => {
       await deliver()
       expect(sent[0]!.text).toContain('Export outside the EU: 0% VAT (Article 146 VAT Directive)')
     } finally {
-      await setPluginSettings(test.db, 'commerce', settings)
+      await setModuleSettings(test.db, 'commerce', settings)
     }
   })
 })

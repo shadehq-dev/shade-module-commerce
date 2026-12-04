@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Its actions, for `useCan` (the ActionRegistry augmentation).
 import '../shared/actions'
-import { formatMoney, parseMoney } from '@shadestack/plugin-sdk/shared'
+import { formatMoney, parseMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money'
 import type { Promotion, PromotionKind, PromotionScope, PromotionTrigger } from '../shared/promotions'
 

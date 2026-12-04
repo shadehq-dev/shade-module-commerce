@@ -1,4 +1,4 @@
-import { EU_COUNTRIES } from '@shadestack/plugin-sdk/shared'
+import { EU_COUNTRIES } from '@shadestack/module-sdk/shared'
 
 /*
  * The countries a shop ships to (K3, 17 November 2026). SHADE's locations know every country and the EU's 27 member
@@ -9,7 +9,7 @@ import { EU_COUNTRIES } from '@shadestack/plugin-sdk/shared'
  * Browser-safe: the settings form, the order screen and the schemas use it.
  */
 
-export { EU_COUNTRIES, isEuCountry, type EuCountry } from '@shadestack/plugin-sdk/shared'
+export { EU_COUNTRIES, isEuCountry, type EuCountry } from '@shadestack/module-sdk/shared'
 
 /** Countries outside the EU a shop may ship to: exports, charged without VAT. */
 export const EXPORT_COUNTRIES = ['GB', 'CH', 'NO', 'IS', 'LI', 'US', 'CA', 'AU'] as const

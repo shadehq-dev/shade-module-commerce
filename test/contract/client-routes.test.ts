@@ -1,23 +1,23 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import payments from '@shadestack/plugin-payments'
-import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import { isShadeError, type PluginAccount } from '@shadestack/plugin-sdk/server'
-import { createEntry, grantCapability, memoryCounters, publishEntry, runQueuedJobs, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import payments from '@shadestack/module-payments'
+import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/module-payments/testing'
+import { isShadeError, type ModuleAccount } from '@shadestack/module-sdk/server'
+import { createEntry, grantCapability, memoryCounters, publishEntry, runQueuedJobs, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/module-sdk/testing'
 import { createCart, createMyOrders, createOrderStatus, getProduct, viewCart } from '../../client/src/index.ts'
-import commerce from '../../plugin.ts'
+import commerce from '../../module.ts'
 import { routes } from '../../server/routes.ts'
 import { commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 
 /*
- * The client package against the shop's real routes: its route functions and its cart call the routes this plugin
+ * The client package against the shop's real routes: its route functions and its cart call the routes this module
  * serves at /api/v1/account/commerce/*, through a fetch that hands each request to the route's handler on a test
  * instance and answers as SHADE does (the declared answer only, errors as `{ error }` with their HTTP status). A route
  * change that breaks a frontend using the package fails here.
  */
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 
 /** SHADE's HTTP status for each error code (the API's `ERROR_STATUS`). */
 const STATUS: Record<string, number> = { VALIDATION: 422, UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, RATE_LIMITED: 429, UNAVAILABLE: 503 }
@@ -30,7 +30,7 @@ describe('the client package on the shop\'s routes', () => {
   /** Checkout answers the server gave that the browser never got (the connection dropped). */
   let dropNextCheckout = false
   /** The visitor signed in on the site, for the account's routes; none by default. */
-  let signedIn: PluginAccount | undefined
+  let signedIn: ModuleAccount | undefined
   const form = { fullName: 'Ann de Vries', email: 'ann@example.org', line1: 'Voorbeeldstraat', houseNumber: '1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const }
 
   /** An idempotent route's kept answers by key, as the API keeps them: a retry with the same body gets the answer again. */
@@ -54,7 +54,7 @@ describe('the client package on the shop\'s routes', () => {
     }
   }
 
-  /** A fetch that serves the plugin's visitor routes as SHADE's account API does: the account's only to `signedIn`. */
+  /** A fetch that serves the module's visitor routes as SHADE's account API does: the account's only to `signedIn`. */
   const shop: typeof fetch = async (input, init = {}) => {
     const url = new URL(String(input), 'https://example.org')
     const method = init.method ?? 'GET'
@@ -77,7 +77,7 @@ describe('the client package on the shop\'s routes', () => {
 
   beforeAll(async () => {
     test = await testInstance([commerce, payments], {
-      pluginsDir,
+      modulesDir,
       settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } },
       context: () => ({
         mail: { send: async () => {} },
@@ -133,7 +133,7 @@ describe('the client package on the shop\'s routes', () => {
     const placed = await cart.checkout(form)
     const order = createOrderStatus({ fetch: shop, order: placed.order })
     expect(await order.load()).toEqual({ number: placed.number, status: 'pending', tracking: null })
-    // Mollie says it is paid, and the shop hears it from the payments plugin.
+    // Mollie says it is paid, and the shop hears it from the payments module.
     const [payment] = await test.owner.select().from(paymentsPayments).where(eq(paymentsPayments.reference, placed.order))
     mollie.report(payment!.providerPaymentId!, { status: 'paid' })
     await callMollieWebhook(test, payment!.providerPaymentId!)

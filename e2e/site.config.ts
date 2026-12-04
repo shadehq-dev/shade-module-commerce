@@ -1,9 +1,9 @@
-import { pluginSiteE2eConfig } from '@shadestack/e2e/plugin-config'
+import { moduleSiteE2eConfig } from '@shadestack/e2e/module-config'
 
-// SHADE's built site with this plugin installed and e2e/site-seed.ts's content (SHADE's e2e/plugin-config.ts). Its pages are the website plugin's (decision 0012), installed first from the SHADE
+// SHADE's built site with this module installed and e2e/site-seed.ts's content (SHADE's e2e/module-config.ts). Its pages are the website module's (decision 0012), installed first from the SHADE
 // workspace's plugins/website, with its content.
-export default pluginSiteE2eConfig(new URL('..', import.meta.url), {
+export default moduleSiteE2eConfig(new URL('..', import.meta.url), {
   plugins: [new URL('../../payments', import.meta.url), new URL('../../website', import.meta.url)],
-  // The payments plugin's Mollie answered by SHADE's stand-in for Mollie's API, so a whole purchase runs.
+  // The payments module's Mollie answered by SHADE's stand-in for Mollie's API, so a whole purchase runs.
   standIns: { 'payments.mollie': 'mollie' }
 })

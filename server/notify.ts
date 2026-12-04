@@ -1,6 +1,6 @@
-import { accountsWithRole, composePluginEmail, languageGroups, messages, readSiteSettings, sendEmail, siteUrl, type Messages, type PluginJob, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { accountsWithRole, composeModuleEmail, languageGroups, messages, readSiteSettings, sendEmail, siteUrl, type Messages, type ModuleJob, type ServiceContext } from '@shadestack/module-sdk/server'
 import { formatVatRate } from '../shared/format.ts'
-import { formatMoney, formattingLocale } from '@shadestack/plugin-sdk/shared'
+import { formatMoney, formattingLocale } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money.ts'
 import { isEuCountry } from '../shared/countries.ts'
 import type { Order } from '../shared/schema.ts'
@@ -40,7 +40,7 @@ export async function notifyPaid(ctx: ServiceContext, order: Order, orderLocale:
   const lines = order.lines.map(line => `${line.quantity} × ${line.title}  ${formatMoney(eur(line.totalCents), locale)}`)
   const totals = totalsText(order, words, locale)
   // The wording is the admin's to edit (the Messages screen, `commerce.order-confirmation`); the numbers are filled in as text.
-  const { subject, text } = await composePluginEmail(ctx, 'order-confirmation', orderLocale ?? site.languages.default, {
+  const { subject, text } = await composeModuleEmail(ctx, 'order-confirmation', orderLocale ?? site.languages.default, {
     name: order.name,
     siteName: site.siteName,
     orderNumber: order.number,
@@ -193,7 +193,7 @@ export async function notifyRejected(ctx: ServiceContext, order: Order, orderLoc
   })
 }
 
-/** Writes and sends one queued order email, as the plugin's own actor; a throw tries it again later. */
+/** Writes and sends one queued order email, as the module's own actor; a throw tries it again later. */
 export async function sendOrderEmail(ctx: ServiceContext, email: OrderEmail): Promise<void> {
   const found = await orderForEmail(ctx, email.orderId)
   // Gone meanwhile (erased with its person): nothing to send.
@@ -208,8 +208,8 @@ export async function sendOrderEmail(ctx: ServiceContext, email: OrderEmail): Pr
   else await notifyShipped(ctx, order, locale)
 }
 
-/** The order emails' job (manifest `jobs`): tried again with backoff; past its tries it is in the error log and on the plugin's health card. */
-export const orderEmailJob: PluginJob<OrderEmail> = {
+/** The order emails' job (manifest `jobs`): tried again with backoff; past its tries it is in the error log and on the module's health card. */
+export const orderEmailJob: ModuleJob<OrderEmail> = {
   name: ORDER_EMAIL_JOB,
   run: (ctx, email) => sendOrderEmail(ctx, email),
   giveUp: async (ctx, email, error) => {
