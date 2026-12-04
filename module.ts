@@ -39,7 +39,7 @@ export * from './shared/schema.ts'
 export default defineModule({
   name: 'commerce',
   version: '0.2.0',
-  shade: '^0.1.0',
+  shade: '^0.1.0-next.0',
   description: 'Products, orders, stock and hosted checkout.',
   // It takes payments through the payments module (SHADE decision 0012 point 25): its calls start, read, cancel and refund
   // the shop's payments, and its events say when one changed.
