@@ -45,7 +45,7 @@ const more = computed(() => data.value.count - data.value.items.length)
         variant="link"
         trailing-icon="i-lucide-arrow-right"
         class="px-0"
-        to="/plugins/commerce/orders"
+        to="/modules/commerce/orders"
         :label="t('commerce.widgets.toShipOpen')"
       />
     </div>

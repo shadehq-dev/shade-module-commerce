@@ -861,11 +861,11 @@ describe('commerce', () => {
     expect(await ordersToShip(ctx('editor'))).toMatchObject({ count: 1, items: [{ id: paid.orderId, name: 'Ann de Vries', totalCents: expect.any(Number) }] })
     await expect(ordersToShip(ctx('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
     // SHADE's Inbox: the order by its number, the customer under it.
-    expect((await ordersToShipInbox(ctx('editor'))).items).toEqual([{ id: paid.orderId, title: expect.any(String), detail: 'Ann de Vries', at: expect.any(String), to: `/plugins/commerce/orders?status=paid&order=${paid.orderId}` }])
+    expect((await ordersToShipInbox(ctx('editor'))).items).toEqual([{ id: paid.orderId, title: expect.any(String), detail: 'Ann de Vries', at: expect.any(String), to: `/modules/commerce/orders?status=paid&order=${paid.orderId}` }])
     await expect(ordersToShipInbox(ctx('ai'))).rejects.toMatchObject({ code: 'FORBIDDEN' })
     // SHADE's search palette: by number, name or email, opening the list searched for that order.
     const number = (await getOrder(ctx(), paid.orderId)).number
-    const found = { id: paid.orderId, title: number, detail: 'Ann de Vries', to: `/plugins/commerce/orders?search=${encodeURIComponent(number)}&order=${paid.orderId}` }
+    const found = { id: paid.orderId, title: number, detail: 'Ann de Vries', to: `/modules/commerce/orders?search=${encodeURIComponent(number)}&order=${paid.orderId}` }
     expect((await searchOrders(ctx('editor'), { q: number })).items).toEqual([found])
     expect((await searchOrders(ctx('editor'), { q: 'de vries' })).items).toContainEqual(found)
     expect((await searchOrders(ctx('editor'), { q: 'ANN@example' })).items).toContainEqual(found)

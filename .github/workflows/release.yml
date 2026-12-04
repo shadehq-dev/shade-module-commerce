@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
 
       - name: This plugin at the commit to release
-        working-directory: plugins/commerce
+        working-directory: modules/commerce
         run: |
           git fetch --depth 1 origin ${{ github.sha }}
           git checkout --quiet ${{ github.sha }}
@@ -60,21 +60,21 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm --dir plugins/commerce typecheck
+      - run: pnpm --dir modules/commerce typecheck
 
-      - run: pnpm --dir plugins/commerce/client typecheck
+      - run: pnpm --dir modules/commerce/client typecheck
 
-      - run: pnpm --dir plugins/commerce test
+      - run: pnpm --dir modules/commerce test
 
-      - run: pnpm --dir plugins/commerce/client test
+      - run: pnpm --dir modules/commerce/client test
 
       - name: Dry run
         if: github.event_name == 'workflow_dispatch' && !inputs.publish
-        run: pnpm release:client plugins/commerce --dry-run
+        run: pnpm release:client modules/commerce --dry-run
 
       - name: Publish
         if: github.event_name == 'push' || inputs.publish
-        run: pnpm release:client plugins/commerce --publish
+        run: pnpm release:client modules/commerce --publish
         env:
           NPM_CONFIG_PROVENANCE: 'true'
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

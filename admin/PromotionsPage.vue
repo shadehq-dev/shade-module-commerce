@@ -6,7 +6,7 @@ import { eur } from '../shared/money'
 import type { Promotion, PromotionKind, PromotionScope, PromotionTrigger } from '../shared/promotions'
 
 /**
- * The shop's promotions (SH1), at /plugins/commerce/promotions: automatic ones and those that need a code. A list with
+ * The shop's promotions (SH1), at /modules/commerce/promotions: automatic ones and those that need a code. A list with
  * a promotion's form beside it; a scheduled one is changed in full or deleted, one that started only changes its end
  * ("End now"). A code promotion issues its codes here: shown once, to copy or download as CSV, since SHADE keeps only
  * their hashes. Built from the admin patterns (`ListDetail`, `StatusBadge`, `KeyValue`; SHADE decision 0012 point 16).

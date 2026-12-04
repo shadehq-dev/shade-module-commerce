@@ -203,7 +203,7 @@ pnpm typecheck
 The module's own checks hold this package to the routes: `test/contract/client-types.test.ts` (in the module's
 `pnpm typecheck`) checks that these types are the JSON forms of the schemas each route declares, and
 `test/contract/client-routes.test.ts` (its Postgres tests) runs the route functions and the stores against the real
-routes. `pnpm release:client plugins/commerce` at the workspace's root builds, packs and checks it (a dry run); the
+routes. `pnpm release:client modules/commerce` at the workspace's root builds, packs and checks it (a dry run); the
 module's release workflow publishes it with npm provenance.
 
 ## Licence

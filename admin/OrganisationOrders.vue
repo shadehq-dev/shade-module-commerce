@@ -75,7 +75,7 @@ const addresses = computed(() => data.value.addresses.map(address => ({
       :error="error"
       :empty="t('commerce.organisationPanel.none')"
       :more="more > 0 ? t('commerce.contactPanel.more', more) : undefined"
-      to="/plugins/commerce/orders"
+      to="/modules/commerce/orders"
       :open="t('commerce.contactPanel.open')"
       data-testid="commerce-organisation-orders"
       @retry="refresh()"
