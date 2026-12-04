@@ -33,8 +33,8 @@ pnpm package                                       # dist/commerce-<version>.sha
 pnpm exec shade-module sign dist/commerce-<version>.shade-plugin.json --name <key name> --key <private key file>
 ```
 
-An instance installs the signed package on its Modules screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
-Anyone can build this module from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_PLUGIN_KEYS`, or an admin approves the package.
+An instance installs the signed package on its Modules screen when it trusts the key (`SHADE_TRUSTED_MODULE_KEYS`).
+Anyone can build this module from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_MODULE_KEYS`, or an admin approves the package.
 The private key never goes in this repository. Raise `version` in `module.ts` and `package.json` for every release,
 and in `client/package.json` with a section in `client/CHANGELOG.md`: pushing the tag `v<version>` publishes the
 client package for frontends to npm, with provenance (`.github/workflows/release.yml`).
@@ -194,7 +194,7 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/plugins/shop) i
   added at checkout with `findOrAddContact`); its address is `contactEmail(contactId)`. The personal data source
   `orders` finds by contact, erases orders never paid and over (failed, expired, cancelled) and keeps the rest;
   a signed-in account's own orders are `ownedByContact`. The People screen's panel `orders` (`admin/ContactOrders.vue`,
-  `GET /api/plugins/commerce/contacts/:id/orders`, `commerce.orders.read`) lists a contact's newest 20.
+  `GET /api/packages/commerce/contacts/:id/orders`, `commerce.orders.read`) lists a contact's newest 20.
 - Unpaid orders (security review S2): a per-holder quota on SHADE's holds (Dimitri, 18 November 2026). Each order holds
   one place of the resource `orders` (no capacity) in its group, held by its contact (`contact:<id>`, so one email
   address in any letters) and the IP's key for this cap alone (`ip:<key>`, SHADE's `visitorKey`, purpose
@@ -217,17 +217,17 @@ API routes (`server/routes.ts`):
 | `GET /api/v1/account/commerce/product?slug&locale` | public, 240/min/IP | A product's variants with prices and whether they can be bought (`ProductAnswer`) |
 | `GET /api/v1/account/commerce/order-status?order` | public, 60/min/IP | Number, status and `tracking` (carrier, number, a known carrier's https page or null; SH3), the order in the address; realtime on `order:<id>`, told after each change of the order's status (`sendRealtimeUpdate`) |
 | `GET /api/v1/account/commerce/my/orders?locale` | visitor (the optional `users` capability on) | `myOrders` → `{ orders }`: the account's own orders, newest first, each with its number, `placed`, `status` and `total` in the page's language |
-| `GET /api/plugins/commerce/orders` | session | List (page, perPage, search, status) |
-| `GET /api/plugins/commerce/orders/:id` | session | One order |
-| `PATCH /api/plugins/commerce/orders/:id/status` | session | Shipped or cancelled, optional note; shipped may carry `carrier` and `trackingNumber` (both or neither) |
-| `PUT /api/plugins/commerce/orders/:id/tracking` | session or service, `commerce.orders.manage` | Set or correct the carrier and tracking number of a paid or shipped order (SH3; how a carrier module sets them) |
-| `POST /api/plugins/commerce/orders/:id/refund` | session | Refund (amount, reason); makes its credit invoice |
-| `GET /api/plugins/commerce/orders/:id/invoices/:invoice` | session, `commerce.orders.read` | The invoice or credit invoice as a PDF to download |
-| `GET /api/plugins/commerce/orders/to-ship-count` | session, `commerce.orders.read` | Paid orders not shipped yet: the sidebar badge and the Inbox's count |
-| `GET /api/plugins/commerce/orders/to-ship/inbox` | session, `commerce.orders.read` | The newest 20 of them for the admin's Inbox (the manifest's inbox source), each opening at `?status=paid&order=<id>` |
-| `GET /api/plugins/commerce/orders/search?q=` | session, `commerce.orders.read` | Orders by number, name or email, newest first, at most five, for the admin's search (the manifest's search source), each opening at `?search=<number>&order=<id>` |
-| `GET /api/plugins/commerce/stock-levels` | session | Tracked SKUs with stock |
-| `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count (`{ onHand, expectedOnHand }`: CONFLICT when the count it replaces changed meanwhile) |
+| `GET /api/packages/commerce/orders` | session | List (page, perPage, search, status) |
+| `GET /api/packages/commerce/orders/:id` | session | One order |
+| `PATCH /api/packages/commerce/orders/:id/status` | session | Shipped or cancelled, optional note; shipped may carry `carrier` and `trackingNumber` (both or neither) |
+| `PUT /api/packages/commerce/orders/:id/tracking` | session or service, `commerce.orders.manage` | Set or correct the carrier and tracking number of a paid or shipped order (SH3; how a carrier module sets them) |
+| `POST /api/packages/commerce/orders/:id/refund` | session | Refund (amount, reason); makes its credit invoice |
+| `GET /api/packages/commerce/orders/:id/invoices/:invoice` | session, `commerce.orders.read` | The invoice or credit invoice as a PDF to download |
+| `GET /api/packages/commerce/orders/to-ship-count` | session, `commerce.orders.read` | Paid orders not shipped yet: the sidebar badge and the Inbox's count |
+| `GET /api/packages/commerce/orders/to-ship/inbox` | session, `commerce.orders.read` | The newest 20 of them for the admin's Inbox (the manifest's inbox source), each opening at `?status=paid&order=<id>` |
+| `GET /api/packages/commerce/orders/search?q=` | session, `commerce.orders.read` | Orders by number, name or email, newest first, at most five, for the admin's search (the manifest's search source), each opening at `?search=<number>&order=<id>` |
+| `GET /api/packages/commerce/stock-levels` | session | Tracked SKUs with stock |
+| `PUT /api/packages/commerce/stock/:sku` | session | Set on-hand count (`{ onHand, expectedOnHand }`: CONFLICT when the count it replaces changed meanwhile) |
 
 **Order events** (decisions 0013 point 16 and 0014): the manifest part `emits` in `module.ts` declares `order.created`,
 `order.paid`, `order.cancelled` and `order.refunded`, each with its data (`OrderEventData`, `shared/events.ts`; its amounts as SHADE's `Money`, `{ amount, currency }`)

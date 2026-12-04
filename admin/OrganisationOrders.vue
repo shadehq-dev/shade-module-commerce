@@ -20,7 +20,7 @@ interface OrganisationPanel {
   orders: { id: string, number: string, status: OrderStatus, totalCents: number, createdAt: string }[]
   addresses: OrganisationAddress[]
 }
-const { data, status, error, refresh } = await useFetch<OrganisationPanel>(() => `/api/plugins/commerce/organisations/${props.organisation.id}`, {
+const { data, status, error, refresh } = await useFetch<OrganisationPanel>(() => `/api/packages/commerce/organisations/${props.organisation.id}`, {
   default: () => ({ approvalAboveCents: null, count: 0, orders: [], addresses: [] })
 })
 
@@ -34,7 +34,7 @@ watch(() => data.value.approvalAboveCents, (cents) => {
 async function saveApproval() {
   const euros = approvalEuros.value
   try {
-    await $fetch<{ approvalAboveCents: number | null }>(`/api/plugins/commerce/organisations/${props.organisation.id}/settings` as string, { method: 'PUT', body: { approvalAboveCents: euros === null || Number.isNaN(euros) ? null : Math.round(euros * 100) } })
+    await $fetch<{ approvalAboveCents: number | null }>(`/api/packages/commerce/organisations/${props.organisation.id}/settings` as string, { method: 'PUT', body: { approvalAboveCents: euros === null || Number.isNaN(euros) ? null : Math.round(euros * 100) } })
     toast.add({ title: t('commerce.organisationPanel.approvalSaved'), color: 'success' })
     await refresh()
   } catch (error) {

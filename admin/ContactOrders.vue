@@ -15,7 +15,7 @@ const props: ModuleContactPanelProps = defineProps<{ contact: { readonly id: str
 const { t, locale } = useI18n()
 
 interface ContactOrders { count: number, items: { id: string, number: string, status: OrderStatus, totalCents: number, createdAt: string }[] }
-const { data, status, error, refresh } = await useFetch<ContactOrders>(() => `/api/plugins/commerce/contacts/${props.contact.id}/orders`, {
+const { data, status, error, refresh } = await useFetch<ContactOrders>(() => `/api/packages/commerce/contacts/${props.contact.id}/orders`, {
   default: () => ({ count: 0, items: [] })
 })
 const placed = (iso: string) => new Date(iso).toLocaleDateString(locale.value, { dateStyle: 'medium' })

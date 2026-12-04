@@ -18,7 +18,7 @@ useSeoMeta({ title: () => t('commerce.promotions.title') })
 const toast = useToast()
 const confirm = useConfirm()
 
-const { data, error, refresh } = await useFetch<{ items: Promotion[] }>('/api/plugins/commerce/promotions', { default: () => ({ items: [] }) })
+const { data, error, refresh } = await useFetch<{ items: Promotion[] }>('/api/packages/commerce/promotions', { default: () => ({ items: [] }) })
 const { data: categories } = await useFetch<{ items: { id: string, data: { title?: string } }[] }>('/api/collections/commerce-categories', { query: { perPage: 100 }, default: () => ({ items: [] }) })
 
 const STATE_TONES = { scheduled: 'info', running: 'success', ended: 'neutral' } as const
@@ -156,25 +156,25 @@ async function act(run: () => Promise<unknown>, done: string) {
 
 async function save() {
   if (selectedId.value === 'new') {
-    const made = await act(() => $fetch<Promotion>('/api/plugins/commerce/promotions', { method: 'POST', body: body() }), t('commerce.promotions.made'))
+    const made = await act(() => $fetch<Promotion>('/api/packages/commerce/promotions', { method: 'POST', body: body() }), t('commerce.promotions.made'))
     if (made) selectedId.value = (made as Promotion).id
     return
   }
-  const url: string = `/api/plugins/commerce/promotions/${selectedId.value}`
+  const url: string = `/api/packages/commerce/promotions/${selectedId.value}`
   await act(() => $fetch<Promotion>(url, { method: 'PUT', body: body() }), t('commerce.promotions.saved'))
 }
 
 async function end(promotion: Promotion) {
   const ok = await confirm({ title: t('commerce.promotions.endTitle', { name: promotion.name }), description: t('commerce.promotions.endDescription'), confirmLabel: t('commerce.promotions.end'), danger: true })
   if (!ok) return
-  const url: string = `/api/plugins/commerce/promotions/${promotion.id}/end`
+  const url: string = `/api/packages/commerce/promotions/${promotion.id}/end`
   await act(() => $fetch<Promotion>(url, { method: 'POST' }), t('commerce.promotions.ended'))
 }
 
 async function remove(promotion: Promotion) {
   const ok = await confirm({ title: t('commerce.promotions.deleteTitle', { name: promotion.name }), description: t('commerce.promotions.deleteDescription'), confirmLabel: t('commerce.promotions.delete'), danger: true })
   if (!ok) return
-  const url: string = `/api/plugins/commerce/promotions/${promotion.id}`
+  const url: string = `/api/packages/commerce/promotions/${promotion.id}`
   await act(() => $fetch<{ ok: true }>(url, { method: 'DELETE' }), t('commerce.promotions.deleted'))
   selectedId.value = null
 }
@@ -188,7 +188,7 @@ const codeText = ref('')
 /** The codes just issued: shown this once. */
 const codes = ref<string[]>([])
 async function issue(promotion: Promotion) {
-  const url: string = `/api/plugins/commerce/promotions/${promotion.id}/codes`
+  const url: string = `/api/packages/commerce/promotions/${promotion.id}/codes`
   const text = codeText.value.trim()
   const input = codeMode.value === 'shared' ? { count: 1, uses: codeUses.value, ...(text ? { text } : {}) } : { count: codeCount.value, uses: 1 }
   const issued = await act(() => $fetch<{ codes: string[] }>(url, { method: 'POST', body: input }), t('commerce.promotions.codesDone'))
