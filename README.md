@@ -48,7 +48,7 @@ See *Writing a module* in the SHADE docs, and *Shop* for what it does.
 
 Keep this section true in the same pull request as the code it describes.
 
-What [Shop (the commerce module)](https://docs.shadehq.dev/guide/plugins/shop) in the docs is made of in the code, and its tests.
+What [Shop (the commerce module)](https://docs.shadehq.dev/guide/modules/shop) in the docs is made of in the code, and its tests.
 
 ### Code
 
@@ -63,7 +63,7 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/plugins/shop) i
   (`checkModuleTexts`).
 - Module: `modules/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
   routes, the payments module it requires and the payment events it hears (`on`), admin page with its badge, permissions, guards, publish check, job). See
-  [modules](https://docs.shadehq.dev/developers/plugins).
+  [modules](https://docs.shadehq.dev/developers/modules).
 - Permissions: `shared/actions.ts` (`commerce.orders.read`, `.manage`, `.refund`, `commerce.stock.manage`,
   `commerce.promotions.manage`). Editors get all but `commerce.orders.refund` and `commerce.promotions.manage` by
   default; the *Shop manager* has promotions by default. Its team roles (`permissions.roles` in `module.ts`, labels under
@@ -315,7 +315,7 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
   signed out it asks to sign in; Ann, signed in, sees her shipped order from the seed (placed as a guest), axe. Her
   order's page shows its PostNL tracking number linked to PostNL's tracking page, axe.
 - The browser tests run against SHADE's test instance with commerce installed as a package (`pnpm test:e2e`,
-  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/plugins/sdk-and-tooling#its-browser-tests)).
+  `pnpm test:site`; see [Its browser tests](https://docs.shadehq.dev/developers/modules/sdk-and-tooling#its-browser-tests)).
 
 **By design**: orders from before VAT was recorded show no VAT breakdown; there is nothing to show it from.
 
