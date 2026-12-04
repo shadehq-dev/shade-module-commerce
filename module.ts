@@ -1,5 +1,5 @@
 import { and, count, eq, gte, inArray, isNull, lt, notExists, sql } from 'drizzle-orm'
-import { contactEmail, definePlugin, ownedByOrganisation } from '@shadestack/plugin-sdk/server'
+import { contactEmail, defineModule, ownedByOrganisation } from '@shadestack/module-sdk/server'
 import { COMMERCE_ACTIONS } from './shared/actions.ts'
 import { categories, products } from './shared/collections.ts'
 import { OrderEventData } from './shared/events.ts'
@@ -34,35 +34,35 @@ export * from './shared/schema.ts'
 
 /**
  * The shop (decision 0013): products and categories as content, checkout with stock reservations, payment
- * through the payments plugin (Mollie's hosted checkout), orders and stock in the admin.
+ * through the payments module (Mollie's hosted checkout), orders and stock in the admin.
  */
-export default definePlugin({
+export default defineModule({
   name: 'commerce',
   version: '0.2.0',
   shade: '^0.1.0',
   description: 'Products, orders, stock and hosted checkout.',
-  // It takes payments through the payments plugin (SHADE decision 0012 point 25): its calls start, read, cancel and refund
+  // It takes payments through the payments module (SHADE decision 0012 point 25): its calls start, read, cancel and refund
   // the shop's payments, and its events say when one changed.
   requires: { payments: '^0.1.0' },
-  // What the plugin's own actor reads (decision 0011): its products and categories, for the products data source.
+  // What the module's own actor reads (decision 0011): its products and categories, for the products data source.
   uses: ['collections.commerce-products.read', 'collections.commerce-categories.read'],
 
   // What it may do (SHADE decision 0011): its public routes, releasing expired reservations on a schedule, payment
-  // events from the payments plugin, order confirmations by email and the orders' personal data. Payments and email are
-  // set up before it can be switched on (the payments plugin's own key first, which it requires).
+  // events from the payments module, order confirmations by email and the orders' personal data. Payments and email are
+  // set up before it can be switched on (the payments module's own key first, which it requires).
   // Customers order without an account, so it works with accounts' accounts off; a visitor's own orders (`/my/orders`)
   // and saved delivery details (`/my/profile`) answer only while the optional accounts capability is on.
   capabilities: {
     http: {},
     schedule: {},
-    // The payments plugin's events (`on`, below): its payments' changes, heard durably.
+    // The payments module's events (`on`, below): its payments' changes, heard durably.
     subscribe: {},
     email: {},
     personalData: {},
     accounts: { need: 'optional' },
     // Its dashboard module (decision 0012 point 22): the orders to ship.
     adminPlaces: {},
-    // Its team roles: shop manager, order handler and stock clerk (plugin roles).
+    // Its team roles: shop manager, order handler and stock clerk (module roles).
     teamRoles: {},
     // The order status page hears when its order changes (decision 0014 point 11): only "ask again", nothing leaves.
     realtime: {},
@@ -124,7 +124,7 @@ export default definePlugin({
   mcp: { tools: commerceTools },
 
   // The shop's starter components for the website editor (SHADE decision 0012): Product grid, Add to cart, Cart and
-  // Order status, only while the website plugin is installed and on; another frontend calls the same routes.
+  // Order status, only while the website module is installed and on; another frontend calls the same routes.
   contributes: { website: { starters: STARTERS } },
   // Its payments' changes (SHADE decision 0012 point 24), heard durably: retried when the shop fails, kept while it is off.
   on: {
@@ -171,7 +171,7 @@ export default definePlugin({
 
   permissions: {
     actions: COMMERCE_ACTIONS,
-    // Refunding is not among the editor defaults: the shop manager role holds it (plugin roles).
+    // Refunding is not among the editor defaults: the shop manager role holds it (module roles).
     grants: {
       editor: ['commerce.orders.read', 'commerce.orders.manage', 'commerce.stock.manage'],
       // The AI's read-only tools (SH4): numbers and products, never who ordered, so not `commerce.orders.read`.

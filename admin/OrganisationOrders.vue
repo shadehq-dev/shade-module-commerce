@@ -2,16 +2,16 @@
 /**
  * An organisation's orders and delivery addresses on SHADE's Organisations screen (SHADE decision 0009 point 28): the
  * newest orders (number, status, total, when), how many there are and the way to the orders, then the addresses its
- * buyers keep. Read through the plugin's own route, with the team member's rights (`commerce.orders.read`).
+ * buyers keep. Read through the module's own route, with the team member's rights (`commerce.orders.read`).
  */
-import type { PluginOrganisationPanelProps } from '@shadestack/plugin-sdk/shared'
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import type { ModuleOrganisationPanelProps } from '@shadestack/module-sdk/shared'
+import { formatMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money'
 import type { OrderStatus, OrganisationAddress } from '../shared/schema'
 import { ORDER_STATUS_TONES } from './order-status'
 
 // Spelled out for the Vue compiler, which cannot follow the SDK's re-export; the annotation keeps it the SDK's shape.
-const props: PluginOrganisationPanelProps = defineProps<{ organisation: { readonly id: string, readonly name: string } }>()
+const props: ModuleOrganisationPanelProps = defineProps<{ organisation: { readonly id: string, readonly name: string } }>()
 const { t, locale } = useI18n()
 
 interface OrganisationPanel {

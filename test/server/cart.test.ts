@@ -1,23 +1,23 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { PaymentStatus } from '@shadestack/plugin-payments/shared'
-import payments from '@shadestack/plugin-payments'
-import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import commerce from '../../plugin.ts'
+import type { PaymentStatus } from '@shadestack/module-payments/shared'
+import payments from '@shadestack/module-payments'
+import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/module-payments/testing'
+import commerce from '../../module.ts'
 import { commerceCarts, commerceOrderLines, commerceOrders, commerceStock } from '../../server/commerce.sql.ts'
 import { changeCart, checkoutCart, productForCart, viewCart } from '../../server/cart.ts'
 import { CartAnswer, CartCheckoutAnswer, ProductAnswer } from '../../shared/schema.ts'
-import { createEntry, grantCapability, publishEntry, purgeExpired, runQueuedJobs, tables, updateEmailSettings, memoryCounters } from '@shadestack/plugin-sdk/testing'
+import { createEntry, grantCapability, publishEntry, purgeExpired, runQueuedJobs, tables, updateEmailSettings, memoryCounters } from '@shadestack/module-sdk/testing'
 import {
   testInstance,
   type EmailDriver,
   type TestInstance
-} from '@shadestack/plugin-sdk/testing'
+} from '@shadestack/module-sdk/testing'
 import { orderStatus } from '../../server/service.ts'
 import { setStock } from '../../server/stock.ts'
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 
 describe('commerce', () => {
   let test: TestInstance
@@ -29,7 +29,7 @@ describe('commerce', () => {
 
   beforeAll(async () => {
     test = await testInstance([commerce, payments], {
-      pluginsDir,
+      modulesDir,
       settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } },
       // What every context carries: the mail, the messages between containers and the payment provider of the moment.
       context: () => ({
@@ -66,7 +66,7 @@ describe('commerce', () => {
     await test.owner.insert(commerceStock).values({ sku: 'MOK', onHand: 3 })
   })
 
-  // As core calls the plugin: its code reads its own settings only on such a context (decision 0011).
+  // As core calls the module: its code reads its own settings only on such a context (decision 0011).
   const ctx = (role: 'admin' | 'editor' | 'ai' | null = 'admin') => test.ctx(role)
 
   describe('the cart on the server (the shop\'s starter components)', () => {

@@ -1,4 +1,4 @@
-import { money, type Money } from '@shadestack/plugin-sdk/shared'
+import { money, type Money } from '@shadestack/module-sdk/shared'
 
 /*
  * The shop's money (decision 0002 point 25): amounts are integer cents of one currency, stored as plain integers in the

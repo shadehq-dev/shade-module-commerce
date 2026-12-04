@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import payments from '@shadestack/plugin-payments'
-import { fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import { createEntry, findPersonalData, grantCapability, publishEntry, runQueuedJobs, tables, testInstance, updateEmailSettings, type EmailDriver, type TestInstance, memoryCounters } from '@shadestack/plugin-sdk/testing'
-import type { PluginAccount } from '@shadestack/plugin-sdk/server'
-import commerce from '../../plugin.ts'
+import payments from '@shadestack/module-payments'
+import { fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/module-payments/testing'
+import { createEntry, findPersonalData, grantCapability, publishEntry, runQueuedJobs, tables, testInstance, updateEmailSettings, type EmailDriver, type TestInstance, memoryCounters } from '@shadestack/module-sdk/testing'
+import type { ModuleAccount } from '@shadestack/module-sdk/server'
+import commerce from '../../module.ts'
 import { commerceOrderLines, commerceOrders, commerceOrganisationAddresses } from '../../server/commerce.sql.ts'
 import { changeCart } from '../../server/cart.ts'
 import { approveForOrganisation, checkoutForOrganisation, deleteOrganisationAddress, organisationAddresses, organisationOrders, organisationPanel, organisationShopSettings, rejectForOrganisation, saveOrganisationAddress, saveOrganisationShopSettings, saveOrganisationShopSettingsByTeam } from '../../server/organisations.ts'
@@ -14,7 +14,7 @@ import { approveOrder, getOrder, releaseExpiredReservations } from '../../server
 /** An organisation's id, as core's table types it. */
 type OrganisationKey = typeof tables.organisations.$inferSelect['id']
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 const warehouse = { label: 'Warehouse', name: 'Inkoop Acme', address: { line1: 'Voorbeeldstraat 1', postalCode: '1011 AB', city: 'Amsterdam', country: 'NL' as const } }
 
 /*
@@ -31,7 +31,7 @@ describe('commerce for organisations (SHADE decision 0009)', () => {
   beforeAll(async () => {
     vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
     test = await testInstance([commerce, payments], {
-      pluginsDir,
+      modulesDir,
       settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: ['winkel@voorbeeld.test'] } },
       context: () => ({ mail: { send: async message => void sent.push(message) }, messages: { publish: async () => {}, subscribe: async () => async () => {} }, ...(counters ? { counters } : {}) })
     })
@@ -63,10 +63,10 @@ describe('commerce for organisations (SHADE decision 0009)', () => {
   const site = () => test.ctx(null)
 
   /**
-   * An account in an organisation with the plugin's roles there: stored as SHADE keeps them, and as an account route
+   * An account in an organisation with the module's roles there: stored as SHADE keeps them, and as an account route
    * hands them over.
    */
-  async function member(email: string, organisationId: OrganisationKey, roles: ('buyer' | 'viewer' | 'approver')[], rank: 'owner' | 'manager' | 'member' = 'member'): Promise<PluginAccount> {
+  async function member(email: string, organisationId: OrganisationKey, roles: ('buyer' | 'viewer' | 'approver')[], rank: 'owner' | 'manager' | 'member' = 'member'): Promise<ModuleAccount> {
     const [account] = await test.owner.insert(tables.accounts).values({ email, name: email.split('@')[0]! }).returning()
     await test.owner.insert(tables.accountLogins).values({ id: account!.id, email, name: account!.name, emailVerified: true })
     await test.owner.insert(tables.organisationMembers).values({ organisationId, accountId: account!.id, rank })

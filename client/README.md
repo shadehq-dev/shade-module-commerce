@@ -1,14 +1,14 @@
 # @shadestack/commerce-client
 
-The shop's state and actions for any frontend, without the website plugin: typed functions for the commerce plugin's
+The shop's state and actions for any frontend, without the website module: typed functions for the commerce module's
 visitor routes, and a visitor's cart, order page and own orders as stores. It works the same in Astro, Next, Nuxt, SvelteKit or a page with no
 framework, since it has no framework of its own.
 
-| This package | Fits the commerce plugin | Fits the frontend kit (`@shadestack/client`) |
+| This package | Fits the commerce module | Fits the frontend kit (`@shadestack/client`) |
 |---|---|---|
 | 0.2.0 | 0.2.0 | `^0.1.0` |
 
-It is released with the commerce plugin, at the plugin's version. Its only dependency is the kit's client, as a peer:
+It is released with the commerce module, at the module's version. Its only dependency is the kit's client, as a peer:
 
 ```
 pnpm add @shadestack/commerce-client @shadestack/client
@@ -187,7 +187,7 @@ shared with the islands' runtime) and this package (`test/cart.test.ts`, `test/o
 
 **No consent needed.** The ids are strictly necessary for what the visitor asked for: they exist only once they add
 something to a cart or place an order, hold no personal data and are not sent anywhere but the shop. SHADE's consent categories are for
-what plugins load from elsewhere (an embedded map, a tracking pixel; decision 0017 point 6), and the commerce plugin
+what modules load from elsewhere (an embedded map, a tracking pixel; decision 0017 point 6), and the commerce module
 declares none: the ids are kept whatever the visitor chose in the banner, *Only necessary* included, as the starter
 components keep them.
 
@@ -200,11 +200,11 @@ pnpm test       # its own tests: the stores against a fake fetch, storage and Ev
 pnpm typecheck
 ```
 
-The plugin's own checks hold this package to the routes: `test/contract/client-types.test.ts` (in the plugin's
+The module's own checks hold this package to the routes: `test/contract/client-types.test.ts` (in the module's
 `pnpm typecheck`) checks that these types are the JSON forms of the schemas each route declares, and
 `test/contract/client-routes.test.ts` (its Postgres tests) runs the route functions and the stores against the real
 routes. `pnpm release:client plugins/commerce` at the workspace's root builds, packs and checks it (a dry run); the
-plugin's release workflow publishes it with npm provenance.
+module's release workflow publishes it with npm provenance.
 
 ## Licence
 

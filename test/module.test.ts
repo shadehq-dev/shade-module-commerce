@@ -1,12 +1,12 @@
 import { fileURLToPath } from 'node:url'
-import { checkPluginTexts, validatePlugin } from '@shadestack/plugin-sdk/testing'
+import { checkModuleTexts, validateModule } from '@shadestack/module-sdk/testing'
 import { describe, expect, it } from 'vitest'
-import commerce from '../plugin.ts'
+import commerce from '../module.ts'
 import { SETTINGS_FIELDS } from '../shared/settings.ts'
 
 describe('commerce manifest', () => {
   it('passes the loader checks', () => {
-    expect(() => validatePlugin(commerce)).not.toThrow()
+    expect(() => validateModule(commerce)).not.toThrow()
   })
 
   it('declares its four order events in emits, each sent to webhooks and marked personal, and lists none under webhooks', () => {
@@ -20,6 +20,6 @@ describe('commerce manifest', () => {
   })
 
   it('has its texts in English and Dutch: admin texts, labels of its collections, error messages', () => {
-    expect(checkPluginTexts(commerce, fileURLToPath(new URL('..', import.meta.url)))).toEqual([])
+    expect(checkModuleTexts(commerce, fileURLToPath(new URL('..', import.meta.url)))).toEqual([])
   })
 })

@@ -1,4 +1,4 @@
-import { checkPostcode, ConsentText, VAT_NUMBER_CHECKS, GivenConsent, Id, ListQuery, Timestamp } from '@shadestack/plugin-sdk/shared'
+import { checkPostcode, ConsentText, VAT_NUMBER_CHECKS, GivenConsent, Id, ListQuery, Timestamp } from '@shadestack/module-sdk/shared'
 import * as z from 'zod'
 import { EU_COUNTRIES, SHIPPING_COUNTRY_CHOICES, type EuCountry } from './countries.ts'
 import { PROMOTION_KINDS } from './promotions.ts'

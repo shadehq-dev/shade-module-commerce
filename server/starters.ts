@@ -1,12 +1,12 @@
-import type { TreeNode } from '@shadestack/plugin-website/sdk'
-import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, lit, literal, not, num, on, outcomes, path, pct, px, radius, rem, routeCall, show, sides, stack, stateIs, style, t, themeBorder, themeButton, themeControl, themeIntroStyles, v, when, words } from '@shadestack/plugin-website/sdk'
-import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations } from '@shadestack/plugin-website/sdk'
+import type { TreeNode } from '@shadestack/module-website/sdk'
+import { asFlag, binary, bound, call, each, el, introHead, kw, labelledField, lit, literal, not, num, on, outcomes, path, pct, px, radius, rem, routeCall, show, sides, stack, stateIs, style, t, themeBorder, themeButton, themeControl, themeIntroStyles, v, when, words } from '@shadestack/module-website/sdk'
+import type { StarterExpression, StarterValue, StarterWords, StyleDeclarations } from '@shadestack/module-website/sdk'
 
 /*
  * The shop's starter components for the website editor (SHADE decisions 0012 and 0012; Dimitri, 29 October 2026): the
- * old shop blocks rebuilt from elements. The website plugin lists them on its Components screen; an admin adds one to
- * the library, where it is an ordinary component. They are data, checked by the website plugin as any component when
- * added; their texts are keys of the plugin's `locales/` files (`t('starters.cart.label')`) and they style themselves with the theme's variables.
+ * old shop blocks rebuilt from elements. The website module lists them on its Components screen; an admin adds one to
+ * the library, where it is an ordinary component. They are data, checked by the website module as any component when
+ * added; their texts are keys of the module's `locales/` files (`t('starters.cart.label')`) and they style themselves with the theme's variables.
  *
  * - Product grid: the products data source as cards (image, title, price), each linking to its product's own page.
  * - Add to cart: on a product's page (its `product` setting bound to the product's slug), its variants and prices
@@ -33,7 +33,7 @@ const input = (id: string, name: string, extra: Record<string, unknown> = {}): T
   el(id, 'input', [], Object.fromEntries(Object.entries({ name, ...extra }).map(([key, value]) => [key, literal(value)])))
 
 /**
- * The states the shop's cart shares with the lookup blocks of other plugins (the Dutch services plugin's address and
+ * The states the shop's cart shares with the lookup blocks of other modules (the Dutch services module's address and
  * company lookups): kept for the browser's session only, since a typed address is personal, and cleared when the order
  * is placed. A block fills them in; the cart's fields show them and change them as the visitor types.
  */
@@ -544,5 +544,5 @@ const myOrders = {
   classes: []
 }
 
-/** What this plugin gives the website editor (`contributes.website.starters`). */
+/** What this module gives the website editor (`contributes.website.starters`). */
 export const STARTERS = [grid, addToCart, cart, orderStatus, myOrders]

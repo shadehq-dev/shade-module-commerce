@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
-import { assertCan, conflict, heldCounts, inTransaction, parseInput, recordAudit, releaseGroup, validation, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { assertCan, conflict, heldCounts, inTransaction, parseInput, recordAudit, releaseGroup, validation, type DbOrTx, type ServiceContext } from '@shadestack/module-sdk/server'
 import * as z from 'zod'
 import { SetStockInput, type StockLevel } from '../shared/schema.ts'
 import { commerceStock } from './commerce.sql.ts'

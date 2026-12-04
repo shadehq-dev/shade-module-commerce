@@ -1,4 +1,4 @@
-import { enqueueJob, withDb, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { enqueueJob, withDb, type DbOrTx, type ServiceContext } from '@shadestack/module-sdk/server'
 
 /*
  * The order emails as jobs (codebase review, 13 November 2026): each is queued in the transaction of the order's change

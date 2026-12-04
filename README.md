@@ -2,15 +2,15 @@
 
 # Commerce
 
-A SHADE plugin (`commerce`): products and categories as content, a product grid, cart and order status on the
-website, checkout with stock reservations and payment through the payments plugin (Mollie's hosted checkout), which it requires,
-orders and stock in the admin, order confirmations by email. It uses SHADE only through `@shadestack/plugin-sdk`, and
+A SHADE module (`commerce`): products and categories as content, a product grid, cart and order status on the
+website, checkout with stock reservations and payment through the payments module (Mollie's hosted checkout), which it requires,
+orders and stock in the admin, order confirmations by email. It uses SHADE only through `@shadestack/module-sdk`, and
 works with SHADE `^0.1.0`.
 
 ## Working on it
 In the SHADE workspace (`shade-workspace`, with this repository at `plugins/commerce`), `pnpm dev` loads it from its
 folder as if it were installed: its routes, tables, collections, admin page, texts and blocks (in `astro dev` too).
-Install the package and switch it on under *Plugins* in the admin; the payments plugin (with its Mollie key) and email
+Install the package and switch it on under *Modules* in the admin; the payments module (with its Mollie key) and email
 must be set up first.
 
 ```
@@ -30,25 +30,25 @@ collection and field labels and error messages are in `admin/locales/labels.nl.j
 ## Releasing it
 ```
 pnpm package                                       # dist/commerce-<version>.shade-plugin.json
-pnpm exec shade-plugin sign dist/commerce-<version>.shade-plugin.json --name <key name> --key <private key file>
+pnpm exec shade-module sign dist/commerce-<version>.shade-plugin.json --name <key name> --key <private key file>
 ```
 
-An instance installs the signed package on its Plugins screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
-Anyone can build this plugin from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_PLUGIN_KEYS`, or an admin approves the package.
-The private key never goes in this repository. Raise `version` in `plugin.ts` and `package.json` for every release,
+An instance installs the signed package on its Modules screen when it trusts the key (`SHADE_TRUSTED_PLUGIN_KEYS`).
+Anyone can build this module from its source and sign it with a key of their own; an instance trusts the keys its operator sets in `SHADE_TRUSTED_PLUGIN_KEYS`, or an admin approves the package.
+The private key never goes in this repository. Raise `version` in `module.ts` and `package.json` for every release,
 and in `client/package.json` with a section in `client/CHANGELOG.md`: pushing the tag `v<version>` publishes the
 client package for frontends to npm, with provenance (`.github/workflows/release.yml`).
 
 The VAT rates are SHADE's since batch EB4 (its tax part, decision 0002 point 21.6): their check before a release is
 SHADE's (`pnpm vat-rates:check`), and a business sets a changed rate on Settings, *VAT rates*.
 
-See *Writing a plugin* in the SHADE docs, and *Shop* for what it does.
+See *Writing a module* in the SHADE docs, and *Shop* for what it does.
 
 ## Code and tests
 
 Keep this section true in the same pull request as the code it describes.
 
-What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) in the docs is made of in the code, and its tests.
+What [Shop (the commerce module)](https://docs.shadehq.dev/guide/plugins/shop) in the docs is made of in the code, and its tests.
 
 ### Code
 
@@ -59,34 +59,34 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
 - Visitor texts (the starters' words, the cart's, the invoice's and the emails' wording): `locales/en.json` and `locales/nl.json`, read through
   the SDK's `messages` and `textsIn` (`starters.…`, `cart.…`, `products.…`, `invoice.…`, `notify.…`); a third language is one more
   `locales/<language>.json`, no code (`test/flows/third-language.test.ts`; keys checked in `test/shared/locales.test.ts`).
-- Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/plugin.test.ts`
-  (`checkPluginTexts`).
-- Plugin: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
-  routes, the payments plugin it requires and the payment events it hears (`on`), admin page with its badge, permissions, guards, publish check, job). See
-  [plugins](https://docs.shadehq.dev/developers/plugins).
+- Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/module.test.ts`
+  (`checkModuleTexts`).
+- Module: `plugins/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
+  routes, the payments module it requires and the payment events it hears (`on`), admin page with its badge, permissions, guards, publish check, job). See
+  [modules](https://docs.shadehq.dev/developers/plugins).
 - Permissions: `shared/actions.ts` (`commerce.orders.read`, `.manage`, `.refund`, `commerce.stock.manage`,
   `commerce.promotions.manage`). Editors get all but `commerce.orders.refund` and `commerce.promotions.manage` by
-  default; the *Shop manager* has promotions by default. Its team roles (`permissions.roles` in `plugin.ts`, labels under
+  default; the *Shop manager* has promotions by default. Its team roles (`permissions.roles` in `module.ts`, labels under
   `commerce.roles` in `admin/locales`): *Shop manager* (always `orders.read` and `orders.refund`; `orders.manage` and
   `stock.manage` by default; manages the members of all three), *Order handler* (`orders.read`, `orders.manage`) and
   *Stock clerk* (`stock.manage`). `refundOrder` checks `commerce.orders.refund`; the Orders page shows the refund with
   it only.
 - Shared: `shared/countries.ts` (`EU_COUNTRIES`, the 27 VAT knows; `SHIPPING_COUNTRY_CHOICES`, those and the export
   countries a shop may ship to; `DEFAULT_SHIPPING_COUNTRIES`), `shared/money.ts` (`eur`: cents as a money amount, `Money`, in euro; written with the SDK's `formatMoney`), `shared/format.ts` (`formatVatRate`; the locale a page writes money in is the SDK's `formattingLocale`), `shared/shipping.ts`, `shared/schema.ts` (Zod: `CheckoutInput`, `Order`, `OrderStatus`, `RefundInput`, `SetStockInput`…), `shared/collections.ts`, `shared/actions.ts`.
-- Payments: `server/payments.ts`, the payments plugin's calls (`start`, `get`, `getMany`, `cancel`, `refund`; SHADE
-  decision 0012 point 25) with its contract from `@shadestack/plugin-payments/shared`. Tests stand in for Mollie with
-  `@shadestack/plugin-payments/testing` (`fakeMollie`) and run the queued jobs to deliver the payment events.
+- Payments: `server/payments.ts`, the payments module's calls (`start`, `get`, `getMany`, `cancel`, `refund`; SHADE
+  decision 0012 point 25) with its contract from `@shadestack/module-payments/shared`. Tests stand in for Mollie with
+  `@shadestack/module-payments/testing` (`fakeMollie`) and run the queued jobs to deliver the payment events.
 - Services: `server/service.ts` — `checkout`, `orderStatus` (public); `myOrders` (a signed-in visitor's own: the
-  orders placed with the account's verified address, as a guest too, the newest 50); `paymentEvent` (the payments plugin's `payments.payment.<status>`, heard durably; only the shop's own, the payment
+  orders placed with the account's verified address, as a guest too, the newest 50); `paymentEvent` (the payments module's `payments.payment.<status>`, heard durably; only the shop's own, the payment
   read again) with `onPaymentStatus`, `releaseExpiredReservations`; `listOrders` (a page's lines, invoices and payments
-  in one query each, the payments plugin's `getMany` call), `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
+  in one query each, the payments module's `getMany` call), `getOrder`, `updateOrderStatus`, `refundOrder`. `server/stock.ts` —
   `getStockLevels` (public), `listStock` (at most 2,000 tracked SKUs; more is refused with CONFLICT), `setStock`, and `publishedVariants`, which reads the published product
-  versions' variants. `server/email-templates.ts` declares the customer's order confirmation as an email an admin may edit (manifest `emailTemplates`, SHADE decision 0013 point 25: `commerce.order-confirmation`, English and Dutch; `notifyPaid` writes it with `composePluginEmail`, the order's lines, totals and invoice note filled in as text). `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
+  versions' variants. `server/email-templates.ts` declares the customer's order confirmation as an email an admin may edit (manifest `emailTemplates`, SHADE decision 0013 point 25: `commerce.order-confirmation`, English and Dutch; `notifyPaid` writes it with `composeModuleEmail`, the order's lines, totals and invoice note filled in as text). `server/notify.ts` holds the order emails and their job (`orderEmailJob`, manifest `jobs`, the
   `queue` capability's `emails` queue: 6 retries a minute apart, doubling); `server/order-emails.ts` queues one
   (`queueOrderEmail`, ids only) in the order change's transaction: paid (customer, with the invoice; shop), refunded
   (with the credit invoice) and shipped (with the carrier and tracking number; `shared/tracking.ts` holds the known
   carriers and their https tracking pages). `onPaymentStatus` also records a refund the payment holds and the order does
-  not (made in Mollie's dashboard: the payments plugin states `payments.payment.refunded`), through the same
+  not (made in Mollie's dashboard: the payments module states `payments.payment.refunded`), through the same
   `recordRefund` as `refundOrder`. `server/settings.ts` holds the shop's typed settings. The cart and checkout charge the business's VAT rates in
   force (SHADE's `vatRatesAt`, decision 0002 point 21.6); `server/eu-vat.ts` and `server/vat.ts` are the shop's own on
   SHADE's tax part: its home country, its settings and `chargeOrder`. A business's VAT number is checked with SHADE's
@@ -143,24 +143,24 @@ What [Shop (the commerce plugin)](https://docs.shadehq.dev/guide/plugins/shop) i
   and, since batch NL1b, a separate `houseNumber` (the order's `line1` is street and number together) and a business's
   `kvkNumber` (the column `commerce_orders.kvk_number`, shown in the admin). The cart starter's address and company
   fields show six `kept: 'session'` states (`SHARED_STATES` in `server/starters.ts`: `addrStreet`, `addrNumber`,
-  `addrPostcode`, `addrTown`, `bizName`, `bizKvk`) that the Dutch services plugin's lookup blocks fill in, and clears
+  `addrPostcode`, `addrTown`, `bizName`, `bizKvk`) that the Dutch services module's lookup blocks fill in, and clears
   them when the order is placed
   and the answers the routes declare (`CartAnswer`, `CartChangeAnswer`, `ProductAnswer`, `CartCheckoutAnswer`,
   `OrderStatusAnswer`, `MyOrdersAnswer`, SHADE decision 0015).
 - `server/starters.ts`: the Product grid, Add to cart, Cart, Order status and My orders (for the account page)
   starter components as data (`STARTERS`),
   given to the website editor with `contributes: { website: { starters } }` (SHADE decision 0012), built with the
-  website plugin's SDK (`@shadestack/plugin-website/sdk`, an optional peer it bundles: without the website plugin
+  website module's SDK (`@shadestack/module-website/sdk`, an optional peer it bundles: without the website module
   installed the starters are simply not registered, and the shop still works; SHADE decision website:0001 point 13) and
-  checked in `test/server/starters.test.ts` with its `checkComponent` (`@shadestack/plugin-website/sdk/testing`). Add to cart and Cart
+  checked in `test/server/starters.test.ts` with its `checkComponent` (`@shadestack/module-website/sdk/testing`). Add to cart and Cart
   keep the cart's id in a kept state `cart`; Cart checks out idempotently and keeps the order's id in a kept state
   `order`, which Order status asks about while it is pending: as soon as the order changes (realtime updates, SHADE decision 0014
   point 11) and every 30 seconds in case it missed one.
-- `client/`: `@shadestack/commerce-client`, the shop's state and actions for frontends without the website plugin
+- `client/`: `@shadestack/commerce-client`, the shop's state and actions for frontends without the website module
   (SHADE decision 0016 point 3): typed functions for the cart, product and order routes; `createCart`, a cart store that
   keeps its id under `shade.kept.cart`, the Cart starter's kept state; `createOrderStatus`, the order kept under
   `shade.kept.order` followed as Order status follows it; and `createMyOrders`. A package of its own in the workspace
-  (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run time, released with the plugin at
+  (`plugins/*/client`), with its peer `@shadestack/client` and nothing else at run time, released with the module at
   its version (`.github/workflows/release.yml`, the workspace's `pnpm release:client plugins/commerce`). Its README is
   the contract.
 - Promotions and discount codes (SH1): rules and the price history in `shared/promotions.ts` and `server/promotions.ts`
@@ -220,7 +220,7 @@ API routes (`server/routes.ts`):
 | `GET /api/plugins/commerce/orders` | session | List (page, perPage, search, status) |
 | `GET /api/plugins/commerce/orders/:id` | session | One order |
 | `PATCH /api/plugins/commerce/orders/:id/status` | session | Shipped or cancelled, optional note; shipped may carry `carrier` and `trackingNumber` (both or neither) |
-| `PUT /api/plugins/commerce/orders/:id/tracking` | session or service, `commerce.orders.manage` | Set or correct the carrier and tracking number of a paid or shipped order (SH3; how a carrier plugin sets them) |
+| `PUT /api/plugins/commerce/orders/:id/tracking` | session or service, `commerce.orders.manage` | Set or correct the carrier and tracking number of a paid or shipped order (SH3; how a carrier module sets them) |
 | `POST /api/plugins/commerce/orders/:id/refund` | session | Refund (amount, reason); makes its credit invoice |
 | `GET /api/plugins/commerce/orders/:id/invoices/:invoice` | session, `commerce.orders.read` | The invoice or credit invoice as a PDF to download |
 | `GET /api/plugins/commerce/orders/to-ship-count` | session, `commerce.orders.read` | Paid orders not shipped yet: the sidebar badge and the Inbox's count |
@@ -229,7 +229,7 @@ API routes (`server/routes.ts`):
 | `GET /api/plugins/commerce/stock-levels` | session | Tracked SKUs with stock |
 | `PUT /api/plugins/commerce/stock/:sku` | session | Set on-hand count (`{ onHand, expectedOnHand }`: CONFLICT when the count it replaces changed meanwhile) |
 
-**Order events** (decisions 0013 point 16 and 0014): the manifest part `emits` in `plugin.ts` declares `order.created`,
+**Order events** (decisions 0013 point 16 and 0014): the manifest part `emits` in `module.ts` declares `order.created`,
 `order.paid`, `order.cancelled` and `order.refunded`, each with its data (`OrderEventData`, `shared/events.ts`; its amounts as SHADE's `Money`, `{ amount, currency }`)
 as its external view and marked personal; `sendOrderEvent` in `server/service.ts` emits one in the transaction of the change
 (checkout, a payment's status, the reservation's expiry, a cancel, a refund) through the SDK's `emit`. The optional
@@ -238,7 +238,7 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
 ### Tests
 
 - `plugins/commerce/test/server/order-transitions.test.ts`: `ORDER_TRANSITIONS` (`server/order-transitions.ts`), the one table of the moves an order's status may make, on SHADE's lifecycle guard (`ORDER_LIFECYCLE`, `defineLifecycle`, decision 0002 point 21.10); every status write in `server/service.ts` is its `move`: only from a source status, with the audit entry and the order event in the same transaction. `service.test.ts` "does not undo a payment when the checkout fails after it": the checkout failure branch leaves a paid order paid.
-- `plugins/commerce/test/plugin.test.ts`: the manifest passes the loader checks.
+- `plugins/commerce/test/module.test.ts`: the manifest passes the loader checks.
 - `plugins/commerce/test/server/pdf.test.ts`: a valid PDF (every object where the cross-reference table says), € and Dutch
   letters in WinAnsi, widths, right alignment and wrapping.
 - `plugins/commerce/test/server/invoices.test.ts`: "makes an invoice when an order is paid, numbered without gaps, attached
@@ -306,12 +306,12 @@ as its external view and marked personal; `sendOrderEvent` in `server/service.ts
   starters keep it, heard from islands and other tabs; checkout's key reused through no answer, 5xx, 429 and a 409
   still running, new after a success, a refusal or a changed form; nothing touched on a server.
 - `plugins/commerce/e2e/site/shop.spec.ts` ("a customer buys from the shop and pays"), on the pages the website
-  plugin's site seed made for the starters and the products' template this plugin's `e2e/site-seed.ts` adds
+  module's site seed made for the starters and the products' template this module's `e2e/site-seed.ts` adds
   (/winkel/<slug>, Add to cart bound to the slug): grid prices, axe; the mug added, the poster's large size chosen,
   the cart's id kept in the browser; the cart total with shipping and VAT, axe; checkout through a fake Mollie; the
   order page shows paid and the cart id is cleared; the order and stock in the admin API. "The cart adds the weight
   surcharge …": two large posters (2 kg each) ship for € 4,95, three for € 7,95; removed, the cart is empty.
-- `plugins/commerce/e2e/site/my-orders.spec.ts`, on `/account` (the website plugin's site seed puts My orders there):
+- `plugins/commerce/e2e/site/my-orders.spec.ts`, on `/account` (the website module's site seed puts My orders there):
   signed out it asks to sign in; Ann, signed in, sees her shipped order from the seed (placed as a guest), axe. Her
   order's page shows its PostNL tracking number linked to PostNL's tracking page, axe.
 - The browser tests run against SHADE's test instance with commerce installed as a package (`pnpm test:e2e`,

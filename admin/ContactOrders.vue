@@ -1,17 +1,17 @@
 <script setup lang="ts">
 /**
  * A contact's orders on SHADE's People screen (SHADE decision 0002 point 24.5): the newest ones (number, status, total,
- * when), how many there are, and the way to the orders. Read through the plugin's own route, with the team member's
+ * when), how many there are, and the way to the orders. Read through the module's own route, with the team member's
  * rights (`commerce.orders.read`).
  */
-import type { PluginContactPanelProps } from '@shadestack/plugin-sdk/shared'
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import type { ModuleContactPanelProps } from '@shadestack/module-sdk/shared'
+import { formatMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money'
 import type { OrderStatus } from '../shared/schema'
 import { ORDER_STATUS_TONES } from './order-status'
 
 // Spelled out for the Vue compiler, which cannot follow the SDK's re-export; the annotation keeps it the SDK's shape.
-const props: PluginContactPanelProps = defineProps<{ contact: { readonly id: string, readonly email: string, readonly confirmedAt: string | null, readonly language: string | null, readonly accountId: string | null } }>()
+const props: ModuleContactPanelProps = defineProps<{ contact: { readonly id: string, readonly email: string, readonly confirmedAt: string | null, readonly language: string | null, readonly accountId: string | null } }>()
 const { t, locale } = useI18n()
 
 interface ContactOrders { count: number, items: { id: string, number: string, status: OrderStatus, totalCents: number, createdAt: string }[] }

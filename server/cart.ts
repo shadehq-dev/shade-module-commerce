@@ -1,12 +1,12 @@
 import { eq } from 'drizzle-orm'
-import { actAsPlugin, inTransaction, listPublicEntries, messages, normalizeUuid, notFound, parseInput, readSiteSettings, validation, vatRatesAt, type DbOrTx, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { actAsModule, inTransaction, listPublicEntries, messages, normalizeUuid, notFound, parseInput, readSiteSettings, validation, vatRatesAt, type DbOrTx, type ServiceContext } from '@shadestack/module-sdk/server'
 import { CartChangeInput, CartCheckoutInput, CartCodeInput, CartViewQuery, type CheckoutResult } from '../shared/schema.ts'
 import { chargeOrder, isReverseCharge, normalizeVatNumber } from './eu-vat.ts'
 import { applyPromotions } from './pricing.ts'
 import { categoryIdOf, codePromotion, pricesNow, runningAutomatic } from './promotions.ts'
 import { shippingFor } from '../shared/shipping.ts'
 import { formatVatRate } from '../shared/format.ts'
-import { formatMoney, multiplyMoney, scaleMoney } from '@shadestack/plugin-sdk/shared'
+import { formatMoney, multiplyMoney, scaleMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money.ts'
 import { commerceCarts } from './commerce.sql.ts'
 import { checkout, codeAsTyped } from './service.ts'
@@ -161,7 +161,7 @@ export async function productForCart(ctx: ServiceContext, raw: { slug?: unknown,
   const slug = typeof raw.slug === 'string' ? raw.slug.slice(0, 200) : ''
   const locale = typeof raw.locale === 'string' ? raw.locale.slice(0, 10) : undefined
   const found = slug
-    ? (await listPublicEntries(actAsPlugin(ctx), 'commerce-products', { where: { slug: { eq: slug } }, perPage: 1, ...(locale ? { locale } : {}) })).items[0]
+    ? (await listPublicEntries(actAsModule(ctx), 'commerce-products', { where: { slug: { eq: slug } }, perPage: 1, ...(locale ? { locale } : {}) })).items[0]
     : undefined
   if (!found) throw notFound('Product not found')
   const data = found.data as { title?: string, category?: unknown, variants?: { sku?: string, label?: string | null, priceCents?: number }[] }

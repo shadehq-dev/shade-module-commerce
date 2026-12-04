@@ -1,21 +1,21 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createEntry, grantCapability, publishEntry, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import payments from '@shadestack/plugin-payments'
-import { storeMollieKey } from '@shadestack/plugin-payments/testing'
-import commerce from '../../plugin.ts'
+import { createEntry, grantCapability, publishEntry, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/module-sdk/testing'
+import payments from '@shadestack/module-payments'
+import { storeMollieKey } from '@shadestack/module-payments/testing'
+import commerce from '../../module.ts'
 import { commerceStock } from '../../server/commerce.sql.ts'
 import { listOrders } from '../../server/service.ts'
 import { seedSampleOrders } from '../../testing/sample.ts'
 
-const pluginDirs = { commerce: fileURLToPath(new URL('../..', import.meta.url)), payments: fileURLToPath(new URL('../../../payments', import.meta.url)) }
+const moduleDirs = { commerce: fileURLToPath(new URL('../..', import.meta.url)), payments: fileURLToPath(new URL('../../../payments', import.meta.url)) }
 
 describe('sample orders', () => {
   let test: TestInstance
 
   beforeAll(async () => {
     test = await testInstance([commerce, payments], {
-      pluginDirs,
+      moduleDirs,
       settings: { commerce: { shippingCents: 495, reservationMinutes: 30, notify: [] } },
       context: () => ({ mail: { send: async () => {} } })
     })

@@ -1,4 +1,4 @@
-import { conflict, defineLifecycle } from '@shadestack/plugin-sdk/server'
+import { conflict, defineLifecycle } from '@shadestack/module-sdk/server'
 import type { OrderStatus } from '../shared/schema.ts'
 import { commerceOrders } from './commerce.sql.ts'
 

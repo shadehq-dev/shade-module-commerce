@@ -1,5 +1,5 @@
 /**
- * `@shadestack/commerce-client`: the shop's state and actions for any frontend, without the website plugin. The typed
+ * `@shadestack/commerce-client`: the shop's state and actions for any frontend, without the website module. The typed
  * route functions call the shop's visitor routes (in the browser and on a server); `createCart` is a visitor's cart as
  * a store (`subscribe`, `getSnapshot`) with its actions, sharing the kept cart id `shade.kept.cart` with the shop's
  * starter components; `createOrderStatus` follows the order kept under `shade.kept.order` until it is paid, and

@@ -1,4 +1,4 @@
-import { addMoney, chargedRate as chargedRateIn, isReverseCharge as reverseChargeOf, isExport, multiplyMoney, netOfGross, scaleMoney, sumMoney, type EuCountry, type Money, type VatCategory, type VatRateTable } from '@shadestack/plugin-sdk/shared'
+import { addMoney, chargedRate as chargedRateIn, isReverseCharge as reverseChargeOf, isExport, multiplyMoney, netOfGross, scaleMoney, sumMoney, type EuCountry, type Money, type VatCategory, type VatRateTable } from '@shadestack/module-sdk/shared'
 import { eur, SHOP_CURRENCY } from '../shared/money.ts'
 import { vatBreakdown, type VatLine } from './vat.ts'
 
@@ -19,7 +19,7 @@ import { vatBreakdown, type VatLine } from './vat.ts'
 
 export const HOME_COUNTRY: EuCountry = 'NL'
 
-export { EU_VAT_RATES, EU_VAT_RATES_AS_OF, isVatNumberOf, normalizeVatNumber, toVatCategory, VAT_CATEGORIES, VAT_KINDS, type VatCategory, type VatKind, type VatRateTable } from '@shadestack/plugin-sdk/shared'
+export { EU_VAT_RATES, EU_VAT_RATES_AS_OF, isVatNumberOf, normalizeVatNumber, toVatCategory, VAT_CATEGORIES, VAT_KINDS, type VatCategory, type VatKind, type VatRateTable } from '@shadestack/module-sdk/shared'
 
 /** The rate charged for a product of this category: the Dutch one, or with One-Stop-Shop an EU delivery country's. */
 export const chargedRate = (category: VatCategory, country: string, oss: boolean, rates: VatRateTable): number =>

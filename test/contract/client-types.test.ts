@@ -7,7 +7,7 @@ import type { ShippingCountry } from '../../shared/countries.ts'
 /*
  * The client package's types are the JSON forms of the schemas each route declares: what a frontend sends is
  * `z.input` of the route's input, what it gets back `z.output` of its answer. Checked by `pnpm typecheck` (these
- * are types only), so a route that changes its input or answer fails here, in the plugin's own pull request.
+ * are types only), so a route that changes its input or answer fails here, in the module's own pull request.
  */
 describe('the client package\'s types', () => {
   it('are what the routes take', () => {

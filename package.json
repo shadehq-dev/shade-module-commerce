@@ -1,5 +1,5 @@
 {
-  "name": "shade-plugin-commerce",
+  "name": "@shadestack/module-commerce",
   "version": "0.2.0",
   "private": true,
   "type": "module",
@@ -18,29 +18,29 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "node node_modules/@shadestack/e2e/run.ts test --config e2e/playwright.config.ts",
     "test:site": "node node_modules/@shadestack/e2e/run.ts test --config e2e/site.config.ts",
-    "collections": "shade-plugin collections",
-    "package": "shade-plugin build --out dist",
+    "collections": "shade-module collections",
+    "package": "shade-module build --out dist",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "@shadestack/plugin-sdk": "workspace:^",
+    "@shadestack/module-sdk": "workspace:^",
     "drizzle-orm": "^0.45.3",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "@shadestack/plugin-payments": "^0.1.0",
-    "@shadestack/plugin-website": "^0.1.0"
+    "@shadestack/module-payments": "^0.1.0",
+    "@shadestack/module-website": "^0.1.0"
   },
   "peerDependenciesMeta": {
-    "@shadestack/plugin-website": {
+    "@shadestack/module-website": {
       "optional": true
     }
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
     "@shadestack/e2e": "workspace:*",
-    "@shadestack/plugin-payments": "workspace:*",
-    "@shadestack/plugin-website": "workspace:*",
+    "@shadestack/module-payments": "workspace:*",
+    "@shadestack/module-website": "workspace:*",
     "@types/node": "^26.6.6",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",

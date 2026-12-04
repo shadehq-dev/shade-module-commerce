@@ -1,4 +1,4 @@
-import { issueCode, peekCode, redeemCode, releaseCode, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { issueCode, peekCode, redeemCode, releaseCode, type ServiceContext } from '@shadestack/module-sdk/server'
 import { and, eq, isNotNull } from 'drizzle-orm'
 import { commerceOrderDiscounts } from './commerce.sql.ts'
 

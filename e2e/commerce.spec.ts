@@ -3,7 +3,7 @@ import { setUpEmail } from '@shadestack/e2e/helpers'
 import { expectAccessible } from '@shadestack/e2e/a11y'
 
 test('switches the shop on and keeps stock', async ({ page }) => {
-  // The shop needs email, and the payments plugin it requires with a made-up Mollie test key (nothing calls Mollie here).
+  // The shop needs email, and the payments module it requires with a made-up Mollie test key (nothing calls Mollie here).
   await setUpEmail(page.request)
   await setUpPayments(page)
   expect((await page.request.put('/api/plugins/catalog/commerce/enabled', { data: { enabled: true } })).ok()).toBe(true)
@@ -30,7 +30,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
   expect(refused.status()).toBe(422)
   expect(JSON.stringify(await refused.json())).toContain('Another product already sells this SKU')
 
-  // The shop can require the terms (decision 11): a setting on the Plugins page.
+  // The shop can require the terms (decision 11): a setting on the Modules page.
   await page.goto('/plugins')
   await page.getByTestId('plugin-commerce').getByRole('link', { name: /Settings/ }).click()
   await expect(page.getByText('Require accepting the terms', { exact: true })).toBeVisible()
@@ -75,7 +75,7 @@ test('switches the shop on and keeps stock', async ({ page }) => {
 })
 
 test('switching the shop off can send its product pages elsewhere', async ({ page }) => {
-  // Product pages and redirects are the website plugin's (decision 0012).
+  // Product pages and redirects are the website module's (decision 0012).
   expect((await page.request.put('/api/plugins/catalog/website/enabled', { data: { enabled: true } })).ok()).toBe(true)
   await setUpEmail(page.request)
   await setUpPayments(page)
@@ -98,7 +98,7 @@ test('switching the shop off can send its product pages elsewhere', async ({ pag
   await expect(redirect).toHaveValue('/')
   await dialog.getByRole('button', { name: 'Switch off' }).click()
   await expect(page.getByTestId('plugin-commerce').getByText('Off, data kept', { exact: true })).toBeVisible()
-  // The website plugin hears the switch on SHADE's worker, just after it (SHADE decision 0014).
+  // The website module hears the switch on SHADE's worker, just after it (SHADE decision 0014).
   const redirects = async () => (await (await page.request.get('/api/plugins/website/redirects?perPage=100')).json() as { items: { from: string, to: string, status: number, source: string }[] }).items
   await expect.poll(async () => (await redirects()).find(item => item.from.endsWith(`/${slug}`))).toMatchObject({ to: '/', status: 302, source: 'plugin' })
 
@@ -145,13 +145,13 @@ const order = (status: 'pending' | 'paid' | 'fulfilled', oversold: boolean, trac
   paidAt: status === 'pending' ? null : '2026-11-01T10:05:00.000Z'
 })
 
-/** The payments plugin, which the shop requires, with a made-up Mollie test key in its settings (nothing calls Mollie), switched on. */
+/** The payments module, which the shop requires, with a made-up Mollie test key in its settings (nothing calls Mollie), switched on. */
 async function setUpPayments(page: Page) {
   expect((await page.request.put('/api/plugins/catalog/payments/settings', { data: { values: { mollieApiKey: `test_${'x'.repeat(30)}` } } })).ok()).toBe(true)
   expect((await page.request.put('/api/plugins/catalog/payments/enabled', { data: { enabled: true } })).ok()).toBe(true)
 }
 
-/** The shop needs email and the payments plugin before it can be switched on. */
+/** The shop needs email and the payments module before it can be switched on. */
 async function switchShopOn(page: Page) {
   await setUpEmail(page.request)
   await setUpPayments(page)
@@ -276,7 +276,7 @@ test('an order opens beside the list with its state in words and its history, an
 
 test('a paid order waits in the Inbox, and opens there in the list of what is to ship, with its tracking', async ({ page }) => {
   await switchShopOn(page)
-  // Paid, with tracking set by a carrier plugin before it is marked as shipped.
+  // Paid, with tracking set by a carrier module before it is marked as shipped.
   const shown = order('paid', false, { carrier: 'DHL', trackingNumber: 'JVGL0123456789' })
   await page.route('**/api/plugins/commerce/orders/to-ship-count', route => route.fulfill({ json: { count: 1 } }))
   await page.route('**/api/plugins/commerce/orders/to-ship/inbox', route => route.fulfill({ json: { items: [{ id: shown.id, title: shown.number, detail: shown.name, at: shown.createdAt, to: `/plugins/commerce/orders?status=paid&order=${shown.id}` }] } }))

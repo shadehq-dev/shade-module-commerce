@@ -1,12 +1,12 @@
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import payments from '@shadestack/plugin-payments'
-import type { PaymentStatus } from '@shadestack/plugin-payments/shared'
-import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/plugin-payments/testing'
-import { saveEntry, SYSTEM_ACTOR_ID } from '@shadestack/plugin-sdk/server'
-import { createEntry, grantCapability, publishEntry, resolveDataSource, runQueuedJobs, tables, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/plugin-sdk/testing'
-import commerce from '../../plugin.ts'
+import payments from '@shadestack/module-payments'
+import type { PaymentStatus } from '@shadestack/module-payments/shared'
+import { callMollieWebhook, fakeMollie, paymentsPayments, storeMollieKey, type FakeMollie } from '@shadestack/module-payments/testing'
+import { saveEntry, SYSTEM_ACTOR_ID } from '@shadestack/module-sdk/server'
+import { createEntry, grantCapability, publishEntry, resolveDataSource, runQueuedJobs, tables, testInstance, updateEmailSettings, type TestInstance } from '@shadestack/module-sdk/testing'
+import commerce from '../../module.ts'
 import { checkoutCart, changeCart, productForCart, setCartCode, viewCart } from '../../server/cart.ts'
 import { commerceCarts, commerceInvoices, commerceOrderDiscounts, commerceOrderLines, commerceOrders, commercePriceHistory, commercePromotions } from '../../server/commerce.sql.ts'
 import { createPromotion, deletePromotion, endPromotion, issueCodes, listPromotions, updatePromotion } from '../../server/promotions.ts'
@@ -18,7 +18,7 @@ import { checkout, getOrder, releaseExpiredReservations, updateOrderStatus } fro
  * discount, the price history and the lowest price of the last 30 days, and the team's rules for promotions.
  */
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 const address = { line1: 'Voorbeeldstraat 12', postalCode: '3511 AB', city: 'Utrecht', country: 'NL' as const }
 const DAY = 24 * 3_600_000
 
@@ -38,7 +38,7 @@ describe('promotions', () => {
 
   beforeAll(async () => {
     vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
-    test = await testInstance([commerce, payments], { pluginsDir, settings: { commerce: { shippingCents: 695, reservationMinutes: 30 } } })
+    test = await testInstance([commerce, payments], { modulesDir, settings: { commerce: { shippingCents: 695, reservationMinutes: 30 } } })
     await grantCapability(test.db, 'payments', 'network', { hosts: ['api.mollie.com'] })
     await updateEmailSettings(ctx(), { driver: 'smtp', fromName: 'Voorbeeld', fromAddress: 'winkel@voorbeeld.test', smtp: { host: 'smtp.voorbeeld.test', port: 587, secure: false, username: '' } })
     // The parts catalogue, first published 60 days ago at its old prices.

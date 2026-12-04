@@ -39,14 +39,14 @@ import {
   withDb,
   type DbOrTx,
   type Paginated,
-  type PluginAccount,
-  type PluginInboxItems,
-  type PluginSearchItems,
+  type ModuleAccount,
+  type ModuleInboxItems,
+  type ModuleSearchItems,
   type PublishCheck,
   type ServiceContext,
   type ShadeEvent
-} from '@shadestack/plugin-sdk/server'
-import { acceptedText, addMoney, multiplyMoney } from '@shadestack/plugin-sdk/shared'
+} from '@shadestack/module-sdk/server'
+import { acceptedText, addMoney, multiplyMoney } from '@shadestack/module-sdk/shared'
 import { CheckoutInput, MyOrdersQuery, OrderListQuery, OrderSearchQuery, RefundInput, RejectOrderInput, TrackingInput, UpdateOrderStatusInput, type CheckoutResult, type Order, type OrderStatus } from '../shared/schema.ts'
 import { trackingOf, type Tracking } from '../shared/tracking.ts'
 import { commerceOrderDiscounts, commerceOrderLines, commerceOrders, commerceStock } from './commerce.sql.ts'
@@ -56,7 +56,7 @@ import { codePromotion, runningAutomatic } from './promotions.ts'
 import { invoicesOf, issueCredit, issueInvoice, type Seller } from './invoices.ts'
 import { assertTransition, canMove, ORDER_LIFECYCLE } from './order-transitions.ts'
 import { shippingFor } from '../shared/shipping.ts'
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { formatMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money.ts'
 import { cancelPayment, euros, getPayment, getPayments, refundPayment, startPayment, type Payment } from './payments.ts'
 import { totalVat } from './vat.ts'
@@ -96,7 +96,7 @@ export const uniqueSkus: PublishCheck = async (tx, entry) => {
   })
 }
 
-/** The shop's order events (`emits` in plugin.ts). */
+/** The shop's order events (`emits` in module.ts). */
 type OrderEvent = 'order.created' | 'order.paid' | 'order.cancelled' | 'order.refunded'
 
 /**
@@ -251,7 +251,7 @@ async function discountsFor(ctx: ServiceContext, lines: readonly { variant: Vari
  * - In one transaction: stock of tracked SKUs is locked in SKU order (no deadlocks), checked (CONFLICT lists
  *   what is short; nothing is reserved) and held until `reservationMinutes` (SHADE's holds, in the order's group);
  *   the next order number is taken.
- * - Then the payments plugin starts Mollie's checkout. If that fails, the order is marked failed and the
+ * - Then the payments module starts Mollie's checkout. If that fails, the order is marked failed and the
  *   stock released.
  * - `organisation`: the organisation a buyer orders for (SHADE decision 0009), checked by the caller; never from a
  *   public request's body. Above its `approvalAboveCents` (with VAT) the order waits for one of its approvers
@@ -272,7 +272,7 @@ export async function checkout(ctx: ServiceContext, input: z.input<typeof Checko
   const charged = await chargeFor(ctx, settings, lines, discounted, { country, reverseCharge: tax.reverseCharge }, now)
   const totalCents = addMoney(eur(charged.subtotalCents), eur(charged.shippingCents)).amount
   const { awaitingApproval, expiresAt } = holdUntil(settings, meta, totalCents, now)
-  // The address's key for this cap alone (SHADE's visitor keys): it matches no other plugin's or purpose's key.
+  // The address's key for this cap alone (SHADE's visitor keys): it matches no other module's or purpose's key.
   const ipHash = visitorKey(ctx, 'commerce.unpaid', meta.ip)
 
   const placement: Placement = { parsed, meta, settings, lines, charged, discounted, tax, terms, offered, totalCents, awaitingApproval, expiresAt, ipHash }
@@ -520,7 +520,7 @@ async function insertOrderDiscounts(tx: DbOrTx, orderId: string, discounted: Dis
 }
 
 /**
- * Starts an order's payment at the payments plugin (Mollie's hosted checkout) and keeps its id on the order: at checkout,
+ * Starts an order's payment at the payments module (Mollie's hosted checkout) and keeps its id on the order: at checkout,
  * or when an order that waited is approved. If that fails, the order is marked failed and its stock released, and the
  * error is thrown.
  */
@@ -598,7 +598,7 @@ const MY_ORDERS = 50
  * signed in or as a guest. Each with its number, when it was placed, its status
  * and its total in the page's language. Without an account it throws UNAUTHORIZED instead of matching every order.
  */
-export async function myOrders(ctx: ServiceContext, account: PluginAccount | undefined, raw: unknown): Promise<{ orders: { id: string, number: string, placed: string, status: OrderStatus, total: string }[] }> {
+export async function myOrders(ctx: ServiceContext, account: ModuleAccount | undefined, raw: unknown): Promise<{ orders: { id: string, number: string, placed: string, status: OrderStatus, total: string }[] }> {
   if (!account?.email) throw unauthorized('Sign in first')
   const language = await pageLocale(ctx, parseInput(MyOrdersQuery, raw).locale)
   const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, status: commerceOrders.status, totalCents: commerceOrders.totalCents, createdAt: commerceOrders.createdAt })
@@ -610,7 +610,7 @@ export async function myOrders(ctx: ServiceContext, account: PluginAccount | und
 // ─── payments ────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The payments plugin tells the shop about its orders' payments (its events `payments.payment.<status>`, heard in
+ * The payments module tells the shop about its orders' payments (its events `payments.payment.<status>`, heard in
  * `on`; `paymentEvent`). Idempotent:
  * an order changes only from the states each status may follow.
  * - `paid`: the order is paid and its reserved stock taken: each stock hold confirmed as taken, as the units leave
@@ -620,7 +620,7 @@ export async function myOrders(ctx: ServiceContext, account: PluginAccount | und
  *   shop's email says it was paid after it was cancelled (ship it or refund it).
  * - `failed`, `canceled`, `expired`: a pending order fails or expires, and its stock and its discount code's use are
  *   given back. Paid after all, the order takes the code's use again (and keeps its discount without one).
- * - A refund the payment holds that the order does not (made in Mollie's dashboard: the payments plugin states
+ * - A refund the payment holds that the order does not (made in Mollie's dashboard: the payments module states
  *   `payments.payment.refunded` when its refunded amount grows) is recorded on the order, with its credit invoice and email. Only the
  *   difference counts, so a repeated webhook, or the refund later asked through SHADE, never counts twice.
  * The emails are jobs queued in the same transaction (`server/order-emails.ts`).
@@ -689,7 +689,7 @@ export async function onPaymentStatus(ctx: ServiceContext, payment: Payment, now
 }
 
 /**
- * Hears the payments plugin's events (`on` in plugin.ts, delivered durably: retried when this throws, kept while the shop
+ * Hears the payments module's events (`on` in module.ts, delivered durably: retried when this throws, kept while the shop
  * is off). Only the shop's own payments; the payment is read again, so its latest state counts whatever order the
  * events arrive in.
  */
@@ -778,7 +778,7 @@ export async function ordersToShip(ctx: ServiceContext, limit = 5): Promise<{ co
  * The newest 20 orders to ship, for SHADE's Inbox (the `admin.inbox` source): the order's number and customer, each
  * opening the orders. Permission `commerce.orders.read`.
  */
-export async function ordersToShipInbox(ctx: ServiceContext): Promise<PluginInboxItems> {
+export async function ordersToShipInbox(ctx: ServiceContext): Promise<ModuleInboxItems> {
   assertCan(ctx.actor, 'commerce.orders.read')
   const rows = await ctx.db.select({ id: commerceOrders.id, number: commerceOrders.number, name: commerceOrders.name, createdAt: commerceOrders.createdAt })
     .from(commerceOrders).where(eq(commerceOrders.status, 'paid')).orderBy(desc(commerceOrders.createdAt), desc(commerceOrders.id)).limit(20)
@@ -792,7 +792,7 @@ const SEARCH_ORDERS = 5
  * Orders for SHADE's search palette (the manifest's `admin.search`): by number, name or email, newest first, at most
  * five, each opening on the orders screen with the list searched for its number. Permission `commerce.orders.read`.
  */
-export async function searchOrders(ctx: ServiceContext, input: unknown): Promise<PluginSearchItems> {
+export async function searchOrders(ctx: ServiceContext, input: unknown): Promise<ModuleSearchItems> {
   assertCan(ctx.actor, 'commerce.orders.read')
   const { q } = parseInput(OrderSearchQuery, input)
   const pattern = likePattern(q)
@@ -896,7 +896,7 @@ export async function updateOrderStatus(ctx: ServiceContext, id: string, input: 
 
 /**
  * Sets or corrects what an order is shipped with (SH3): a carrier and its tracking number, for a paid order about to go
- * out or a shipped one. Permission `commerce.orders.manage`; a carrier plugin calls it as its service (SH5). Audited.
+ * out or a shipped one. Permission `commerce.orders.manage`; a carrier module calls it as its service (SH5). Audited.
  * The customer's order page shows it; no email is sent (the shipped email carries it when it is set by then).
  * Any other status: CONFLICT.
  */
@@ -916,7 +916,7 @@ export async function setOrderTracking(ctx: ServiceContext, id: string, input: z
 
 /**
  * Refunds (part of) a paid or shipped order through Mollie. Permission `commerce.orders.refund`, which
- * the editor defaults don't hold: the shop manager role does (plugin roles). Default: what is
+ * the editor defaults don't hold: the shop manager role does (module roles). Default: what is
  * left. Fully refunded orders become `refunded`. Stock is not put back (returns are counted with Set stock).
  * The order row stays locked from the check until the refund is recorded, so refunds of one order made at the same
  * moment wait for each other and each sees what the previous one refunded (the payment is locked the same way).
@@ -943,7 +943,7 @@ export async function refundOrder(ctx: ServiceContext, id: string, input: z.inpu
   return toOrder(ctx, row)
 }
 
-/** An order and its language for an email sent later (a queued job), as the plugin's own actor; null once it is gone. */
+/** An order and its language for an email sent later (a queued job), as the module's own actor; null once it is gone. */
 export async function orderForEmail(ctx: ServiceContext, id: string): Promise<{ order: Order, locale: string | null } | null> {
   const [row] = await ctx.db.select().from(commerceOrders).where(eq(commerceOrders.id, id))
   return row ? { order: await toOrder(ctx, row), locale: row.locale } : null

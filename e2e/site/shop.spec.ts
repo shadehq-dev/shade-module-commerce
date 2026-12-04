@@ -6,9 +6,9 @@ import { signIn } from '@shadestack/e2e/helpers'
 import { ANNS_ORDER } from '../site-seed.ts'
 
 /*
- * The shop's starter components on SHADE's built site, with this plugin installed as a package and e2e/site-seed.ts's
- * content (SHADE's e2e/plugin-config.ts): the website plugin's site seed put each starter on a page of its own
- * (/commerce-product-grid, /commerce-cart, /commerce-order-status), and this plugin's seed the products' pages at
+ * The shop's starter components on SHADE's built site, with this module installed as a package and e2e/site-seed.ts's
+ * content (SHADE's e2e/module-config.ts): the website module's site seed put each starter on a page of its own
+ * (/commerce-product-grid, /commerce-cart, /commerce-order-status), and this module's seed the products' pages at
  * /winkel/<slug> with Add to cart. The cart is on the server, its id kept in the browser. Payments go to SHADE's local
  * stand-in for Mollie. Run with `pnpm test:site` after building SHADE.
  */

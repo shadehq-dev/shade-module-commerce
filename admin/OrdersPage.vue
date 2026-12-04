@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Its actions, for `useCan` (the ActionRegistry augmentation).
 import '../shared/actions'
-import { parseMoney } from '@shadestack/plugin-sdk/shared'
+import { parseMoney } from '@shadestack/module-sdk/shared'
 import { isEuCountry } from '../shared/countries'
 import { formatVatRate } from '../shared/format'
-import { formatMoney } from '@shadestack/plugin-sdk/shared'
+import { formatMoney } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money'
 import { OrderStatus, type Order } from '../shared/schema'
 import { KNOWN_CARRIERS, trackingOf } from '../shared/tracking'
@@ -73,7 +73,7 @@ const statusItems = computed(() => (['all', 'awaiting-approval', 'pending', 'pai
   .map(value => ({ label: t(`commerce.status.${value}`), value })))
 /** The status filter when it is on, as a chip that takes it off (ListFilters). */
 const activeFilters = computed(() => status.value === 'all' ? [] : [{ label: `${t('commerce.orders.columns.status')}: ${t(`commerce.status.${status.value}`)}`, clear: () => (status.value = 'all') }])
-// The admin's names reach a package's script, not its template (shade-plugin build): through a binding here.
+// The admin's names reach a package's script, not its template (shade-module build): through a binding here.
 const dateTime = (value: string) => formatDate(value)
 const formatted = (cents: number) => formatMoney(eur(cents), locale.value)
 const vatRate = (rate: number) => formatVatRate(rate, locale.value)
@@ -421,7 +421,7 @@ async function reloadStock() {
                 :loading="busy"
                 @click="setStatus(selected, 'cancelled')"
               />
-              <!-- Refunding is its own action (plugin roles): the shop manager's, not the editor defaults'. -->
+              <!-- Refunding is its own action (module roles): the shop manager's, not the editor defaults'. -->
               <template v-if="['paid', 'fulfilled'].includes(selected.status) && can('commerce.orders.refund')">
                 <UInputNumber
                   v-model="refundAmount"

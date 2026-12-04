@@ -1,12 +1,12 @@
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import payments from '@shadestack/plugin-payments'
-import commerce from '../../plugin.ts'
-import { createEntry, getEntry, listEntries, listPublicEntries, publishEntry } from '@shadestack/plugin-sdk/testing'
-import type { ServiceContext } from '@shadestack/plugin-sdk/server'
-import { testInstance, type TestInstance } from '@shadestack/plugin-sdk/testing'
+import payments from '@shadestack/module-payments'
+import commerce from '../../module.ts'
+import { createEntry, getEntry, listEntries, listPublicEntries, publishEntry } from '@shadestack/module-sdk/testing'
+import type { ServiceContext } from '@shadestack/module-sdk/server'
+import { testInstance, type TestInstance } from '@shadestack/module-sdk/testing'
 
-const pluginsDir = fileURLToPath(new URL('../../..', import.meta.url))
+const modulesDir = fileURLToPath(new URL('../../..', import.meta.url))
 
 /*
  * Relations loaded with `depth` (products → their category) are checked per target collection: an actor that may
@@ -22,7 +22,7 @@ describe('relations loaded with depth', () => {
   const productsToken = () => test.ctx('admin', { extra: { actor: { ...admin().actor!, token: { kind: 'data', actions: ['collections.commerce-products.read'] } } satisfies NonNullable<ServiceContext['actor']> } })
 
   beforeAll(async () => {
-    test = await testInstance([commerce, payments], { pluginsDir })
+    test = await testInstance([commerce, payments], { modulesDir })
     const category = await createEntry(admin(), 'commerce-categories', { data: { title: 'Mokken', slug: 'mokken', description: 'Alleen voor intern gebruik' } })
     categoryId = category.id
     await publishEntry(admin(), 'commerce-categories', categoryId, {})

@@ -1,12 +1,12 @@
-import { assertCan, attachmentContent, fiscalRecordFile, issueFiscalRecord, mainLocation, messages, normalizeUuid, notFound, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type Messages, type ServiceContext } from '@shadestack/plugin-sdk/server'
+import { assertCan, attachmentContent, fiscalRecordFile, issueFiscalRecord, mainLocation, messages, normalizeUuid, notFound, readSiteSettings, withDb, type DbOrTx, type EmailAttachment, type Messages, type ServiceContext } from '@shadestack/module-sdk/server'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { commerceInvoices, commerceOrderDiscounts, commerceOrderLines, commerceOrders } from './commerce.sql.ts'
 import { PAGE_WIDTH, PdfDocument, type PdfColor } from './pdf.ts'
-import { scaleMoney } from '@shadestack/plugin-sdk/shared'
+import { scaleMoney } from '@shadestack/module-sdk/shared'
 import { totalVat, type VatLine } from './vat.ts'
 import { isEuCountry } from '../shared/countries.ts'
 import { formatVatRate } from '../shared/format.ts'
-import { formatAddress, formatMoney, formattingLocale } from '@shadestack/plugin-sdk/shared'
+import { formatAddress, formatMoney, formattingLocale } from '@shadestack/module-sdk/shared'
 import { eur } from '../shared/money.ts'
 
 /*
