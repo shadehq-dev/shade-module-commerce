@@ -69,9 +69,10 @@ describe('commerce VAT rates', () => {
     // The same price, with 20% inside it (1190 × 20 / 120 = 198.33).
     expect((await cartVat(now)).vat).toEqual([{ rate: '20%', amount: '€1.98' }])
     expect(await chargedLine((await order(now)).orderId)).toBe(20)
-    // A Dutch rate of its own changes the price a business abroad pays (the Dutch VAT comes off it).
-    await test.owner.insert(tables.vatRates).values({ country: 'NL', kind: 'standard', rate: 19 })
-    expect((await cartVat(now, { vatNumber: 'DE123456789' })).total).toBe('€10.00')
+    // The Dutch standard rate (21%, from the EU rates data in the business module) comes off the price a
+    // business abroad pays: 1190 / 1.21 = 983.
+    await test.owner.insert(tables.vatRates).values({ country: 'NL', kind: 'standard', rate: 21 })
+    expect((await cartVat(now, { vatNumber: 'DE123456789' })).total).toBe('€9.83')
   })
 
   it('charges a pending rate from 00:00 on its date in the site’s time zone', async () => {
