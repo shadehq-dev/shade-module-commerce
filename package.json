@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@shadestack/module-sdk": "workspace:^",
-    "drizzle-orm": "^0.45.3",
+    "drizzle-orm": "^0.45.4",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -41,9 +41,9 @@
     "@shadestack/e2e": "workspace:*",
     "@shadestack/module-payments": "workspace:*",
     "@shadestack/module-website": "workspace:*",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }
