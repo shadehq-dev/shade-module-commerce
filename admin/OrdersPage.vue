@@ -237,7 +237,7 @@ async function reloadStock() {
 <template>
   <UDashboardPanel id="commerce-orders">
     <template #header>
-      <AdminTopBar :title="t('commerce.orders.title')" />
+      <DashTopBar :title="t('commerce.orders.title')" />
       <UDashboardToolbar>
         <template #left>
           <UTabs
