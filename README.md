@@ -22,10 +22,10 @@ pnpm test:e2e     # its admin in a browser: SHADE's test instance with this plug
 pnpm test:site    # the shop on SHADE's built site (content from e2e/site-seed.ts)
 ```
 
-The browser tests need SHADE built first (`pnpm build` in `shade/apps/admin` and `shade/apps/api`), Postgres and Redis (SHADE's test Redis, which starts on its own while Docker runs; or `E2E_REDIS_URL`).
+The browser tests need SHADE built first (`pnpm build` in `shade/apps/dash` and `shade/apps/api`), Postgres and Redis (SHADE's test Redis, which starts on its own while Docker runs; or `E2E_REDIS_URL`).
 Its products and categories are collections: their tables are generated from `shared/collections.ts` into
 `server/collections.generated.sql.ts` and created by its own migrations, like its orders and stock. Its Dutch block,
-collection and field labels and error messages are in `admin/locales/labels.nl.json` and `errors.nl.json`.
+collection and field labels and error messages are in `dash/locales/labels.nl.json` and `errors.nl.json`.
 
 ## Releasing it
 ```
@@ -59,7 +59,7 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/modules/shop) i
 - Visitor texts (the starters' words, the cart's, the invoice's and the emails' wording): `locales/en.json` and `locales/nl.json`, read through
   the SDK's `messages` and `textsIn` (`starters.…`, `cart.…`, `products.…`, `invoice.…`, `notify.…`); a third language is one more
   `locales/<language>.json`, no code (`test/flows/third-language.test.ts`; keys checked in `test/shared/locales.test.ts`).
-- Texts: `admin/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/module.test.ts`
+- Texts: `dash/locales/` with `labels.nl.json` and `errors.nl.json`, checked by `test/module.test.ts`
   (`checkModuleTexts`).
 - Module: `modules/commerce/plugin.ts` (manifest: services, settings, collections, data source, tables,
   routes, the payments module it requires and the payment events it hears (`on`), admin page with its badge, permissions, guards, publish check, job). See
@@ -67,7 +67,7 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/modules/shop) i
 - Permissions: `shared/actions.ts` (`commerce.orders.read`, `.manage`, `.refund`, `commerce.stock.manage`,
   `commerce.promotions.manage`). Editors get all but `commerce.orders.refund` and `commerce.promotions.manage` by
   default; the *Shop manager* has promotions by default. Its team roles (`permissions.roles` in `module.ts`, labels under
-  `commerce.roles` in `admin/locales`): *Shop manager* (always `orders.read` and `orders.refund`; `orders.manage` and
+  `commerce.roles` in `dash/locales`): *Shop manager* (always `orders.read` and `orders.refund`; `orders.manage` and
   `stock.manage` by default; manages the members of all three), *Order handler* (`orders.read`, `orders.manage`) and
   *Stock clerk* (`stock.manage`). `refundOrder` checks `commerce.orders.refund`; the Orders page shows the refund with
   it only.
@@ -114,7 +114,7 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/modules/shop) i
   keeps `organisation_id` (`organisationReference(…, { keep: true })`: null once the organisation is deleted) and
   `organisation_name`. `commerce_organisation_addresses` (`organisationReference`, cascade) is listed by the personal
   data source `organisation-addresses` (found by the person's organisations, kept as the organisation's). The team's
-  panel on SHADE's Organisations screen: `admin/OrganisationOrders.vue` (`GET /organisations/:id`, `organisationPanel`,
+  panel on SHADE's Organisations screen: `dash/OrganisationOrders.vue` (`GET /organisations/:id`, `organisationPanel`,
   `commerce.orders.read`). Migration `0012_organisations.sql`. Tested in `test/server/organisations.test.ts`.
 - Approvals (M4d): `commerce_organisation_settings.approval_above_cents` (with VAT; set by the organisation's owners
   and managers by their place from `organisationsOf`, or by the team); `approver` (includes viewer,
@@ -172,7 +172,7 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/modules/shop) i
   writes `commerce_order_discounts` (an order ending unpaid gives the use back, `endUnpaid` in `server/service.ts`;
   paid after all, it takes it again), and
   lines keep `discountCents` (gross; VAT on the rest, `chargeOrder` in `server/eu-vat.ts`). The cart keeps a code
-  (`POST /cart/code`, 10 a minute per IP). Admin page `admin/PromotionsPage.vue`.
+  (`POST /cart/code`, 10 a minute per IP). Admin page `dash/PromotionsPage.vue`.
 - Invoices: `server/invoices.ts` (`issueInvoice` in the payment's transaction, `issueCredit`
   in the refund's, `invoiceFile` for the team, `invoicesOf`), tables `commerce_invoices` (number, kind, order, the
   invoice a credit names, amounts, `fiscal_record_id`; `0009_invoice_files.sql` and `0010_fiscal_records.sql`). The PDF
@@ -193,7 +193,7 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/modules/shop) i
 - Contacts (SHADE decision 0002 point 24): an order refers to the customer's contact (`contactReference`, found or
   added at checkout with `findOrAddContact`); its address is `contactEmail(contactId)`. The personal data source
   `orders` finds by contact, erases orders never paid and over (failed, expired, cancelled) and keeps the rest;
-  a signed-in account's own orders are `ownedByContact`. The People screen's panel `orders` (`admin/ContactOrders.vue`,
+  a signed-in account's own orders are `ownedByContact`. The People screen's panel `orders` (`dash/ContactOrders.vue`,
   `GET /api/packages/commerce/contacts/:id/orders`, `commerce.orders.read`) lists a contact's newest 20.
 - Unpaid orders (security review S2): a per-holder quota on SHADE's holds (Dimitri, 18 November 2026). Each order holds
   one place of the resource `orders` (no capacity) in its group, held by its contact (`contact:<id>`, so one email
@@ -202,8 +202,8 @@ What [Shop (the commerce module)](https://docs.shadehq.dev/guide/modules/shop) i
   CONFLICT `commerce.errors.tooManyUnpaid` (`holdUnpaid`). The holds lock per holder, before the stock rows, so two
   checkouts at once take turns. The hold is released when the order is paid, and with its group when it fails, expires
   or is cancelled; an ended hold keeps nobody's key. The hold (`reservationMinutes`) is 10 minutes by default.
-- Admin: `admin/OrdersPage.vue` (built from SHADE's admin patterns `ListDetail`, `StatusBadge`, `KeyValue` and `Timeline`;
-  an order's history from `admin/order-history.ts`), `admin/locales/{en,nl}.json`.
+- Admin: `dash/OrdersPage.vue` (built from SHADE's admin patterns `ListDetail`, `StatusBadge`, `KeyValue` and `Timeline`;
+  an order's history from `dash/order-history.ts`), `dash/locales/{en,nl}.json`.
 - Audit actions: `commerce.checkout`, `commerce.payment`, `commerce.orders.manage`, `commerce.orders.expire`, `commerce.stock.manage`
   ([audit](https://docs.shadehq.dev/guide/users-and-security/audit)).
 

@@ -136,11 +136,11 @@ export default defineModule({
   },
   jobs: [orderEmailJob],
 
-  admin: {
-    locales: 'admin/locales',
+  dash: {
+    locales: 'dash/locales',
     pages: [
-      { path: '/modules/commerce/orders', name: 'commerce-orders', file: 'admin/OrdersPage.vue' },
-      { path: '/modules/commerce/promotions', name: 'commerce-promotions', file: 'admin/PromotionsPage.vue' }
+      { path: '/modules/commerce/orders', name: 'commerce-orders', file: 'dash/OrdersPage.vue' },
+      { path: '/modules/commerce/promotions', name: 'commerce-promotions', file: 'dash/PromotionsPage.vue' }
     ],
     sidebar: [
       // The badge: paid orders not marked shipped yet (decision 12).
@@ -158,14 +158,14 @@ export default defineModule({
     ],
     // What a person ordered, on SHADE's People screen (SHADE decision 0002 point 24.5).
     contactPanels: [
-      { id: 'orders', label: 'commerce.contactPanel.title', file: 'admin/ContactOrders.vue', requires: 'commerce.orders.read' }
+      { id: 'orders', label: 'commerce.contactPanel.title', file: 'dash/ContactOrders.vue', requires: 'commerce.orders.read' }
     ],
     // What an organisation ordered and where it ships, on SHADE's Organisations screen (SHADE decision 0009 point 28).
     organisationPanels: [
-      { id: 'orders', label: 'commerce.organisationPanel.title', file: 'admin/OrganisationOrders.vue', requires: 'commerce.orders.read' }
+      { id: 'orders', label: 'commerce.organisationPanel.title', file: 'dash/OrganisationOrders.vue', requires: 'commerce.orders.read' }
     ],
     widgets: [
-      { id: 'to-ship', label: 'commerce.widgets.toShip', description: 'commerce.widgets.toShipDescription', file: 'admin/ToShipWidget.vue', requires: 'commerce.orders.read', size: 'small', sizes: ['small', 'medium'] }
+      { id: 'to-ship', label: 'commerce.widgets.toShip', description: 'commerce.widgets.toShipDescription', file: 'dash/ToShipWidget.vue', requires: 'commerce.orders.read', size: 'small', sizes: ['small', 'medium'] }
     ]
   },
 
