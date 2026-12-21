@@ -139,7 +139,7 @@ export async function notifyShipped(ctx: ServiceContext, order: Order, orderLoca
  */
 export async function notifyAwaitingApproval(ctx: ServiceContext, order: Order, orderLocale: string | null): Promise<void> {
   const [site, settings] = await Promise.all([readSiteSettings(ctx.db), shopSettings(ctx)])
-  const approvers = order.organisationId ? (await accountsWithRole(ctx, 'approver', order.organisationId)).filter(one => one.email !== order.email) : []
+  const approvers = order.organisationId ? (await accountsWithRole(ctx, 'approver', order.organisationId)).items.filter(one => one.email !== order.email) : []
   const total = (locale: string) => formatMoney(eur(order.totalCents), locale)
   const values = { number: order.number, organisation: order.organisationName ?? '', buyer: order.name, siteName: site.siteName }
   if (approvers.length) {
