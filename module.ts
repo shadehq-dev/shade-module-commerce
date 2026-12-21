@@ -61,7 +61,7 @@ export default defineModule({
     personalData: {},
     accounts: { need: 'optional' },
     // Its dashboard module (decision 0012 point 22): the orders to ship.
-    adminPlaces: {},
+    dashPlaces: {},
     // Its team roles: shop manager, order handler and stock clerk (module roles).
     teamRoles: {},
     // The order status page hears when its order changes (decision 0014 point 11): only "ask again", nothing leaves.
