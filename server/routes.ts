@@ -237,9 +237,9 @@ export const routes: ModuleRoute[] = [
   { method: 'GET', path: '/orders', handler: (ctx, request) => listOrders(ctx, parseInput(OrderListQuery, request.query)) },
   { method: 'GET', path: '/orders/to-ship-count', handler: ctx => toShipCount(ctx) },
   { method: 'GET', path: '/orders/to-ship', handler: ctx => ordersToShip(ctx) },
-  // SHADE's Inbox lists these beside what else waits (the manifest's `admin.inbox`).
+  // SHADE's Inbox lists these beside what else waits (the manifest's `dash.inbox`).
   { method: 'GET', path: '/orders/to-ship/inbox', handler: ctx => ordersToShipInbox(ctx) },
-  // SHADE's search palette finds orders by number, name or email (the manifest's `admin.search`).
+  // SHADE's search palette finds orders by number, name or email (the manifest's `dash.search`).
   { method: 'GET', path: '/orders/search', handler: (ctx, request) => searchOrders(ctx, request.query) },
   { method: 'GET', path: '/orders/:id', handler: (ctx, request) => getOrder(ctx, request.params.id ?? '') },
   // A contact's orders, for its panel on SHADE's People screen (SHADE decision 0002 point 24.5).

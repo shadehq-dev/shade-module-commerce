@@ -775,7 +775,7 @@ export async function ordersToShip(ctx: ServiceContext, limit = 5): Promise<{ co
 }
 
 /**
- * The newest 20 orders to ship, for SHADE's Inbox (the `admin.inbox` source): the order's number and customer, each
+ * The newest 20 orders to ship, for SHADE's Inbox (the `dash.inbox` source): the order's number and customer, each
  * opening the orders. Permission `commerce.orders.read`.
  */
 export async function ordersToShipInbox(ctx: ServiceContext): Promise<ModuleInboxItems> {
@@ -789,7 +789,7 @@ export async function ordersToShipInbox(ctx: ServiceContext): Promise<ModuleInbo
 const SEARCH_ORDERS = 5
 
 /**
- * Orders for SHADE's search palette (the manifest's `admin.search`): by number, name or email, newest first, at most
+ * Orders for SHADE's search palette (the manifest's `dash.search`): by number, name or email, newest first, at most
  * five, each opening on the orders screen with the list searched for its number. Permission `commerce.orders.read`.
  */
 export async function searchOrders(ctx: ServiceContext, input: unknown): Promise<ModuleSearchItems> {

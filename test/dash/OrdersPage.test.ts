@@ -4,7 +4,7 @@ import { formatVatRate } from '../../shared/format.ts'
 
 // The order screen's VAT line: the page passes the rate through formatVatRate (which adds the %), so the locale text
 // must not add another one.
-const locale = (file: string) => JSON.parse(readFileSync(new URL(`../../admin/locales/${file}`, import.meta.url), 'utf8')) as { commerce: { orders: { includingVat: string } } }
+const locale = (file: string) => JSON.parse(readFileSync(new URL(`../../dash/locales/${file}`, import.meta.url), 'utf8')) as { commerce: { orders: { includingVat: string } } }
 
 describe('the order screen VAT line', () => {
   it('shows a Dutch rate with a decimal comma and one % sign', () => {

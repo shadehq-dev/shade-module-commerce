@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { orderHistory } from '../../admin/order-history.ts'
+import { orderHistory } from '../../dash/order-history.ts'
 
 const placed = '2026-11-12T13:03:00.000Z'
 const paid = '2026-11-12T13:04:12.000Z'
